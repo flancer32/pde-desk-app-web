@@ -18,7 +18,7 @@ Concrete Desk applications may supply `applicationAssets` to `startDesk` from
 `./development-host`: a closed Map of `/application.mjs`, `/resource.mjs` and
 `/definition.mjs` to package-owned file URLs. The application entry exports
 `adapters`, explicit `initialGrants`, and `qualifyDefinition`. Browser Session
-composition selects these adapters and creates a fresh RT identity per document.
+composition selects these adapters and restores the persistent RT installation identity before creating fresh volatile Core state.
 The application owns its complete Definitions and Resource implementation; it
 receives no signing key. No global registry or dynamic installation is involved.
 Node `./session` also accepts explicit adapters, retaining the Echo fixture default.

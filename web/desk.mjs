@@ -12,6 +12,14 @@ const mountApproval = document.querySelector('#mount-approve');
 const acceptance = document.querySelector('#acceptance');
 const publication = document.querySelector('#publish');
 const mountStatus = document.querySelector('#mount-status');
+let current = null, initialized = false, openingMessage = null;
+// Module top-level awaits do not delay the iframe load event. Retain only the
+// initial message from the configured Office until installation/Core are ready.
+window.addEventListener('message', event => {
+    if (event.source !== parent || event.origin !== configuration.officeOrigin) return;
+    if (!initialized) {openingMessage ??= event; return;}
+    current.accept(event);
+});
 let installation;
 try {installation = await initializeIdentity();}
 catch (error) {
@@ -24,7 +32,7 @@ let handshake;
 const reject = () => {handshake?.invalidate(); approval.disabled = true;
     mountApproval.disabled = acceptance.disabled = publication.disabled = true;
     status.textContent = 'Handshake rejected; reload and explicitly select the new Desk key. No authority.';};
-const current = channel({role: 'desk', qualify, peerOrigin: config.officeOrigin, peerWindow: parent, tuple: config,
+current = channel({role: 'desk', qualify, peerOrigin: config.officeOrigin, peerWindow: parent, tuple: config,
     send: (message, origin) => parent.postMessage(message, origin),
     changed: phase => { if (phase === 'invalid') reject(); status.textContent = `Channel ${phase}; no Session, Permission or Grant.`; },
     received: async jws => {
@@ -57,7 +65,6 @@ const current = channel({role: 'desk', qualify, peerOrigin: config.officeOrigin,
 
     },
 });
-window.addEventListener('message', event => current.accept(event));
 window.addEventListener('pagehide', () => {current.invalidate(); handshake?.invalidate();});
 handshake = await deskHandshake({security, checkHandshakeContext, limits, identity: installation,
     tuple: {account: config.account, office: config.office, desk: config.desk},
@@ -98,3 +105,6 @@ publication.addEventListener('click', async () => {
         mountStatus.textContent = 'Complete application Snapshot revision 0 signed and handed to Office. Current Grant: call.';
     } catch {reject();}
 });
+
+initialized = true;
+if (openingMessage) {const event = openingMessage; openingMessage = null; current.accept(event);}
