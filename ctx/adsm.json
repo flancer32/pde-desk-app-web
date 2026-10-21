@@ -1,0 +1,10 @@
+{
+  "schema": "adsm-context",
+  "version": "0.2.0",
+  "capabilities": [
+    "verification-layer"
+  ],
+  "notes": [
+    "Initial context created from the canonical adsm-ctx template set."
+  ]
+}

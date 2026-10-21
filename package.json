@@ -1,0 +1,58 @@
+{
+  "name": "@flancer32/pde-desk-app-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Customizable browser Desk assembly. Scaffold only.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flancer32/pde-desk-app-web.git"
+  },
+  "homepage": "https://github.com/flancer32/pde-desk-app-web",
+  "bugs": {
+    "url": "https://github.com/flancer32/pde-desk-app-web/issues"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "types": "types.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types.d.ts"
+    }
+  },
+  "files": [
+    "src/",
+    "CHANGELOG.md",
+    "LICENSE",
+    "README.md",
+    "types.d.ts"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc -p jsconfig.json --noEmit",
+    "check:context": "adsm-ctx validate",
+    "check:platform": "teqfw-platform .",
+    "check:esm": "teqfw-esm-validator .",
+    "pack:check": "npm pack --dry-run"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "5.9.3",
+    "@teqfw/di": "2.11.0"
+  },
+  "teqfw": {
+    "fw": {
+      "di": {
+        "namespaces": [
+          {
+            "prefix": "Pde_Desk_App_Web_",
+            "path": "./src",
+            "ext": ".mjs"
+          }
+        ]
+      }
+    }
+  }
+}
