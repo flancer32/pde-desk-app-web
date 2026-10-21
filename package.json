@@ -77,13 +77,13 @@
     }
   },
   "pdeVerification": {
-    "smoke": "Installed Desk API/Core/RT/App artifacts: composition, no-Grant denial and genuine signed harmless Echo with current Grant/replay checks.",
-    "full": "Signed Trust and Mount approval, authorized Snapshot, Echo through the approved Adapter API, duplicate replay, revoked Grant, forged signature and adapter argument refusal; dynamic Catalog and advanced async effects remain deferred.",
-    "smokePattern": "composition|readiness|Grant|I7.3 real DI Invocation|I7.3 actual authenticated|I6 exact readiness|signed Desk Group"
+    "smoke": "Installed Desk API/Core/RT/App artifacts: composition, no-Grant denial and genuine signed harmless Echo with current Grant/replay checks. Two independent adapters dispatch through the public Core boundary.",
+    "full": "Signed Trust and Mount approval, authorized Snapshot, Echo through the approved Adapter API, duplicate replay, revoked Grant, forged signature and adapter argument refusal; dynamic Catalog and advanced async effects remain deferred. Complete Definition initialization validation and all four signed outcomes, including invalid executor data and exception uncertainty.",
+    "smokePattern": "composition|readiness|Grant|I7.3 real DI Invocation|I7.3 actual authenticated|I6 exact readiness|signed Desk Group|signed generic Desk composes"
   },
   "dependencies": {
     "@flancer32/pde-desk-api": "git+https://github.com/flancer32/pde-desk-api.git#8bfaca5ee93cc56fba5745d65414faad0a29f357",
-    "@flancer32/pde-desk-core": "git+https://github.com/flancer32/pde-desk-core.git#d4953bc29d3f8e3037a2cba6db0cd4d55c356cfb",
+    "@flancer32/pde-desk-core": "git+https://github.com/flancer32/pde-desk-core.git#4babab6fab6591a1ccb8e3190cab1af894ea327b",
     "@flancer32/pde-desk-rt-web": "git+https://github.com/flancer32/pde-desk-rt-web.git#a4bd416d570d4ddf3311c0f2778ca2e17ac47035",
     "@flancer32/pde-office-rt-web": "git+https://github.com/flancer32/pde-office-rt-web.git#de99c6a489d36523265c714bcf8d58c2f820e437",
     "@flancer32/pde-wire": "git+https://github.com/flancer32/pde-wire.git#424dbfcaaa9382b7a8eedfd2b413240cacc65828"

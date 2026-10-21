@@ -7,6 +7,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import * as rules from '@flancer32/pde-wire/rules';
 import {deskHandshake} from '@flancer32/pde-desk-app-web/session';
+import {deskHandshake as coreHandshake} from '@flancer32/pde-desk-core/session';
+import {createIdentity} from '@flancer32/pde-desk-rt-web/identity';
 async function fixture(options = {}) {
     const appRoot = fileURLToPath(new URL('../../', import.meta.url));
     const namespaces = await new NamespaceRegistry({fs, path, appRoot}).build();
@@ -22,9 +24,10 @@ async function fixture(options = {}) {
     const gate = await security.thumbprint({publicJwk: gateKey});
     const tuple = {account: crypto.randomUUID(), office: crypto.randomUUID(), desk: crypto.randomUUID()};
     const sign = message => security.signLogical({message, key: pair.privateKey, publicJwk: gateKey, limits});
-    const desk = await deskHandshake({...options, security, rules, checkHandshakeContext: rules.checkHandshakeContext, limits, tuple,
+    const settings = {...options, security, rules, checkHandshakeContext: rules.checkHandshakeContext, limits, tuple,
         sample: () => ({ms: 500, epoch: 'desk', continuous: true}),
-        bounds: {rate: {numerator: 0n, denominator: 1n}, epsilonMs: 0, epsilonNowMs: 0}});
+        bounds: {rate: {numerator: 0n, denominator: 1n}, epsilonMs: 0, epsilonNowMs: 0}};
+    const desk = options.adapters ? await coreHandshake({...settings, identity: await createIdentity()}) : await deskHandshake(settings);
     await assert.rejects(desk.invocation('a.b.c')); assert.equal(desk.executionCount, 0);
     const attempt = await security.nonce(), establishment = await security.nonce();
     const hello = await sign({kind: 'session.hello', lv: 1, gate, account: tuple.account, desk: tuple.desk,
@@ -37,13 +40,13 @@ async function fixture(options = {}) {
     const session = await desk.confirm(confirm);
     const approval = await desk.approveMount();
     await desk.acceptance(); const publication = await desk.publication();
-    const request = seq => sign({kind: 'invocation.request', lv: 1, gate, account: tuple.account, desk: tuple.desk,
+    const request = (seq, changes = {}) => sign({kind: 'invocation.request', lv: 1, gate, account: tuple.account, desk: tuple.desk,
         session: session.session, authorization: approval.authorization, seq, invocation: crypto.randomUUID(),
         route: {office: tuple.office, attempt: awaitNonce}, operation: 'call', operator: {id: crypto.randomUUID()},
-        startMs: 1002, timeoutMs: 500, arguments: {text: 'Signed group Echo'}});
+        startMs: 1002, timeoutMs: 500, arguments: {text: 'Signed group Echo'}, ...changes});
     const awaitNonce = await security.nonce();
     const verify = compact => security.verifySignature({compact, publicJwk: desk.publicJwk, limits});
-    return {desk, request, verify, sign, publication};
+    return {desk, request, verify, sign, publication, security, gateKey, limits};
 }
 test('signed Desk Group Echo succeeds once; duplicate and current revoked Grant reject', async () => {
     const f = await fixture(), request = await f.request('0');
@@ -69,4 +72,82 @@ test('signed Desk Group empty Grants publish no Definitions and prevent adapter 
     assert.deepEqual(publication.message.snapshot.operations, []);
     assert.equal((await f.verify(await f.desk.invocation(await f.request('0')))).message.outcome, 'not-executed');
     assert.equal(f.desk.executionCount, 0);
+});
+
+const success = data => ({outcome: 'execution-success', data,
+    evidence: {origin: 'desk', effects: 'none', reason: 'Computed harmless result'}});
+const operation = (code, execute = success) => ({code, definition: {format: 'urn:pde:definition:json-schema:1',
+    document: {description: 'Harmless computation for ' + code, input: {type: 'object'}, output: {}}}, execute});
+test('signed generic Desk composes two independent adapters with multiple Operations and current Grants', async () => {
+    const calls = [];
+    const execute = code => (args, context) => {
+        calls.push(code); assert.deepEqual(Object.keys(context), ['invocationId']);
+        return success({code, args});
+    };
+    const f = await fixture({adapters: [{operations: [operation('alpha', execute('alpha')), operation('hidden', execute('hidden'))]},
+        {operations: [operation('zeta', execute('zeta'))]}], initialGrants: ['zeta', 'alpha']});
+    const publication = (await f.verify(f.publication)).message;
+    assert.equal(publication.revision, '0');
+    assert.deepEqual(publication.snapshot.operations.map(op => op.code), ['alpha', 'zeta']);
+    for (const op of publication.snapshot.operations) assert.deepEqual(JSON.parse(JSON.stringify(op.definition)), operation(op.code).definition);
+    for (const [index, code] of ['alpha', 'zeta', 'hidden', 'missing'].entries()) {
+        const request = await f.request(String(index), {operation: code, arguments: {nested: [null, {text: code}]}});
+        const result = (await f.verify(await f.desk.invocation(request))).message;
+        assert.equal(result.requestHash, await f.security.compactHash({compact: request, limits: f.limits}));
+        assert.equal(result.outcome, index < 2 ? 'execution-success' : 'not-executed');
+        if (index < 2) assert.deepEqual(JSON.parse(JSON.stringify(result.data)), {code, args: {nested: [null, {text: code}]}});
+        await assert.rejects(f.desk.invocation(request), {code: 'REPLAY_REJECTED'});
+    }
+    f.desk.revokeOperation('zeta');
+    assert.equal((await f.verify(await f.desk.invocation(await f.request('4', {operation: 'zeta'})))).message.outcome, 'not-executed');
+    assert.deepEqual(calls, ['alpha', 'zeta']);
+});
+
+test('malformed Definitions including ungranted Operations fail initialization through installed Wire', async () => {
+    const cyclic = {}; cyclic.self = cyclic;
+    const baseline = operation('broken').definition;
+    for (const definition of [
+        {format: 'urn:pde:definition:json-schema:1', document: {}},
+        {...baseline, extra: true},
+        {...baseline, document: {...baseline.document, input: {type: 'nonsense'}}},
+        {format: 'urn:example:custom', document: {value: NaN}},
+        {format: 'urn:example:custom', document: cyclic},
+    ]) {
+        await assert.rejects(fixture({adapters: [{operations: [{...operation('broken'), definition}]}], initialGrants: []}),
+            /Invalid Resource Operation Definition: broken/);
+    }
+});
+
+test('signed generic Desk preserves all outcomes and uncertainty without signing invalid executor data', async () => {
+    for (const outcome of ['execution-success', 'execution-error', 'not-executed', 'unknown-outcome', 'throw', 'reject', 'invalid', 'invalid-data']) {
+        const expected = {outcome, data: {detail: ['resource', 1]}, evidence: {
+            origin: outcome === 'execution-error' ? 'resource' : 'desk',
+            effects: outcome === 'not-executed' ? 'none' : 'possible', reason: 'Resource-specific result'}};
+        const execute = () => {
+            if (outcome === 'throw') throw Error('SECRET');
+            if (outcome === 'reject') return Promise.reject(Error('SECRET'));
+            if (outcome === 'invalid') return {outcome: 'not-executed', evidence: {origin: 'desk', effects: 'possible', reason: 'Contradiction'}};
+            if (outcome === 'invalid-data') return success({invalid: undefined});
+            return expected;
+        };
+        const f = await fixture({adapters: [{operations: [operation('call', execute)]}], initialGrants: ['call']});
+        const request = await f.request('0');
+        if (outcome === 'invalid-data') await assert.rejects(f.desk.invocation(request));
+        else {
+            const result = (await f.verify(await f.desk.invocation(request))).message;
+            const input = (await f.security.verifySignature({compact: request, publicJwk: f.gateKey, limits: f.limits})).message;
+            assert.equal(result.invocation, input.invocation);
+            assert.equal(result.requestHash, await f.security.compactHash({compact: request, limits: f.limits}));
+            if (['throw', 'reject', 'invalid'].includes(outcome)) {
+                assert.equal(result.outcome, 'unknown-outcome'); assert.equal(result.evidence.effects, 'unknown');
+                assert.doesNotMatch(JSON.stringify(result), /SECRET/);
+            } else {
+                assert.equal(result.outcome, outcome);
+                assert.deepEqual(JSON.parse(JSON.stringify(result.data)), expected.data);
+                assert.deepEqual({...result.evidence}, expected.evidence);
+            }
+        }
+        assert.equal(f.desk.executionCount, 1);
+        await assert.rejects(f.desk.invocation(request), {code: 'REPLAY_REJECTED'});
+    }
 });
