@@ -30,7 +30,10 @@ try {
         report.dependencyArtifacts[artifact.name] = {resolved: lock.packages[key].resolved, integrity: artifact.integrity};
         overrides[artifact.name] = 'file:' + join(dir, artifact.filename);
     }
-    await writeFile(join(dir, 'package.json'), JSON.stringify({name: 'pde-group-consumer', private: true, type: 'module', overrides}));
+    const testNames = Object.keys(manifest.devDependencies ?? {}).filter(name => name.startsWith('@flancer32/pde-'));
+    const dependencies = Object.fromEntries(testNames.map(name => [name, overrides[name]]));
+    for (const name of testNames) overrides[name] = '$' + name;
+    await writeFile(join(dir, 'package.json'), JSON.stringify({name: 'pde-group-consumer', private: true, type: 'module', overrides, dependencies}));
     run('npm', ['install', '--offline', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', join(dir, own.filename), '@teqfw/di@2.11.0']);
     await cp(join(root, 'test/group'), join(dir, 'test/group'), {recursive: true});
     for (const folder of ['test/support', 'test/integration/host']) {
