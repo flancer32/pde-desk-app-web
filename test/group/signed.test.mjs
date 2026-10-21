@@ -203,6 +203,12 @@ test('signed existing Desk Session preserves Authorization, isolates replay, and
     assert.equal((await f.verify(await restored.desk.invocation(request))).message.outcome, 'execution-success');
     await assert.rejects(restored.desk.invocation(request), {code: 'REPLAY_REJECTED'});
     await assert.rejects(reconnect(f, {previousConfirm: restored.confirm}));
+    const replayed = await deskHandshake({...f.settings, identity: f.identity, relationship: f.desk.relationship()});
+    await replayed.hello(restored.hello, f.gateKey);
+    const newChallenge = await replayed.approve();
+    assert.notEqual(newChallenge, restored.challenge, 'Replayed Hello receives a fresh challenge, never a replayed Session');
+    await assert.rejects(replayed.confirm(restored.confirm));
+    assert.equal(replayed.executionCount, 0);
     for (const changeHello of [{priorAuthorization: await f.security.nonce()}, {account: crypto.randomUUID()},
         {deskKey: await f.security.nonce()}, {mode: 'new', priorAuthorization: null, establishment: await f.security.nonce(), deskKey: null}])
         await assert.rejects(reconnect(f, {changeHello}));
@@ -217,6 +223,8 @@ test('signed existing empty Mount stays nonexecutable and changed exported conte
     assert.equal((await empty.verify(await restored.desk.invocation(request))).message.outcome, 'not-executed');
     assert.equal(restored.desk.executionCount, 0);
     const f = await fixture(), relationship = f.desk.relationship();
+    const changed = {...f, settings: {...f.settings, adapters: [{operations: [operation('call')]}]}};
+    await assert.rejects(reconnect(changed), /rejected/);
     relationship.snapshot.contentHash = await f.security.nonce();
     await assert.rejects(deskHandshake({...f.settings, identity: f.identity, relationship}));
     const identity = await createIdentity();
