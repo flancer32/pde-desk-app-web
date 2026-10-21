@@ -5,6 +5,8 @@ import * as rules from './browser-security.mjs';
 import {documentClock, deskBounds} from './clock.mjs';
 import {security, checkHandshakeContext, limits} from './browser-security.mjs';
 import {deskHandshake} from './session.mjs';
+import {validateRelationship} from './desk-core.mjs';
+import {mountStorage} from './mounts.mjs';
 import configuration from './desk-config.mjs';
 const status = document.querySelector('#status');
 const approval = document.querySelector('#approve');
@@ -28,10 +30,16 @@ catch (error) {
 }
 const config = {...configuration, desk: installation.deskUuid};
 document.querySelector('#desk-uuid').textContent = installation.deskUuid;
+const tuple = {account: config.account, office: config.office, desk: config.desk};
+const mountTuple = {gate: await security.thumbprint({publicJwk: config.gateJwk}), account: config.account, desk: config.desk};
+const mounts = mountStorage({validate: relationship => validateRelationship({security, limits, tuple, identity: installation, relationship})});
+let retained;
+try {retained = await mounts.load(mountTuple);}
+catch (error) {status.textContent = 'Desk Mount storage rejected: ' + error.message; throw error;}
 let handshake;
 const reject = () => {handshake?.invalidate(); approval.disabled = true;
     mountApproval.disabled = acceptance.disabled = publication.disabled = true;
-    status.textContent = 'Handshake rejected; reload and explicitly select the new Desk key. No authority.';};
+    status.textContent = 'Handshake rejected; no authority. Explicit reload/action required; no fallback.';};
 current = channel({role: 'desk', qualify, peerOrigin: config.officeOrigin, peerWindow: parent, tuple: config,
     send: (message, origin) => parent.postMessage(message, origin),
     changed: phase => { if (phase === 'invalid') reject(); status.textContent = `Channel ${phase}; no Session, Permission or Grant.`; },
@@ -41,14 +49,22 @@ current = channel({role: 'desk', qualify, peerOrigin: config.officeOrigin, peerW
             if (handshake.phase === 'idle') {
                 const proposal = await handshake.hello(jws, config.gateJwk);
                 document.querySelector('#proposal').textContent = `Proposed Gate key: ${JSON.stringify(proposal.gateJwk)}; fingerprint ${proposal.gate}. Key possession only.`;
-                approval.disabled = false;
-                status.textContent = 'Hello signature verified. Explicit development approval required.';
+                if (handshake.mode === 'existing') {
+                    current.forward(await handshake.approve());
+                    status.textContent = 'Existing Mount verified locally; fresh Challenge sent. No new approval.';
+                } else {
+                    approval.disabled = false;
+                    status.textContent = 'Hello signature verified. Explicit development approval required.';
+                }
                 return;
             }
             if (handshake.phase === 'confirm') {
                 const evidence = await handshake.confirm(jws);
                 status.textContent = `Confirm verified; derived Session ${evidence.session}. Awaiting separate Mount approval.`;
-                mountApproval.disabled = false;
+                if (handshake.mode === 'existing') {
+                    current.forward(await handshake.publication());
+                    mountStatus.textContent = 'Existing Authorization restored; unchanged Snapshot signed under fresh Session.';
+                } else mountApproval.disabled = false;
                 return;
             }
             if (handshake.phase === 'published') {
@@ -67,9 +83,10 @@ current = channel({role: 'desk', qualify, peerOrigin: config.officeOrigin, peerW
 });
 window.addEventListener('pagehide', () => {current.invalidate(); handshake?.invalidate();});
 handshake = await deskHandshake({security, checkHandshakeContext, limits, identity: installation,
-    tuple: {account: config.account, office: config.office, desk: config.desk},
+    tuple, relationship: retained, onRevoke: () => mounts.disable(mountTuple),
     applicable: () => current.phase === 'identified',
     rules, bounds: deskBounds, sample: documentClock(document, performance)});
+if (retained) mountStatus.textContent = 'Stored established Mount loaded. Awaiting explicit Office Reconnect; no active Session.';
 document.querySelector('#public-key').value = JSON.stringify(handshake.publicJwk);
 document.querySelector('#fingerprint').textContent = `Current Desk key fingerprint: ${handshake.thumbprint}`;
 approval.addEventListener('click', async () => {
@@ -101,7 +118,10 @@ acceptance.addEventListener('click', async () => {
 });
 publication.addEventListener('click', async () => {
     publication.disabled = true;
-    try {current.forward(await handshake.publication());
+    try {
+        const compact = await handshake.publication();
+        await mounts.create(handshake.relationship());
+        current.forward(compact);
         mountStatus.textContent = 'Complete application Snapshot revision 0 signed and handed to Office. Current Grant: call.';
     } catch {reject();}
 });

@@ -27,7 +27,8 @@ async function fixture(options = {}) {
     const settings = {...options, security, rules, checkHandshakeContext: rules.checkHandshakeContext, limits, tuple,
         sample: () => ({ms: 500, epoch: 'desk', continuous: true}),
         bounds: {rate: {numerator: 0n, denominator: 1n}, epsilonMs: 0, epsilonNowMs: 0}};
-    const desk = options.adapters ? await coreHandshake({...settings, identity: await createIdentity()}) : await deskHandshake(settings);
+    const identity = await createIdentity();
+    const desk = options.adapters ? await coreHandshake({...settings, identity}) : await deskHandshake({...settings, identity});
     await assert.rejects(desk.invocation('a.b.c')); assert.equal(desk.executionCount, 0);
     const attempt = await security.nonce(), establishment = await security.nonce();
     const hello = await sign({kind: 'session.hello', lv: 1, gate, account: tuple.account, desk: tuple.desk,
@@ -46,7 +47,7 @@ async function fixture(options = {}) {
         startMs: 1002, timeoutMs: 500, arguments: {text: 'Signed group Echo'}, ...changes});
     const awaitNonce = await security.nonce();
     const verify = compact => security.verifySignature({compact, publicJwk: desk.publicJwk, limits});
-    return {desk, request, verify, sign, publication, security, gateKey, limits};
+    return {desk, identity, settings, tuple, approval, session, request, verify, sign, publication, security, gateKey, limits};
 }
 test('signed Desk Group Echo succeeds once; duplicate and current revoked Grant reject', async () => {
     const f = await fixture(), request = await f.request('0');
@@ -165,4 +166,53 @@ test('signed Echo adapter refuses malformed arguments before harmless Resource e
     assert.equal(accepted.outcome, 'execution-success');
     assert.deepEqual({...accepted.data}, {text: 'Signed group Echo'});
     assert.equal(f.desk.executionCount, 2);
+});
+
+
+async function reconnect(f, {changeHello = {}, previousConfirm = null} = {}) {
+    const desk = await deskHandshake({...f.settings, identity: f.identity, relationship: f.desk.relationship()});
+    const helloMessage = {kind: 'session.hello', lv: 1, gate: f.approval.gate,
+        account: f.tuple.account, desk: f.tuple.desk, attempt: await f.security.nonce(), mode: 'existing',
+        establishment: null, priorAuthorization: f.approval.authorization, g1Ms: 1000,
+        gateKey: f.gateKey, deskKey: desk.thumbprint, gateNonce: await f.security.nonce(), ...changeHello};
+    const hello = await f.sign(helloMessage);
+    await desk.hello(hello, f.gateKey);
+    const challenge = await desk.approve();
+    const confirm = await f.sign({kind: 'session.confirm', lv: 1, gate: f.approval.gate,
+        account: f.tuple.account, desk: f.tuple.desk, attempt: helloMessage.attempt,
+        helloHash: await f.security.compactHash({compact: hello, limits: f.limits}),
+        challengeHash: await f.security.compactHash({compact: challenge, limits: f.limits}), g4Ms: 1002});
+    const session = await desk.confirm(previousConfirm ?? confirm);
+    await desk.publication();
+    return {desk, session, hello, challenge, confirm};
+}
+test('signed existing Desk Session preserves Authorization, isolates replay, and rejects altered relationship evidence', async () => {
+    const f = await fixture();
+    const old = await f.request('0'); await f.desk.invocation(old);
+    const restored = await reconnect(f);
+    assert.notEqual(restored.session.session, f.session.session);
+    assert.equal(restored.desk.relationship().approval.authorization, f.approval.authorization);
+    await assert.rejects(restored.desk.invocation(old), {code: 'CONTEXT_MISMATCH'});
+    const request = await f.request('0', {session: restored.session.session});
+    assert.equal((await f.verify(await restored.desk.invocation(request))).message.outcome, 'execution-success');
+    await assert.rejects(restored.desk.invocation(request), {code: 'REPLAY_REJECTED'});
+    await assert.rejects(reconnect(f, {previousConfirm: restored.confirm}));
+    for (const changeHello of [{priorAuthorization: await f.security.nonce()}, {account: crypto.randomUUID()},
+        {deskKey: await f.security.nonce()}, {mode: 'new', priorAuthorization: null, establishment: await f.security.nonce(), deskKey: null}])
+        await assert.rejects(reconnect(f, {changeHello}));
+    const missing = await deskHandshake({...f.settings, identity: f.identity});
+    await assert.rejects(missing.hello(restored.hello, f.gateKey));
+    await assert.rejects(restored.desk.approveMount()); await assert.rejects(restored.desk.acceptance());
+    assert.equal(restored.desk.executionCount, 1);
+});
+test('signed existing empty Mount stays nonexecutable and changed exported content fails closed', async () => {
+    const empty = await fixture({initialGrants: []}), restored = await reconnect(empty);
+    const request = await empty.request('0', {session: restored.session.session});
+    assert.equal((await empty.verify(await restored.desk.invocation(request))).message.outcome, 'not-executed');
+    assert.equal(restored.desk.executionCount, 0);
+    const f = await fixture(), relationship = f.desk.relationship();
+    relationship.snapshot.contentHash = await f.security.nonce();
+    await assert.rejects(deskHandshake({...f.settings, identity: f.identity, relationship}));
+    const identity = await createIdentity();
+    await assert.rejects(deskHandshake({...f.settings, identity, relationship: f.desk.relationship()}));
 });
