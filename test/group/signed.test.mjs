@@ -47,7 +47,10 @@ async function fixture(options = {}) {
         startMs: 1002, timeoutMs: 500, arguments: {text: 'Signed group Echo'}, ...changes});
     const awaitNonce = await security.nonce();
     const verify = compact => security.verifySignature({compact, publicJwk: desk.publicJwk, limits});
-    return {desk, identity, settings, tuple, approval, session, request, verify, sign, publication, security, gateKey, limits};
+    const provider = await container.get('Pde_Wire_Api_Crypto$');
+    const signRaw = message => provider.signCompact({payloadBytes: new TextEncoder().encode(JSON.stringify(message)),
+        key: pair.privateKey, publicJwk: gateKey, protectedHeader: {alg: 'Ed25519', typ: 'pde+jws', kid: gate}});
+    return {desk, identity, settings, tuple, approval, session, request, verify, sign, signRaw, publication, security, gateKey, limits};
 }
 test('signed Desk Group Echo succeeds once; duplicate and current revoked Grant reject', async () => {
     const f = await fixture(), request = await f.request('0');
@@ -194,6 +197,9 @@ test('signed existing Desk Session preserves Authorization, isolates replay, and
     assert.equal(restored.desk.relationship().approval.authorization, f.approval.authorization);
     await assert.rejects(restored.desk.invocation(old), {code: 'CONTEXT_MISMATCH'});
     const request = await f.request('0', {session: restored.session.session});
+    const valid = await f.security.verifySignature({compact: request, publicJwk: f.gateKey, limits: f.limits});
+    for (const seq of ['01', '-1', '18446744073709551616', 0])
+        await assert.rejects(restored.desk.invocation(await f.signRaw({...valid.message, seq})));
     assert.equal((await f.verify(await restored.desk.invocation(request))).message.outcome, 'execution-success');
     await assert.rejects(restored.desk.invocation(request), {code: 'REPLAY_REJECTED'});
     await assert.rejects(reconnect(f, {previousConfirm: restored.confirm}));
