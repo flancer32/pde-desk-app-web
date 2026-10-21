@@ -2,7 +2,7 @@
   "name": "@flancer32/pde-desk-app-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Customizable browser Desk assembly. Scaffold only.",
+  "description": "Native browser Desk composition and harmless Echo development adapter.",
   "type": "module",
   "license": "Apache-2.0",
   "repository": {
