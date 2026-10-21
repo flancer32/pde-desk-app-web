@@ -7,7 +7,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import * as rules from '@flancer32/pde-wire/rules';
 import {deskHandshake} from '@flancer32/pde-desk-app-web/session';
-async function fixture() {
+async function fixture(options = {}) {
     const appRoot = fileURLToPath(new URL('../../', import.meta.url));
     const namespaces = await new NamespaceRegistry({fs, path, appRoot}).build();
     const container = new Container({namespaces: [
@@ -22,7 +22,7 @@ async function fixture() {
     const gate = await security.thumbprint({publicJwk: gateKey});
     const tuple = {account: crypto.randomUUID(), office: crypto.randomUUID(), desk: crypto.randomUUID()};
     const sign = message => security.signLogical({message, key: pair.privateKey, publicJwk: gateKey, limits});
-    const desk = await deskHandshake({security, rules, checkHandshakeContext: rules.checkHandshakeContext, limits, tuple,
+    const desk = await deskHandshake({...options, security, rules, checkHandshakeContext: rules.checkHandshakeContext, limits, tuple,
         sample: () => ({ms: 500, epoch: 'desk', continuous: true}),
         bounds: {rate: {numerator: 0n, denominator: 1n}, epsilonMs: 0, epsilonNowMs: 0}});
     await assert.rejects(desk.invocation('a.b.c')); assert.equal(desk.executionCount, 0);
@@ -36,14 +36,14 @@ async function fixture() {
         challengeHash: await security.compactHash({compact: challenge, limits}), g4Ms: 1002});
     const session = await desk.confirm(confirm);
     const approval = await desk.approveMount();
-    await desk.acceptance(); await desk.publication();
+    await desk.acceptance(); const publication = await desk.publication();
     const request = seq => sign({kind: 'invocation.request', lv: 1, gate, account: tuple.account, desk: tuple.desk,
         session: session.session, authorization: approval.authorization, seq, invocation: crypto.randomUUID(),
         route: {office: tuple.office, attempt: awaitNonce}, operation: 'call', operator: {id: crypto.randomUUID()},
         startMs: 1002, timeoutMs: 500, arguments: {text: 'Signed group Echo'}});
     const awaitNonce = await security.nonce();
     const verify = compact => security.verifySignature({compact, publicJwk: desk.publicJwk, limits});
-    return {desk, request, verify, sign};
+    return {desk, request, verify, sign, publication};
 }
 test('signed Desk Group Echo succeeds once; duplicate and current revoked Grant reject', async () => {
     const f = await fixture(), request = await f.request('0');
@@ -51,7 +51,7 @@ test('signed Desk Group Echo succeeds once; duplicate and current revoked Grant 
     assert.equal(result.message.outcome, 'execution-success'); assert.deepEqual({...result.message.data}, {text: 'Signed group Echo'});
     assert.equal(f.desk.executionCount, 1);
     await assert.rejects(f.desk.invocation(request), {code: 'REPLAY_REJECTED'});
-    f.desk.revokeCall();
+    f.desk.revokeOperation('call');
     assert.equal((await f.verify(await f.desk.invocation(await f.request('1')))).message.outcome, 'not-executed');
     assert.equal(f.desk.executionCount, 1);
 });
@@ -61,4 +61,12 @@ test('forged signature never reserves the subsequent authentic request', async (
     await assert.rejects(f.desk.invocation(parts.join('.'))); assert.equal(f.desk.executionCount, 0);
     assert.equal((await f.verify(await f.desk.invocation(request))).message.outcome, 'execution-success');
     assert.equal(f.desk.executionCount, 1);
+});
+
+test('signed Desk Group empty Grants publish no Definitions and prevent adapter dispatch', async () => {
+    const f = await fixture({initialGrants: []});
+    const publication = await f.verify(f.publication);
+    assert.deepEqual(publication.message.snapshot.operations, []);
+    assert.equal((await f.verify(await f.desk.invocation(await f.request('0')))).message.outcome, 'not-executed');
+    assert.equal(f.desk.executionCount, 0);
 });

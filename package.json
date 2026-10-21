@@ -59,9 +59,9 @@
     "verify:group": "node scripts/run-group.mjs full"
   },
   "devDependencies": {
+    "@teqfw/di": "2.11.0",
     "@types/node": "24.19.2",
-    "typescript": "5.9.3",
-    "@teqfw/di": "2.11.0"
+    "typescript": "5.9.3"
   },
   "teqfw": {
     "fw": {
@@ -78,12 +78,12 @@
   },
   "pdeVerification": {
     "smoke": "Installed Desk API/Core/RT/App artifacts: composition, no-Grant denial and genuine signed harmless Echo with current Grant/replay checks.",
-    "full": "Signed Trust and Mount approval, Snapshot, accepted Echo, duplicate replay, revoked Grant and forged signature; generic adapter catalog and production persistence remain unimplemented.",
+    "full": "Signed Trust and Mount approval, authorized Snapshot, Echo through the approved Adapter API, duplicate replay, revoked Grant, forged signature and adapter argument refusal; dynamic Catalog and advanced async effects remain deferred.",
     "smokePattern": "composition|readiness|Grant|I7.3 real DI Invocation|I7.3 actual authenticated|I6 exact readiness|signed Desk Group"
   },
   "dependencies": {
-    "@flancer32/pde-desk-api": "git+https://github.com/flancer32/pde-desk-api.git#89f5f56d596b3b8bfbf8e8a0f573f33a38c9c6ac",
-    "@flancer32/pde-desk-core": "git+https://github.com/flancer32/pde-desk-core.git#b0f2f87c0a783ddf7205b3bdbe2b76b0df9faa82",
+    "@flancer32/pde-desk-api": "git+https://github.com/flancer32/pde-desk-api.git#8bfaca5ee93cc56fba5745d65414faad0a29f357",
+    "@flancer32/pde-desk-core": "git+https://github.com/flancer32/pde-desk-core.git#d4953bc29d3f8e3037a2cba6db0cd4d55c356cfb",
     "@flancer32/pde-desk-rt-web": "git+https://github.com/flancer32/pde-desk-rt-web.git#a4bd416d570d4ddf3311c0f2778ca2e17ac47035",
     "@flancer32/pde-office-rt-web": "git+https://github.com/flancer32/pde-office-rt-web.git#de99c6a489d36523265c714bcf8d58c2f820e437",
     "@flancer32/pde-wire": "git+https://github.com/flancer32/pde-wire.git#424dbfcaaa9382b7a8eedfd2b413240cacc65828"

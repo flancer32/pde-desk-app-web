@@ -16,6 +16,8 @@
     "types.d.ts",
     "test/unit",
     "test/integration",
-    "test/package"
+    "test/package",
+    "lib/echo.mjs",
+    "node_modules/@flancer32/pde-desk-api/types.d.ts"
   ]
 }

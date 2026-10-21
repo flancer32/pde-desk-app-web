@@ -6,3 +6,9 @@
 
 - Private package identity, initialization smoke checks and package-local cognitive context.
 - No PDE functionality or publication.
+
+## Phase II.3.3 — Echo through the Adapter API
+
+- Share the typed Echo Resource Adapter between browser and Node composition.
+- Select explicit initial Grants and consume generic Catalog/dispatch from the pinned Desk Core.
+- Preserve signed installed-artifact scenarios, including empty authorized Snapshots and Code-based revocation.
