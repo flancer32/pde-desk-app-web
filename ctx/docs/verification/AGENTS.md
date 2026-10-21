@@ -5,7 +5,7 @@
 
 ## Purpose
 
-Relate scaffold declarations to bounded executable observations.
+Relate current package declarations to bounded executable observations; do not certify planned functionality.
 
 ## Level Map
 

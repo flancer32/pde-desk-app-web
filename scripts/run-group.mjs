@@ -14,13 +14,21 @@ const lock = JSON.parse(await readFile(join(root, 'package-lock.json'), 'utf8'))
 const revision = run('git', ['rev-parse', 'HEAD'], root).trim();
 const revisions = Object.fromEntries(Object.entries(lock.packages).filter(([key]) => /^node_modules\/@flancer32\/pde-/.test(key)).map(([key, value]) => [key.slice(13), value.resolved]));
 const report = {owner: manifest.name, revision, command: lane === 'full' ? 'npm run verify:group' : 'npm run smoke',
-    scope: manifest.pdeVerification[lane], dependencies: revisions, startedAt: new Date().toISOString(), result: 'failed'};
+    scope: manifest.pdeVerification[lane], dependencies: revisions,
+    worktreeDirty: Boolean(run('git', ['status', '--porcelain'], root).trim()), startedAt: new Date().toISOString(), result: 'failed'};
 try {
     const pack = path => JSON.parse(run('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', dir], path))[0];
     const own = pack(root), overrides = {};
+    report.ownerArtifactIntegrity = own.integrity;
+    report.dependencyArtifacts = {};
+    const installedLock = JSON.parse(await readFile(join(root, 'node_modules/.package-lock.json'), 'utf8'));
     for (const key of Object.keys(lock.packages)) {
         if (!/^node_modules\/@flancer32\/pde-/.test(key)) continue;
-        const artifact = pack(join(root, key)); overrides[artifact.name] = 'file:' + join(dir, artifact.filename);
+        if (installedLock.packages[key]?.resolved !== lock.packages[key].resolved) throw Error('Installed dependency differs from committed lock: ' + key);
+        const artifact = pack(join(root, key));
+        if (overrides[artifact.name]) throw Error('Multiple first-party revisions need an explicit group baseline: ' + artifact.name);
+        report.dependencyArtifacts[artifact.name] = {resolved: lock.packages[key].resolved, integrity: artifact.integrity};
+        overrides[artifact.name] = 'file:' + join(dir, artifact.filename);
     }
     await writeFile(join(dir, 'package.json'), JSON.stringify({name: 'pde-group-consumer', private: true, type: 'module', overrides}));
     run('npm', ['install', '--offline', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', join(dir, own.filename), '@teqfw/di@2.11.0']);

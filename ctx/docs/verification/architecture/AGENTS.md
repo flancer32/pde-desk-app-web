@@ -5,12 +5,12 @@
 
 ## Purpose
 
-Verify the package scaffold architecture.
+Verify the current package architecture and applicable group boundaries.
 
 ## Level Map
 
 - `AGENTS.md` — category routing.
-- `scaffold.md` — initialization verification specification.
+- `scaffold.md` — current repository/group verification specification (retained filename).
 
 ## Level Boundary
 
