@@ -1,6 +1,5 @@
 import {qualify} from './browser-codec.mjs';
 import {channel} from './channel.mjs';
-import {echo} from './echo.mjs';
 import {localIdentity} from './identity.mjs';
 import * as rules from './browser-security.mjs';
 import {documentClock, deskBounds} from './clock.mjs';
@@ -66,8 +65,8 @@ approval.addEventListener('click', async () => {
 });
 
 const identity = await localIdentity();
-if (!identity.verified || identity.privateExtractable || echo({text: 'Hello'}).text !== 'Hello') throw Error('Local test failed');
-document.querySelector('#local').textContent = 'Desk-owned non-extractable Ed25519 key: local signature verified. Local Echo: Hello.';
+if (!identity.verified || identity.privateExtractable) throw Error('Local test failed');
+document.querySelector('#local').textContent = 'Desk-owned non-extractable Ed25519 key: local signature verified.';
 
 mountApproval.addEventListener('click', async () => {
     mountApproval.disabled = true;
@@ -88,6 +87,6 @@ acceptance.addEventListener('click', async () => {
 publication.addEventListener('click', async () => {
     publication.disabled = true;
     try {current.forward(await handshake.publication());
-        mountStatus.textContent = 'Complete Echo Snapshot revision 0 signed and handed to Office. Current Grant: call.';
+        mountStatus.textContent = 'Complete application Snapshot revision 0 signed and handed to Office. Current Grant: call.';
     } catch {reject();}
 });

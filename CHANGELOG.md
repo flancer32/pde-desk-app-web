@@ -16,3 +16,7 @@
 ## Phase II.3.4 — Integration stabilization
 
 - Consume the stabilized Core; add installed multi-adapter Smoke and signed Definition/outcome regressions.
+
+- Phase II.4.1: allow concrete applications to select browser adapters, initial
+  Grants and Definition support through a bounded application entry and static
+  delivery inventory. Keep the single-Desk Echo regression composition.

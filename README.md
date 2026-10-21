@@ -13,3 +13,12 @@ Deferred: Dynamic Catalog changes, full Mount Grant lifecycle and subsequent Sna
 The canonical [package architecture](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/package-architecture.md) and [verification strategy](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/verification-and-compatibility.md) own first-party allocation. Local [context](ctx/docs/ai-intro.md) records concrete commands and limitations. PackageInfo is identity evidence only; no production readiness or complete PDE conformance is claimed.
 
 Group Smoke includes two independent adapters through the installed public Core API. Group Full verifies fail-fast Definition validation and all signed execution outcomes; the browser demonstration remains the fixed harmless Echo profile. Follow the canonical [rapid-evolution principle](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/concepts.md#intelligent-operation-and-rapid-evolution).
+
+Concrete Desk applications may supply `applicationAssets` to `startDesk` from
+`./development-host`: a closed Map of `/application.mjs`, `/resource.mjs` and
+`/definition.mjs` to package-owned file URLs. The application entry exports
+`adapters`, explicit `initialGrants`, and `qualifyDefinition`. Browser Session
+composition selects these adapters and creates a fresh RT identity per document.
+The application owns its complete Definitions and Resource implementation; it
+receives no signing key. No global registry or dynamic installation is involved.
+Node `./session` also accepts explicit adapters, retaining the Echo fixture default.
