@@ -84,7 +84,7 @@
   "dependencies": {
     "@flancer32/pde-desk-api": "git+https://github.com/flancer32/pde-desk-api.git#8bfaca5ee93cc56fba5745d65414faad0a29f357",
     "@flancer32/pde-desk-core": "git+https://github.com/flancer32/pde-desk-core.git#4babab6fab6591a1ccb8e3190cab1af894ea327b",
-    "@flancer32/pde-desk-rt-web": "git+https://github.com/flancer32/pde-desk-rt-web.git#a4bd416d570d4ddf3311c0f2778ca2e17ac47035",
+    "@flancer32/pde-desk-rt-web": "github:flancer32/pde-desk-rt-web#afc278ef3d3492527a7a81e005dc5e715d7ab047",
     "@flancer32/pde-office-rt-web": "git+https://github.com/flancer32/pde-office-rt-web.git#de99c6a489d36523265c714bcf8d58c2f820e437",
     "@flancer32/pde-wire": "git+https://github.com/flancer32/pde-wire.git#424dbfcaaa9382b7a8eedfd2b413240cacc65828"
   }

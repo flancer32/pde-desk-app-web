@@ -1,17 +1,25 @@
 import {qualify} from './browser-codec.mjs';
 import {channel} from './channel.mjs';
-import {localIdentity} from './identity.mjs';
+import {localIdentity, initializeIdentity} from './identity.mjs';
 import * as rules from './browser-security.mjs';
 import {documentClock, deskBounds} from './clock.mjs';
 import {security, checkHandshakeContext, limits} from './browser-security.mjs';
 import {deskHandshake} from './session.mjs';
-import config from './desk-config.mjs';
+import configuration from './desk-config.mjs';
 const status = document.querySelector('#status');
 const approval = document.querySelector('#approve');
 const mountApproval = document.querySelector('#mount-approve');
 const acceptance = document.querySelector('#acceptance');
 const publication = document.querySelector('#publish');
 const mountStatus = document.querySelector('#mount-status');
+let installation;
+try {installation = await initializeIdentity();}
+catch (error) {
+    status.textContent = 'Desk installation unavailable: ' + error.message + '. No temporary identity or authority.';
+    throw error;
+}
+const config = {...configuration, desk: installation.deskUuid};
+document.querySelector('#desk-uuid').textContent = installation.deskUuid;
 let handshake;
 const reject = () => {handshake?.invalidate(); approval.disabled = true;
     mountApproval.disabled = acceptance.disabled = publication.disabled = true;
@@ -51,7 +59,7 @@ const current = channel({role: 'desk', qualify, peerOrigin: config.officeOrigin,
 });
 window.addEventListener('message', event => current.accept(event));
 window.addEventListener('pagehide', () => {current.invalidate(); handshake?.invalidate();});
-handshake = await deskHandshake({security, checkHandshakeContext, limits,
+handshake = await deskHandshake({security, checkHandshakeContext, limits, identity: installation,
     tuple: {account: config.account, office: config.office, desk: config.desk},
     applicable: () => current.phase === 'identified',
     rules, bounds: deskBounds, sample: documentClock(document, performance)});

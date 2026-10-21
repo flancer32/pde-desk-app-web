@@ -22,3 +22,13 @@ composition selects these adapters and creates a fresh RT identity per document.
 The application owns its complete Definitions and Resource implementation; it
 receives no signing key. No global registry or dynamic installation is involved.
 Node `./session` also accepts explicit adapters, retaining the Echo fixture default.
+
+Phase II.4.2: browser initialization restores IndexedDB installation identity
+before opening the channel or creating Desk Core. The installation UUID replaces
+any host-provided Desk UUID. The recovered non-extractable private key and public
+JWK are injected into Core for every operational signature; Resource adapters
+receive neither key nor storage. Storage errors stop initialization visibly.
+Reload creates fresh volatile Core state and requires explicit new Trust/Mount
+approvals; identity persistence supplies no Grants or old Secure Session.
+Node `./session` is an explicit verification fixture, with optional injected
+identity capability; it does not claim browser storage persistence.
