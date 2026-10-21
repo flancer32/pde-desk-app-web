@@ -151,3 +151,18 @@ test('signed generic Desk preserves all outcomes and uncertainty without signing
         await assert.rejects(f.desk.invocation(request), {code: 'REPLAY_REJECTED'});
     }
 });
+
+test('signed Echo adapter refuses malformed arguments before harmless Resource execution', async () => {
+    const f = await fixture();
+    const refused = (await f.verify(await f.desk.invocation(await f.request('0', {
+        arguments: {text: 'invalid', extra: true},
+    })))).message;
+    assert.equal(refused.outcome, 'not-executed');
+    assert.equal(refused.evidence.effects, 'none');
+    assert.equal(Object.hasOwn(refused, 'data'), false);
+    assert.equal(f.desk.executionCount, 1, 'Core counts adapter validation attempts, not Resource effects');
+    const accepted = (await f.verify(await f.desk.invocation(await f.request('1')))).message;
+    assert.equal(accepted.outcome, 'execution-success');
+    assert.deepEqual({...accepted.data}, {text: 'Signed group Echo'});
+    assert.equal(f.desk.executionCount, 2);
+});
