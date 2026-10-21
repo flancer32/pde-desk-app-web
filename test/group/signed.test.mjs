@@ -230,3 +230,28 @@ test('signed existing empty Mount stays nonexecutable and changed exported conte
     const identity = await createIdentity();
     await assert.rejects(deskHandshake({...f.settings, identity, relationship: f.desk.relationship()}));
 });
+
+test('installed signed Desk repeats no revocation acknowledgment before its durable callback succeeds', async () => {
+    for (const fails of [false, true]) {
+        const entered = Promise.withResolvers(), release = Promise.withResolvers();
+        const f = await fixture({onRevoke: async () => {
+            entered.resolve(); await release.promise;
+            if (fails) throw Error('Storage commit rejected');
+        }});
+        const request = await f.request('0');
+        const first = f.desk.revokeOperation('call').then(() => 'success', () => 'failure');
+        await entered.promise;
+        let acknowledged = false;
+        const second = f.desk.revokeOperation('call').then(() => {
+            acknowledged = true; return 'success';
+        }, () => 'failure');
+        await Promise.resolve(); await Promise.resolve();
+        try {
+            assert.equal(acknowledged, false);
+            await assert.rejects(f.desk.invocation(request));
+            assert.equal(f.desk.executionCount, 0);
+        } finally {release.resolve();}
+        assert.deepEqual(await Promise.all([first, second]), fails ? ['failure', 'failure'] : ['success', 'success']);
+        if (fails) await assert.rejects(f.desk.revokeOperation('call'), /Storage commit rejected/);
+    }
+});
