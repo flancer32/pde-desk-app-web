@@ -64,6 +64,7 @@ current = channel({role: 'desk', qualify, peerOrigin: config.officeOrigin, peerW
                 if (handshake.mode === 'existing') {
                     current.forward(await handshake.publication());
                     mountStatus.textContent = 'Existing Authorization restored; unchanged Snapshot signed under fresh Session.';
+                    status.textContent = `Fresh existing Session ${evidence.session}; unchanged Snapshot sent. No new approval required.`;
                 } else mountApproval.disabled = false;
                 return;
             }
