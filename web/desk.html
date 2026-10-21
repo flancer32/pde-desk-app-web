@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>PDE Echo Desk communication baseline</title>
+<h1>Isolated Echo Desk</h1>
+<p id="local">Creating local key…</p>
+<p id="status" role="status">Opening channel…</p>
+<pre id="invocation-evidence" role="status">Remote Echo execution count: 0.</pre>
+<p>Technical readiness is not trust. Echo requires signed Session, current Grant, replay reservation and timely Admission.</p>
+<p>Development setup: copy this public Desk JWK into the Gate control.</p>
+<textarea id="public-key" readonly rows="3" cols="90" aria-label="Desk public JWK"></textarea>
+<p id="fingerprint"></p>
+<p id="proposal"></p>
+<button id="approve" disabled>Approve this Gate key for this development handshake</button>
+<p>Development Mount approval: allow this Gate Account to use exactly Echo call. This is separate from key approval.</p>
+<button id="mount-approve" disabled>Approve Echo Mount Grant call</button>
+<textarea id="mount-facts" readonly rows="5" cols="90" aria-label="Desk Mount approval facts"></textarea>
+<button id="acceptance" disabled>Send signed Trust Acceptance</button>
+<button id="publish" disabled>Publish signed Echo Snapshot</button>
+<p id="mount-status" role="status">No Mount approved.</p>
+<script type="importmap">{"imports":{"@noble/hashes/":"/vendor/hashes/"}}</script>
+<script type="module" src="/desk.mjs"></script>
+</html>

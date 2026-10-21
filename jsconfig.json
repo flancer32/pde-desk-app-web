@@ -12,9 +12,10 @@
     ]
   },
   "include": [
-    "bin",
     "src",
-    "test",
-    "types.d.ts"
+    "types.d.ts",
+    "test/unit",
+    "test/integration",
+    "test/package"
   ]
 }

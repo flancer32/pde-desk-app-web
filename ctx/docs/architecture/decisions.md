@@ -1,12 +1,10 @@
-# Decisions and Open Design
+# Decisions and Deferred Contracts
 
 - Path: `ctx/docs/architecture/decisions.md`
 - Changed: `20261021`
 
-Accepted initialization: one private repository and one npm package; private 0.1.0 baseline, Apache-2.0, Node 24+ tooling, native ESM, type checking without transpilation.
+2026-10-21 human Phase II.2 task accepts independent package ownership, L1–L4 checks and incremental extraction preserving the signed Echo vertical. Initialization remains private version 0.1.0, Apache-2.0, Node 24+ tooling and native ESM without transpilation.
 
-`Pde_Desk_App_Web_` maps to `./src` with `.mjs`. The sole token `Pde_Desk_App_Web_PackageInfo$` reports package identity only.
+Native approval UI, bounded harmless Echo composition, fixed Echo Definition and separate loopback development delivery.
 
-Open: Browser entrypoints, adapter registration, UI, independent administration and deployment. No domain API is accepted by this scaffold. Future Node/Mobile profiles, release/build/delivery mechanisms and cross-application compatibility test ownership remain separate work.
-
-Canonical baseline: pde-skill commit `96400f5410eaf5d913e94bb7b02181ae8cc689da`. [Package architecture](https://github.com/flancer32/pde-skill/blob/96400f5410eaf5d913e94bb7b02181ae8cc689da/skills/pde-skill/references/implementation/package-architecture.md), [TeqFW strategy](https://github.com/flancer32/pde-skill/blob/96400f5410eaf5d913e94bb7b02181ae8cc689da/skills/pde-skill/references/implementation/teqfw.md), [Desk component](https://github.com/flancer32/pde-skill/blob/96400f5410eaf5d913e94bb7b02181ae8cc689da/skills/pde-skill/references/components/desk.md), [browser profile](https://github.com/flancer32/pde-skill/blob/96400f5410eaf5d913e94bb7b02181ae8cc689da/skills/pde-skill/references/protocols/browser.md), [Wire browser bindings](https://github.com/flancer32/pde-skill/blob/96400f5410eaf5d913e94bb7b02181ae8cc689da/skills/pde-skill/references/protocols/wire-v1-browser.md), [Mount lifecycle](https://github.com/flancer32/pde-skill/blob/96400f5410eaf5d913e94bb7b02181ae8cc689da/skills/pde-skill/references/contracts/desk-mount-lifecycle.md), [Invocation contract](https://github.com/flancer32/pde-skill/blob/96400f5410eaf5d913e94bb7b02181ae8cc689da/skills/pde-skill/references/contracts/invocation-execution.md), [trust](https://github.com/flancer32/pde-skill/blob/96400f5410eaf5d913e94bb7b02181ae8cc689da/skills/pde-skill/references/contracts/trust-establishment.md).
+Deferred: Generic adapter registration and independently deployable production administration/configuration; SDK v1 Echo is separate. No new protocol, automatic retry, mandatory Resource package family, registry publication or release schedule is selected. The bounded Echo seam does not settle the general Desk API or async effects. Source in Git history and historical working reports retain migration provenance; they do not remain competing production owners.

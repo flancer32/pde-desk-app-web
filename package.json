@@ -20,6 +20,21 @@
   "exports": {
     ".": {
       "types": "./types.d.ts"
+    },
+    "./echo": {
+      "import": "./lib/echo.mjs"
+    },
+    "./echo-definition": {
+      "import": "./lib/echo-definition.mjs"
+    },
+    "./session": {
+      "import": "./lib/session.mjs"
+    },
+    "./assets": {
+      "import": "./lib/assets.mjs"
+    },
+    "./development-host": {
+      "import": "./lib/host.mjs"
     }
   },
   "files": [
@@ -27,15 +42,21 @@
     "CHANGELOG.md",
     "LICENSE",
     "README.md",
-    "types.d.ts"
+    "types.d.ts",
+    "lib/",
+    "web/"
   ],
   "scripts": {
-    "test": "node --test",
+    "test": "node --test --test-isolation=none 'test/unit/**/*.test.mjs' 'test/integration/**/*.test.mjs' 'test/package/**/*.test.mjs'",
     "typecheck": "tsc -p jsconfig.json --noEmit",
     "check:context": "adsm-ctx validate",
     "check:platform": "teqfw-platform .",
     "check:esm": "teqfw-esm-validator .",
-    "pack:check": "npm pack --dry-run"
+    "pack:check": "npm pack --dry-run",
+    "verify": "npm run test && npm run typecheck && npm run check:platform && npm run check:esm && npm run check:context && npm run pack:check && npm run check:boundaries",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "smoke": "node scripts/run-group.mjs smoke",
+    "verify:group": "node scripts/run-group.mjs full"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
@@ -54,5 +75,17 @@
         ]
       }
     }
+  },
+  "pdeVerification": {
+    "smoke": "Installed Desk API/Core/RT/App artifacts: composition, no-Grant denial and genuine signed harmless Echo with current Grant/replay checks.",
+    "full": "Signed Trust and Mount approval, Snapshot, accepted Echo, duplicate replay, revoked Grant and forged signature; generic adapter catalog and production persistence remain unimplemented.",
+    "smokePattern": "composition|readiness|Grant|I7.3 real DI Invocation|I7.3 actual authenticated|I6 exact readiness|signed Desk Group"
+  },
+  "dependencies": {
+    "@flancer32/pde-desk-api": "git+https://github.com/flancer32/pde-desk-api.git#89f5f56d596b3b8bfbf8e8a0f573f33a38c9c6ac",
+    "@flancer32/pde-desk-core": "git+https://github.com/flancer32/pde-desk-core.git#b0f2f87c0a783ddf7205b3bdbe2b76b0df9faa82",
+    "@flancer32/pde-desk-rt-web": "git+https://github.com/flancer32/pde-desk-rt-web.git#a4bd416d570d4ddf3311c0f2778ca2e17ac47035",
+    "@flancer32/pde-office-rt-web": "git+https://github.com/flancer32/pde-office-rt-web.git#de99c6a489d36523265c714bcf8d58c2f820e437",
+    "@flancer32/pde-wire": "git+https://github.com/flancer32/pde-wire.git#424dbfcaaa9382b7a8eedfd2b413240cacc65828"
   }
 }
