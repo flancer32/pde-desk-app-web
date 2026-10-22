@@ -5,7 +5,7 @@ import http from 'node:http';
 import {mkdtemp, readFile, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
 
 test('Chromium: standalone installation and Office-initiated discovery without registration', {timeout: 120000}, async t => {
@@ -56,7 +56,18 @@ frame.src=${JSON.stringify(deskOrigin)};
     await new Promise(resolve => office.listen(0, '127.0.0.1', resolve));
     t.after(() => {office.closeAllConnections(); office.close();});
     const officeOrigin = 'http://127.0.0.1:' + office.address().port;
-    const desk = await startDesk({config: {officeOrigin}}); deskOrigin = desk.origin;
+    const applicationAssets = new Map();
+    let resourceArtifactSha256 = null;
+    if (process.env.PDE_ECHO_ARTIFACT) {
+        const bytes = await readFile(process.env.PDE_ECHO_ARTIFACT);
+        resourceArtifactSha256 = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
+        for (const name of ['application', 'resource', 'definition']) {
+            const path = join(directory, name + '.mjs');
+            await writeFile(path, run('tar', ['-xOf', process.env.PDE_ECHO_ARTIFACT, 'package/v3/' + name + '.mjs']));
+            applicationAssets.set('/' + name + '.mjs', pathToFileURL(path));
+        }
+    }
+    const desk = await startDesk({config: {officeOrigin}, applicationAssets}); deskOrigin = desk.origin;
     t.after(() => desk.close());
     const browser = await chromium.launch({headless: true, executablePath: process.env.PDE_CHROMIUM_EXECUTABLE, args:['--no-sandbox','--no-proxy-server']});
     t.after(() => browser.close());
@@ -229,7 +240,7 @@ frame.src=${JSON.stringify(deskOrigin)};
     await corrupt.waitForFunction(() => document.querySelector('#status').textContent.includes('installation unavailable'));
     assert.equal(await corrupt.locator('#desk-uuid').textContent(), '');
     await corruptContext.close();
-    console.log(JSON.stringify({artifactIntegrity: own.integrity, installation: uuid,
+    console.log(JSON.stringify({artifactIntegrity: own.integrity, resourceArtifactSha256, installation: uuid,
         cases:['standalone without registration','same UUID after reload','corrupt legacy registry ignored',
             'Office artifact iframe Hello/Ready/identity without referrer','readiness grants no authority',
             'signed Hello requires explicit key and Mount approval','signed Echo success','fresh existing Session without repeated approvals',

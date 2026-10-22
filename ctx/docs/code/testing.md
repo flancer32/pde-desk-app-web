@@ -42,3 +42,7 @@ and denied/corrupt storage and protocol failures. Gate signing is a controlled
 cryptographic fixture; this does not qualify Gate HTTP authentication, production
 clock bounds, deployment or cross-site storage partition behavior. RT owns detailed
 identity/storage qualification and protocol/Core own deep cryptographic checks.
+Optional `PDE_ECHO_ARTIFACT` selects application/resource/definition assets from
+an Echo `npm pack` tarball instead of the shared harmless regression fixture.
+The browser evidence includes its SHA-256; the concrete App group separately
+qualifies installed package composition and delivery.
