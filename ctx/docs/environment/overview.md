@@ -10,6 +10,6 @@ Browser code uses only qualified platform capabilities; Node delivery uses npm s
 Production: DELIVERY_ORIGIN is an exact HTTPS origin; DELIVERY_HOST defaults to 127.0.0.2,
 DELIVERY_PORT to 4060. Use an HTTPS reverse proxy with loopback upstream Host.
 No server-side Office, Account or Gate key is accepted by the production entrypoint.
-Direct browser configuration stores public connection inputs only. Default iframe referrer
-policy must preserve the Office origin; missing/unknown referrer refuses channel preparation.
+Direct browser startup restores installation identity independently. Office iframe
+readiness uses actual MessageEvent origin/source; no referrer or saved Office configuration is required.
 Cross-site storage partitions and the one-document limit remain material restrictions.

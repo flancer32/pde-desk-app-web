@@ -15,19 +15,30 @@ No Office/Account/Gate context, credentials, browser identity or trust is config
 `/.well-known/pde-release` identifies application and immutable release, or explicitly `unpackaged`
 when running a source checkout. SIGTERM closes delivery within the bounded shutdown window.
 
-Open the Desk directly to save public Office connection inputs in this browser.
-Configuration is per effective browser storage context and supports several Offices.
-Only an already configured exact HTTPS Office referrer selects a context in an iframe;
-multiple contexts require selection. Unknown/missing referrers fail closed with visible guidance.
-Connection settings confer no Trust or Grants. Installation keys, Mount validation and explicit
-Gate/Mount approvals remain in existing Core/RT. One live document per installation remains
-supported; this does not implement simultaneous multi-tab authority coordination.
+Opening the Desk directly initializes or restores its IndexedDB installation UUID
+and non-extractable Ed25519 key, and displays identity/key readiness and Echo call.
+No Office connection, Trust, Mount Grant or Session is created by standalone startup.
+No Office registration form or saved connection registry is required; old
+`pde.desk.connections.v1` entries are ignored and never migrated into authority.
 
-Production CSP permits HTTPS embedding for independent providers. The browser still checks
-exact configured parent origin/source and signed tuples; no wildcard message target is used.
-The standalone page edits connection inputs only and opens no operational Office channel.
-Storage denial/corruption stops configuration; no temporary identity or automatic trust fallback.
-Cross-site storage partitions may need configuration separately.
+Office selects the Desk URL, embeds it and initiates existing Hello/Ready and
+installation discovery. The Desk pins the actual HTTPS sender origin and exact
+iframe parent window, then enforces channel/query nonces and ordered readiness.
+The first transit selects untrusted Account/Office routing claims. Its existing
+signed `session.hello` carries the proposed Gate key; bounded decoding creates no
+trust. Signature/context checks and independently validated retained Mount records
+precede authorization. A new relationship requires separate explicit Gate key and
+Mount Grant approval; an established relationship reconnects only after retained
+authority verification and a fresh Session. No active Session survives reload.
+
+Production CSP permits HTTPS Office embedding; exact message source/origin and
+signed evidence remain mandatory. Only exact postMessage targets are used.
+Identity, storage, protocol and authorization failures close the connection without
+a temporary identity. Different Offices may connect sequentially. One active
+document per installation is supported; simultaneous Sessions and multi-tab
+coordination are excluded. Cross-site browser storage partitions may have distinct
+installations and relationships. Echo has no external Resource credentials;
+Resource configuration is separate from connecting an Office.
 
 Development and test environments are explicit:
 
@@ -96,3 +107,9 @@ outside this profile. Gate persistence belongs to Gate App.
 ### Selective verification
 
 `npm run verify:fast` exercises actual application asset composition and independent host lifetime. `npm run verify` remains full L1. Select integration and deep checks by the [canonical verification policy](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/verification-and-compatibility.md); see [local commands and limits](ctx/docs/code/testing.md). Standards follow the [modern-first strategy](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/teqfw.md#modern-first-external-standards).
+
+Explicit Chromium qualification uses `npm run verify:browser` with
+`PDE_PLAYWRIGHT_MODULE` (absolute Playwright module), `PDE_CHROMIUM_EXECUTABLE`
+and `PDE_OFFICE_APP_ARTIFACT` (absolute Office App tarball from `npm pack`).
+It verifies packed assets and Office readiness/discovery without registration,
+new signed approval, existing reconnect and fail-closed negative cases.

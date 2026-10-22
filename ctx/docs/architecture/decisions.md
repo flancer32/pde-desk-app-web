@@ -33,3 +33,12 @@ outside this profile. Gate persistence belongs to Gate App.
 production delivery; dev/test startup uses separate explicit scripts. Shared delivery belongs
 here, concrete application selection to each Desk. Production connection inputs are browser-local,
 never one server-wide Office/Gate identity. No cryptographic, Trust, Grant or Wire redesign.
+
+Echo-D3 supersedes browser-local manual Office connection selection. Independent
+startup restores the installation first; existing readiness pins the actual parent
+origin/window. Existing session.hello already supplies the proposed Gate key, so
+no Wire schema change or separate proposal protocol is needed. Untrusted transit
+routing claims are pinned once; signed Account/Desk checks precede retained Mount
+selection, and Core validates retained key/approval and handshake context. New
+relationships still require explicit Person key and Mount approval. No registry
+migration, active Session persistence or multi-document authority is introduced.

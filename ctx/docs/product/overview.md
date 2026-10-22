@@ -28,3 +28,9 @@ Only one live document per installation is supported. Grant expansion, dynamic
 Catalog, `continue`, general Mount removal/reassociation, active-tab coordination,
 automatic synchronization/retries and delayed external Resource effects remain
 outside this profile. Gate persistence belongs to Gate App.
+
+Echo-D3: standalone startup owns installation identity and reports readiness
+without Office registration. Office alone initiates iframe readiness/discovery.
+Channel and installation evidence grant no authority; signed Trust/Mount approval
+and retained relationship verification remain mandatory. Resource configuration
+is independent of Office connection; Echo requires no external credentials.

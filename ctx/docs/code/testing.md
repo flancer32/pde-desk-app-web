@@ -30,3 +30,15 @@ MIME, foreign Host/method/path refusal and server input validation. Connection t
 multiple stored contexts, public-only input validation and denied/corrupt storage.
 Concrete consumers additionally qualify packaged npm start and SIGTERM without test Office
 configuration. Existing development delivery and signed suites remain available.
+
+Echo-D3 `npm run verify:browser` is explicit Chromium qualification. Set
+`PDE_PLAYWRIGHT_MODULE`, `PDE_CHROMIUM_EXECUTABLE` and `PDE_OFFICE_APP_ARTIFACT`
+(the absolute path of an `npm pack` Office App tarball). It installs the packed
+Desk App and its locked installed dependencies offline, and serves the packed
+Office installation-channel with the actual Wire codec. It checks standalone
+startup, stable installation, no registration/referrer dependency, signed new
+Trust/Mount approvals, Echo execution, existing reconnect, durable Grant reduction
+and denied/corrupt storage and protocol failures. Gate signing is a controlled
+cryptographic fixture; this does not qualify Gate HTTP authentication, production
+clock bounds, deployment or cross-site storage partition behavior. RT owns detailed
+identity/storage qualification and protocol/Core own deep cryptographic checks.

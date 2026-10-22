@@ -2,7 +2,7 @@ import test from 'node:test';
 import http from 'node:http';
 import assert from 'node:assert/strict';
 import {startProduction} from '../../lib/production-host.mjs';
-import {qualifyConnection, savedConnections, saveConnection} from '../../web/connection.mjs';
+import {readFile} from 'node:fs/promises';
 test('production delivery is independent of Office identity and serves exact release and browser modules', async t => {
     const release = 'a'.repeat(40) + '-1-1';
     const delivery = await startProduction({application: 'pde-desk-echo', release, port: 0, publicOrigin: 'https://desk.example'});
@@ -16,7 +16,9 @@ test('production delivery is independent of Office identity and serves exact rel
         assert.equal(asset.status, 200); assert.match(asset.headers.get('content-type'), /javascript/);
     }
     const config = await (await fetch(delivery.origin + '/desk-config.mjs')).text();
-    assert.match(config, /selectConnection/); assert.doesNotMatch(config, /gateJwk.*:/);
+    assert.match(config, /export default null/); assert.doesNotMatch(config, /selectConnection/);
+    const html = await (await fetch(delivery.origin)).text();
+    assert.doesNotMatch(html, /<form|Office HTTPS origin|Account UUID|Office UUID|Gate public JWK JSON/);
     for (const path of ['/config', '/package.json', '/.env', '/node_modules/', '/%2e%2e/package.json']) assert.equal((await fetch(delivery.origin + path)).status, 404);
     assert.equal((await fetch(delivery.origin, {method: 'POST'})).status, 403);
     const rejected = await new Promise((resolve, reject) => {
@@ -29,15 +31,9 @@ test('production delivery is independent of Office identity and serves exact rel
     await assert.rejects(startProduction({port: 0, publicOrigin: 'http://desk.example'}), /HTTPS/);
     await assert.rejects(startProduction({host: '0.0.0.0', publicOrigin: 'https://desk.example'}), /loopback/);
 });
-test('browser connections retain independent public contexts without creating Trust or private identity', () => {
-    const values = new Map();
-    const storage = {getItem: key => values.get(key) ?? null, setItem: (key, value) => {values.set(key, value);}};
-    const connection = {officeOrigin: 'https://office.example', account: 'a'.repeat(8) + '-aaaa-aaaa-aaaa-' + 'a'.repeat(12), office: 'b'.repeat(8) + '-bbbb-bbbb-bbbb-' + 'b'.repeat(12), gateJwk: {kty: 'OKP', crv: 'Ed25519', x: 'A'.repeat(43)}};
-    saveConnection(storage, connection);
-    saveConnection(storage, {...connection, officeOrigin: 'https://second.example'});
-    saveConnection(storage, connection);
-    assert.equal(savedConnections(storage).length, 2);
-    for (const value of [{...connection, officeOrigin: 'https://office.example/path'}, {...connection, officeOrigin: 'http://office.example'}, {...connection, account: 'invalid'}, {...connection, desk: 'forbidden'}, {...connection, gateJwk: {...connection.gateJwk, d: 'private'}}]) assert.throws(() => qualifyConnection(value));
-    assert.throws(() => savedConnections({getItem: () => 'invalid'}));
-    assert.throws(() => saveConnection({getItem: () => null, setItem: () => {throw Error('storage unavailable');}}, connection), /storage unavailable/);
+test('standalone startup has no connection registry, referrer or Office configuration dependency', async () => {
+    const source = await readFile(new URL('../../web/desk.mjs', import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /localStorage|document\.referrer|desk-config/);
+    assert.match(source, /await initializeIdentity\(\)/);
+    assert.match(source, /window\.parent === window/);
 });

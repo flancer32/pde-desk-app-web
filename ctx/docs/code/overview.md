@@ -49,9 +49,12 @@ application through the reusable production host. npm run start:dev and explicit
 scripts own development configuration. Production serves the closed installed asset graph,
 application/release metadata, appropriate MIME/CSP/nosniff and bounded SIGTERM shutdown.
 Server configuration includes loopback host/port and public HTTPS origin only.
-Public Office/Account/Gate connection inputs are explicitly configured in browser-local
-storage, separate from Core/RT installation identity and independently validated Mount Trust.
-Exact preconfigured Office referrer selects iframe context; multiple contexts require selection.
-Unknown/missing referrers and storage/configuration errors fail closed. No Wire or Core changes.
+Browser installation startup needs no Office configuration. Office initiates
+Hello/Ready from the iframe parent; RT pins its actual supported origin/window.
+Identity discovery is independent of Trust. First transit supplies untrusted
+routing claims; signed Hello supplies a proposed Gate key. Bounded qualification,
+signature and context checks precede retained Mount loading and Core verification.
+New key/Mount authority requires explicit approval. Legacy connection storage is
+ignored; referrer has no authorization role. No Wire or Core contract changes.
 CSP allows HTTPS embedding across independent providers; channel source/origin, signed tuple
 and Person approval checks retain authority. One active document per installation remains.

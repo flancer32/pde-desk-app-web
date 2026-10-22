@@ -16,3 +16,15 @@ const logical = Logical({json, qualifier: qualifyDefinition});
 export const security = Security({crypto: WebCrypto({webCrypto: globalThis.crypto, jose, ed25519}),
     decodeLogical: decodeLogical({raw, logical}), encodeLogical: encodeLogical({logical, json}), raw, logical, jcs});
 export const limits = Object.freeze({maxBytes: 65536, maxDepth: 24, maxTokens: 8192});
+
+// Decode a bounded, strictly qualified proposal. This does not authenticate it.
+// Core independently verifies the signature, retained key and handshake context.
+export async function helloProposal(compact) {
+    if (typeof compact !== 'string' || compact.length > limits.maxBytes ||
+        !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(compact)) throw Error('Invalid Hello framing');
+    const part = compact.split('.')[1];
+    const bytes = Uint8Array.from(atob(part.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0));
+    const proposal = decodeLogical({raw, logical})({bytes, limits});
+    if (proposal.kind !== 'session.hello') throw Error('Expected signed Hello proposal');
+    return proposal;
+}
