@@ -5,11 +5,11 @@
 
 Primary target: [implementation boundary](../../architecture/overview.md). Secondary targets: [code](../../code/overview.md), [environment](../../environment/overview.md).
 
-`npm run verify` orchestrates applicable local tests, type checking, namespace topology, ESM module/type-map checking, ADSM validation, package packing and source boundaries. The public factory/capability tests and packed consumers cover actual implementation: Native approval UI, harmless Echo composed through the approved Resource Adapter API and generic Desk Core Catalog, fixed complete Echo Definition and separate loopback development delivery.
+`npm run verify` orchestrates applicable local tests, type checking, namespace topology, ESM module/type-map checking, ADSM validation, package packing and source boundaries. The public factory/capability tests and packed consumers cover actual implementation: Native approval UI, harmless Echo composed through the approved Resource Adapter API and generic Desk Core Catalog, fixed complete Echo Definition and separate production/development HTTP delivery.
 
 Prerequisites: explicit locked install and the installed validator CLIs. src/ TeqFW topology/form and ordinary lib/ source syntax/platform checks have separate scopes. Installed consumers use tarballs, not copied production source or sibling imports. Type-only API checks do not require invented runtime components.
 
-Passing PackageInfo tests proves identity only. Local mocked collaborator tests do not prove cryptography; genuine signed cross-package exchanges belong to the designated App group, Wire cryptography to Wire. Browser-specific field qualification requires real browser evidence. Deferred: Dynamic Catalog changes, Grant expansion, advanced async effect/authorization coordination, persistent Session/execution state, production Resource execution and independently deployable production administration/configuration; SDK v1 Echo is separate.
+Passing PackageInfo tests proves identity only. Local mocked collaborator tests do not prove cryptography; genuine signed cross-package exchanges belong to the designated App group, Wire cryptography to Wire. Browser-specific field qualification requires real browser evidence. Deferred: Dynamic Catalog changes, Grant expansion, advanced async effect/authorization coordination, persistent Session/execution state, production Resource execution and full production administration; SDK v1 Echo is separate.
 
 Select fast, targeted owner, direct-consumer and group checks from the canonical scope/risk policy. Context-only edits require documentation validation, not runtime L1; L3 requires an explicit cross-boundary risk or audit. Inspect actual packed allowlists and git diff --check before authorized commits. Never package environment secrets or private context.
 
@@ -42,3 +42,8 @@ Only one live document per installation is supported. Grant expansion, dynamic
 Catalog, `continue`, general Mount removal/reassociation, active-tab coordination,
 automatic synchronization/retries and delayed external Resource effects remain
 outside this profile. Gate persistence belongs to Gate App.
+
+Production delivery tests additionally verify Office-independent startup, release identity,
+HTML/JS MIME, closed routing, Host/method refusal and public browser connection validation.
+Concrete consumers qualify npm start from the slim CI artifact and bounded SIGTERM shutdown.
+HTTP qualification does not certify independent field Trust/Office/browser behavior.
