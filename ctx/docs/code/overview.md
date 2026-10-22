@@ -3,7 +3,7 @@
 - Path: `ctx/docs/code/overview.md`
 - Changed: `20261021`
 
-web/ owns reusable UI/browser composition. web/session.mjs selects adapters and initialGrants from the application-owned application.mjs entry. lib/session.mjs accepts explicit adapters and retains echoAdapter as its fixture default. Browser composition restores the RT installation identity; Node fixtures remain explicitly ephemeral unless supplied an identity. Each selected adapter validates arguments and returns explicit Desk API outcomes. Browser asset paths remain unchanged. ./development-host is a Node-only demo server, separate from browser graphs. Echo has no authority or signing key. Browser codec is reused from Office RT Web as an explicit shared capability.
+web/ owns reusable UI/browser composition. web/session.mjs selects adapters and initialGrants from the application-owned application.mjs entry. lib/session.mjs accepts explicit adapters and retains echoAdapter as its fixture default. Browser composition restores the RT installation identity; Node fixtures remain explicitly ephemeral unless supplied an identity. Each selected adapter validates arguments and returns explicit Desk API outcomes. Browser asset paths remain unchanged. ./production-host and ./start provide Office-independent Node HTTP delivery; ./development-host is the separate Node-only fixture. Neither enters browser graphs. Echo has no authority or signing key. Browser codec is reused from Office RT Web as an explicit shared capability.
 
 src/PackageInfo.mjs, where present, remains identity-only and follows the canonical TeqFW type map. lib/ and web/ are ordinary ESM boundaries with their own exported contracts and behavior tests; they are not fictitious DI components. Keep dependencies injected in Core, select implementations in App.
 
@@ -41,3 +41,17 @@ Only one live document per installation is supported. Grant expansion, dynamic
 Catalog, `continue`, general Mount removal/reassociation, active-tab coordination,
 automatic synchronization/retries and delayed external Resource effects remain
 outside this profile. Gate persistence belongs to Gate App.
+
+## Production and development startup
+
+User-directed production convention: main targets PDE v3; npm start delivers the browser
+application through the reusable production host. npm run start:dev and explicit test/group
+scripts own development configuration. Production serves the closed installed asset graph,
+application/release metadata, appropriate MIME/CSP/nosniff and bounded SIGTERM shutdown.
+Server configuration includes loopback host/port and public HTTPS origin only.
+Public Office/Account/Gate connection inputs are explicitly configured in browser-local
+storage, separate from Core/RT installation identity and independently validated Mount Trust.
+Exact preconfigured Office referrer selects iframe context; multiple contexts require selection.
+Unknown/missing referrers and storage/configuration errors fail closed. No Wire or Core changes.
+CSP allows HTTPS embedding across independent providers; channel source/origin, signed tuple
+and Person approval checks retain authority. One active document per installation remains.

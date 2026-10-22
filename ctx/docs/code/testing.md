@@ -24,3 +24,9 @@ node --test test/integration/application.test.mjs
 Actual application asset composition and independent host lifetime. This bounded check does not replace full L1 or cross-package qualification. Documentation-only edits use context/affected-reference validation and `git diff --check` without unrelated runtime suites. Deep behavior checks stay at their owner; signatures, authority, Grants, replay, durable state and uncertainty changes require their targeted negative/failure coverage.
 
 `npm run verify` retains the complete L1 suite. `npm run smoke` is L2: Installed Desk App/Core/RT/Wire establish one signed relationship and return one authorized harmless Echo result with real cryptography. `npm run verify:group` retains explicit L3; do not run it automatically for routine edits. Report exact commands/results and omitted levels.
+
+Production integration checks cover independent delivery/release identity, closed assets,
+MIME, foreign Host/method/path refusal and server input validation. Connection tests cover
+multiple stored contexts, public-only input validation and denied/corrupt storage.
+Concrete consumers additionally qualify packaged npm start and SIGTERM without test Office
+configuration. Existing development delivery and signed suites remain available.

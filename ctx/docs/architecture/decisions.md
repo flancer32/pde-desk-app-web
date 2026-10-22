@@ -7,7 +7,7 @@
 
 Phase II.4.1 selects a bounded application entry for adapters, initial Grants and Definition support. Reusable UI/Core/RT and closed delivery remain shared; concrete Resource implementations and their complete Definitions remain application-owned. The original Echo composition is a retained regression fixture.
 
-Deferred: Dynamic Catalog changes, Grant expansion, advanced async effect/authorization coordination, persistent Session/execution state, production Resource execution and independently deployable production administration/configuration; SDK v1 Echo is separate. No new protocol, automatic retry, mandatory Resource package family, registry publication or release schedule is selected. The approved Desk API owns the adapter contract; this harmless synchronous Echo does not qualify delayed async Resource effects. Source in Git history and historical working reports retain migration provenance; they do not remain competing production owners.
+Deferred: Dynamic Catalog changes, Grant expansion, advanced async effect/authorization coordination, persistent Session/execution state, production Resource execution and full production administration; SDK v1 Echo is separate. No new protocol, automatic retry, mandatory Resource package family, registry publication or release schedule is selected. The approved Desk API owns the adapter contract; this harmless synchronous Echo does not qualify delayed async Resource effects. Source in Git history and historical working reports retain migration provenance; they do not remain competing production owners.
 
 Core revokeOperation(code) prevents new executor invocations immediately. Supported reductions persist and publish a newer complete Snapshot on the established Session. Ordinary Promise compatibility grants no authority to start delayed external effects after revocation. These cases remain excluded. Follow the canonical [rapid-evolution principle](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/concepts.md#intelligent-operation-and-rapid-evolution).
 
@@ -28,3 +28,8 @@ Only one live document per installation is supported. Grant expansion, dynamic
 Catalog, `continue`, general Mount removal/reassociation, active-tab coordination,
 automatic synchronization/retries and delayed external Resource effects remain
 outside this profile. Gate persistence belongs to Gate App.
+
+2026-10-22 user directs all browser Desks on main toward PDE v3: npm start is normal
+production delivery; dev/test startup uses separate explicit scripts. Shared delivery belongs
+here, concrete application selection to each Desk. Production connection inputs are browser-local,
+never one server-wide Office/Gate identity. No cryptographic, Trust, Grant or Wire redesign.

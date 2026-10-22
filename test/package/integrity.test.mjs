@@ -12,7 +12,7 @@ test('package identity and publication guard match the approved scaffold', async
     assert.equal(manifest.engines.node, '>=24.0.0');
     assert.equal(manifest.private, true);
     assert.deepEqual(manifest.exports['.'], {types: './types.d.ts'});
-    assert.equal(manifest.scripts.start, undefined);
+    assert.equal(manifest.scripts.start, 'node scripts/start.mjs');
     for (const spec of Object.values(manifest.dependencies ?? {})) assert.match(spec, /^(git\+https:\/\/github.com\/|[0-9])/);
     assert.deepEqual(manifest.teqfw.fw.di.namespaces, [{prefix: 'Pde_Desk_App_Web_', path: './src', ext: '.mjs'}]);
 

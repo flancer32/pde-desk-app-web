@@ -1,3 +1,45 @@
+# PDE v3 browser Desk runtime
+
+`main` implements PDE v3. Normal HTTP delivery uses `npm start`:
+
+```bash
+DELIVERY_ORIGIN=https://desk.example DELIVERY_PORT=4060 npm start
+```
+
+`DELIVERY_HOST` defaults to `127.0.0.2`; production binds loopback behind an HTTPS proxy.
+The proxy must send the loopback Host. `DELIVERY_ORIGIN` is an exact HTTPS origin.
+Node 24+ is required. The reusable package supplies a harmless default adapter;
+concrete Desks select their own application/resource/definition assets through public
+`./start` (`startDelivery`) or `./production-host` (`startProduction`).
+No Office/Account/Gate context, credentials, browser identity or trust is configured on the server.
+`/.well-known/pde-release` identifies application and immutable release, or explicitly `unpackaged`
+when running a source checkout. SIGTERM closes delivery within the bounded shutdown window.
+
+Open the Desk directly to save public Office connection inputs in this browser.
+Configuration is per effective browser storage context and supports several Offices.
+Only an already configured exact HTTPS Office referrer selects a context in an iframe;
+multiple contexts require selection. Unknown/missing referrers fail closed with visible guidance.
+Connection settings confer no Trust or Grants. Installation keys, Mount validation and explicit
+Gate/Mount approvals remain in existing Core/RT. One live document per installation remains
+supported; this does not implement simultaneous multi-tab authority coordination.
+
+Production CSP permits HTTPS embedding for independent providers. The browser still checks
+exact configured parent origin/source and signed tuples; no wildcard message target is used.
+The standalone page edits connection inputs only and opens no operational Office channel.
+Storage denial/corruption stops configuration; no temporary identity or automatic trust fallback.
+Cross-site storage partitions may need configuration separately.
+
+Development and test environments are explicit:
+
+```bash
+npm run start:dev -- OFFICE_ORIGIN ACCOUNT_UUID OFFICE_UUID 'GATE_PUBLIC_JWK_JSON' [PORT]
+npm test
+npm run smoke
+```
+
+`./development-host` preserves the bounded loopback fixture with server-supplied test values;
+it is not the normal production entrypoint. Development tooling is not installed at runtime.
+
 # @flancer32/pde-desk-app-web
 
 Browser Desk composition and presentation. Private, unpublished Apache-2.0 development package.

@@ -61,7 +61,7 @@ current = channel({role: 'desk', qualify, peerOrigin: config.officeOrigin, peerW
                     status.textContent = 'Existing Mount verified locally; fresh Challenge sent. No new approval.';
                 } else {
                     approval.disabled = false;
-                    status.textContent = 'Hello signature verified. Explicit development approval required.';
+                    status.textContent = 'Hello signature verified. Explicit Person approval required.';
                 }
                 return;
             }

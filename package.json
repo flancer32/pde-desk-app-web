@@ -2,7 +2,7 @@
   "name": "@flancer32/pde-desk-app-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Native browser Desk composition and harmless Echo development adapter.",
+  "description": "Reusable PDE v3 browser Desk composition, configuration and HTTP delivery.",
   "type": "module",
   "license": "Apache-2.0",
   "repository": {
@@ -35,6 +35,12 @@
     },
     "./development-host": {
       "import": "./lib/host.mjs"
+    },
+    "./production-host": {
+      "import": "./lib/production-host.mjs"
+    },
+    "./start": {
+      "import": "./lib/start.mjs"
     }
   },
   "files": [
@@ -44,7 +50,9 @@
     "README.md",
     "types.d.ts",
     "lib/",
-    "web/"
+    "web/",
+    "scripts/start.mjs",
+    "scripts/start-development.mjs"
   ],
   "scripts": {
     "test": "node --test --test-isolation=none 'test/unit/**/*.test.mjs' 'test/integration/**/*.test.mjs' 'test/package/**/*.test.mjs'",
@@ -57,7 +65,9 @@
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "smoke": "node scripts/run-group.mjs smoke",
     "verify:group": "node scripts/run-group.mjs full",
-    "verify:fast": "node --test test/integration/application.test.mjs"
+    "verify:fast": "node --test test/integration/application.test.mjs",
+    "start": "node scripts/start.mjs",
+    "start:dev": "node scripts/start-development.mjs"
   },
   "devDependencies": {
     "@teqfw/di": "2.11.0",
