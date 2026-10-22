@@ -87,7 +87,7 @@ frame.src=${JSON.stringify(deskOrigin)};
     await standalone.close(); // one active document per installation
     const page = await context.newPage(); await page.goto(officeOrigin);
     await page.waitForFunction(() => window.claim !== null);
-    const frame = page.frames().find(frame => frame.url().startsWith(deskOrigin));
+    let frame = page.frames().find(frame => frame.url().startsWith(deskOrigin));
     assert.equal(await page.evaluate(() => window.claim), uuid);
     assert.equal(await frame.evaluate(() => document.referrer), '');
     assert.equal(await frame.locator('#approve').isDisabled(), true);
@@ -156,6 +156,15 @@ frame.src=${JSON.stringify(deskOrigin)};
         assert.equal((await messageAt(frame, 2)).message.kind, 'snapshot.publish');
         return {approval, session:acceptance.message.session};
     };
+    // A verified proposal interrupted before approval is never retained authority.
+    await send(await sign(frame, {kind:'session.hello',lv:1,gate:gateFingerprint,account,desk:uuid,attempt:nonce(),mode:'new',
+        establishment:nonce(),g1Ms:await clock(),priorAuthorization:null,gateKey,deskKey:null,gateNonce:nonce()}));
+    await frame.waitForFunction(() => !document.querySelector('#approve').disabled);
+    await page.reload(); await page.waitForFunction(() => window.claim !== null);
+    frame = page.frames().find(frame => frame.url().startsWith(deskOrigin));
+    assert.equal(await frame.locator('#approve').isDisabled(), true);
+    assert.equal(await frame.locator('#mount-approve').isDisabled(), true);
+    assert.equal(await page.evaluate(() => messages.length), 0);
     const initial = await establish(frame);
     const invoke = async (frame, session, authorization, seq) => send(await sign(frame, {
         kind:'invocation.request',lv:1,gate:gateFingerprint,account,desk:uuid,session,authorization,seq,
@@ -246,5 +255,5 @@ frame.src=${JSON.stringify(deskOrigin)};
             'signed Hello requires explicit key and Mount approval','signed Echo success','fresh existing Session without repeated approvals',
             'durable Grant reduction rejects Invocation','wrong tuple and key evidence rejected',
             'malformed oversized duplicate and stale messages rejected','malformed retained Mount fails closed',
-            'reload creates no Session','denied and corrupt IndexedDB fail closed']}));
+            'incomplete signed proposal reload creates no authority','reload creates no Session','denied and corrupt IndexedDB fail closed']}));
 });
