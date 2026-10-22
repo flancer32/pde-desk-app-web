@@ -20,3 +20,9 @@
 - Phase II.4.1: allow concrete applications to select browser adapters, initial
   Grants and Definition support through a bounded application entry and static
   delivery inventory. Keep the single-Desk Echo regression composition.
+
+## Phase II.5.1 — Explicit durable Grant reduction
+
+- Add a direct development action for revoking call with immediate Core enforcement.
+- Await coherent IndexedDB revision persistence before signed Snapshot publication.
+- Show current Grants/revision and distinguish local commit from Gate acceptance.

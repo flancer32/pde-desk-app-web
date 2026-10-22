@@ -9,7 +9,7 @@ Primary target: [implementation boundary](../../architecture/overview.md). Secon
 
 Prerequisites: explicit locked install and the installed validator CLIs. src/ TeqFW topology/form and ordinary lib/ source syntax/platform checks have separate scopes. Installed consumers use tarballs, not copied production source or sibling imports. Type-only API checks do not require invented runtime components.
 
-Passing PackageInfo tests proves identity only. Local mocked collaborator tests do not prove cryptography; genuine signed cross-package exchanges belong to the designated App group, Wire cryptography to Wire. Browser-specific field qualification requires real browser evidence. Deferred: Dynamic Catalog changes, full Mount Grant lifecycle and subsequent Snapshot revision publication, advanced async effect/authorization coordination, Gate durability, persistent Session/execution state, production Resource execution and independently deployable production administration/configuration; SDK v1 Echo is separate.
+Passing PackageInfo tests proves identity only. Local mocked collaborator tests do not prove cryptography; genuine signed cross-package exchanges belong to the designated App group, Wire cryptography to Wire. Browser-specific field qualification requires real browser evidence. Deferred: Dynamic Catalog changes, Grant expansion, advanced async effect/authorization coordination, persistent Session/execution state, production Resource execution and independently deployable production administration/configuration; SDK v1 Echo is separate.
 
 Re-run L1 for changes to owned behavior, exports, dependencies or context; Group Full for changed cross-package contracts. Inspect actual packed allowlists and git diff --check before authorized commits. Never package environment secrets or private context.
 
@@ -26,18 +26,19 @@ factory tests alone do not establish persistence. Stable origins/ports, profile
 and effective storage partitions are prerequisites for continuity.
 
 
-Phase II.4.3 browser composition loads the tuple-scoped established Mount through
-Desk RT and Core validation after installation identity. A new relationship is
-stored only after explicit key/Mount approvals and signed Acceptance/publication;
-local persistence is not proof that Gate accepted it. Missing records remain new,
-but reject incoming existing-mode Hello. Existing records require pinned-key and
-Authorization continuity, fresh Challenge/Confirm and unchanged Snapshot, with
-no repeated approval or Acceptance. Publication is handed to Office only after
-the initial record commits. Existing/orphaned records are never overwritten by
-new establishment. Failed storage stops initialization/publication without a
-temporary fallback. `onRevoke` invalidates execution and durably disables future
-reconnect before resolving; Grant-change Snapshot synchronization is deferred.
-Only stable origin/storage, one live document per installation and the same
-volatile Gate process are supported. No old Session, replay, Invocation or
-Operator Permission is persisted. Gate persistence, `continue`, general Mount
-removal/reassociation, revisions and concurrent active tabs remain deferred.
+Phase II.5.1 adds a direct Person-controlled `Revoke call` development action
+for the established Mount. Core immediately removes execution authority, then
+`onSnapshot` awaits RT `update(record)` before signing and forwarding the current
+complete Snapshot. The UI shows current Grants, revision and Authorization;
+local commit and Office handoff never claim Gate acceptance. Failed persistence
+invalidates the live Session and attempts the existing durable reconnect barrier.
+Established records retain original approval and current empty Grants after
+reduction. Reload restores the same installation/key and tuple-scoped record;
+explicit existing-mode reconnect signs the retained current revision without
+new approval or Acceptance. Initial records still commit before publication
+handoff. Missing, malformed, disabled and orphaned records cannot be replaced
+implicitly. No old Session/replay/Invocation state is persisted.
+Only one live document per installation is supported. Grant expansion, dynamic
+Catalog, `continue`, general Mount removal/reassociation, active-tab coordination,
+automatic synchronization/retries and delayed external Resource effects remain
+outside this profile. Gate persistence belongs to Gate App.

@@ -255,3 +255,26 @@ test('installed signed Desk repeats no revocation acknowledgment before its dura
         if (fails) await assert.rejects(f.desk.revokeOperation('call'), /Storage commit rejected/);
     }
 });
+
+test('signed Desk Group revision one preserves approval and old Session denies revoked call after durable reduction', async () => {
+    const committed = [];
+    const f = await fixture({onSnapshot: async record => {committed.push(structuredClone(record));}});
+    const initial = await f.verify(f.publication);
+    await f.desk.revokeOperation('call');
+    assert.equal(committed.length, 1);
+    assert.equal(committed[0].snapshot.revision, '1');
+    assert.deepEqual(committed[0].grants, []);
+    assert.deepEqual(committed[0].approval.initialGrants, ['call']);
+    const compact = await f.desk.publication();
+    const updated = await f.verify(compact);
+    assert.equal(updated.message.revision, '1');
+    assert.deepEqual(updated.message.snapshot.operations, []);
+    assert.equal(updated.message.authorization, initial.message.authorization);
+    assert.equal(updated.message.session, initial.message.session);
+    assert.notEqual(updated.message.contentHash, initial.message.contentHash);
+    assert.equal(updated.message.contentHash, (await f.security.snapshotDigest({snapshot: updated.message.snapshot, limits: f.limits})).contentHash);
+    const result = await f.verify(await f.desk.invocation(await f.request('0')));
+    assert.equal(result.message.outcome, 'not-executed'); assert.equal(f.desk.executionCount, 0);
+    await f.desk.revokeOperation('call'); assert.equal(committed.length, 1);
+    await assert.rejects(f.desk.publication());
+});

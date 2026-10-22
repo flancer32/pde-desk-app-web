@@ -14,6 +14,13 @@ const mountApproval = document.querySelector('#mount-approve');
 const acceptance = document.querySelector('#acceptance');
 const publication = document.querySelector('#publish');
 const mountStatus = document.querySelector('#mount-status');
+const revoke = document.querySelector('#revoke-call');
+const showSnapshot = () => {
+    const record = handshake.relationship();
+    document.querySelector('#snapshot-state').textContent = JSON.stringify({authorization: record.approval.authorization,
+        revision: record.snapshot.revision, grants: record.grants, snapshot: record.snapshot.snapshot, reconnectable: record.reconnectable}, null, 2);
+    revoke.disabled = !record.grants.includes('call');
+};
 let current = null, initialized = false, openingMessage = null;
 // Module top-level awaits do not delay the iframe load event. Retain only the
 // initial message from the configured Office until installation/Core are ready.
@@ -38,7 +45,7 @@ try {retained = await mounts.load(mountTuple);}
 catch (error) {status.textContent = 'Desk Mount storage rejected: ' + error.message; throw error;}
 let handshake;
 const reject = () => {handshake?.invalidate(); approval.disabled = true;
-    mountApproval.disabled = acceptance.disabled = publication.disabled = true;
+    mountApproval.disabled = acceptance.disabled = publication.disabled = revoke.disabled = true;
     status.textContent = 'Handshake rejected; no authority. Explicit reload/action required; no fallback.';};
 current = channel({role: 'desk', qualify, peerOrigin: config.officeOrigin, peerWindow: parent, tuple: config,
     send: (message, origin) => parent.postMessage(message, origin),
@@ -63,6 +70,7 @@ current = channel({role: 'desk', qualify, peerOrigin: config.officeOrigin, peerW
                 status.textContent = `Confirm verified; derived Session ${evidence.session}. Awaiting separate Mount approval.`;
                 if (handshake.mode === 'existing') {
                     current.forward(await handshake.publication());
+                    showSnapshot();
                     mountStatus.textContent = 'Existing Authorization restored; unchanged Snapshot signed under fresh Session.';
                     status.textContent = `Fresh existing Session ${evidence.session}; unchanged Snapshot sent. No new approval required.`;
                 } else mountApproval.disabled = false;
@@ -85,6 +93,15 @@ current = channel({role: 'desk', qualify, peerOrigin: config.officeOrigin, peerW
 window.addEventListener('pagehide', () => {current.invalidate(); handshake?.invalidate();});
 handshake = await deskHandshake({security, checkHandshakeContext, limits, identity: installation,
     tuple, relationship: retained, onRevoke: () => mounts.disable(mountTuple),
+    onSnapshot: async record => {
+        try {await mounts.update(record);}
+        catch (error) {
+            // A failed update is never successful revocation. Retain the existing
+            // fail-closed reconnect barrier wherever storage still permits it.
+            try {await mounts.disable(mountTuple);} catch { /* Report the original storage failure. */ }
+            throw error;
+        }
+    },
     applicable: () => current.phase === 'identified',
     rules, bounds: deskBounds, sample: documentClock(document, performance)});
 if (retained) mountStatus.textContent = 'Stored established Mount loaded. Awaiting explicit Office Reconnect; no active Session.';
@@ -123,8 +140,24 @@ publication.addEventListener('click', async () => {
         const compact = await handshake.publication();
         await mounts.create(handshake.relationship());
         current.forward(compact);
+        showSnapshot();
         mountStatus.textContent = 'Complete application Snapshot revision 0 signed and handed to Office. Current Grant: call.';
     } catch {reject();}
+});
+
+revoke.addEventListener('click', async () => {
+    revoke.disabled = true;
+    try {
+        await handshake.revokeOperation('call');
+        showSnapshot();
+        mountStatus.textContent = 'call revoked and revision committed locally. Gate synchronization not confirmed.';
+        const compact = await handshake.publication();
+        current.forward(compact);
+        mountStatus.textContent = 'call revoked durably. Complete signed Snapshot handed to Office; Gate acceptance not confirmed.';
+    } catch (error) {
+        reject();
+        mountStatus.textContent = 'Grant reduction or synchronization failed: ' + error.message + '. No successful Gate application claimed.';
+    }
 });
 
 initialized = true;
