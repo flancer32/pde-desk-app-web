@@ -29,7 +29,7 @@ async function fixture(options = {}) {
         bounds: {rate: {numerator: 0n, denominator: 1n}, epsilonMs: 0, epsilonNowMs: 0}};
     const identity = await createIdentity();
     const desk = options.adapters ? await coreHandshake({...settings, identity}) : await deskHandshake({...settings, identity});
-    await assert.rejects(desk.invocation('a.b.c')); assert.equal(desk.executionCount, 0);
+    if (!options.smoke) {await assert.rejects(desk.invocation('a.b.c')); assert.equal(desk.executionCount, 0);}
     const attempt = await security.nonce(), establishment = await security.nonce();
     const hello = await sign({kind: 'session.hello', lv: 1, gate, account: tuple.account, desk: tuple.desk,
         attempt, mode: 'new', establishment, g1Ms: 1000, priorAuthorization: null, gateKey, deskKey: null, gateNonce: await security.nonce()});
@@ -277,4 +277,13 @@ test('signed Desk Group revision one preserves approval and old Session denies r
     assert.equal(result.message.outcome, 'not-executed'); assert.equal(f.desk.executionCount, 0);
     await f.desk.revokeOperation('call'); assert.equal(committed.length, 1);
     await assert.rejects(f.desk.publication());
+});
+
+
+test('Group Smoke: one authorized signed Desk Echo result', async () => {
+    const f = await fixture({smoke: true});
+    const result = await f.verify(await f.desk.invocation(await f.request('0')));
+    assert.equal(result.message.outcome, 'execution-success');
+    assert.deepEqual({...result.message.data}, {text: 'Signed group Echo'});
+    assert.equal(f.desk.executionCount, 1);
 });

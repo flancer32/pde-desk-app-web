@@ -3,7 +3,7 @@
 - Path: `ctx/docs/code/testing.md`
 - Changed: `20261021`
 
-Run `npm run verify` after installing the committed dependency graph. test/unit mirrors namespace-addressed src components. test/integration owns factory/capability behavior with controlled collaborators; test/package owns manifest/packing/installed-consumer guarantees. All use node:test.
+When full L1 is selected, run `npm run verify` against the explicitly installed committed graph. test/unit mirrors namespace-addressed src components. test/integration owns factory/capability behavior with controlled collaborators; test/package owns manifest/packing/installed-consumer guarantees. All use node:test.
 
 Group commands, where present, have bounded scopes recorded in the verification specification.
 
@@ -11,4 +11,16 @@ Group commands, where present, have bounded scopes recorded in the verification 
 
 The shared Echo adapter is typechecked against the installed Desk API. Local tests cover exact text semantics and explicit pre-Resource validation refusals across JSON shapes. Signed installed-artifact group tests cover authorized and empty Snapshots, explicit Mount approval, successful Echo, no Grants, Code-based revocation, replay and forgery rejection. Core executionCount measures adapter invocation attempts; adapter refusal need not mean a Resource interaction occurred.
 
-Group Smoke explicitly selects the multi-adapter public Core scenario. Group Full also checks complete Definition initialization, exact signed outcomes/data/correlation, malformed executor data and secret-filtered exceptions/rejections. These use installed public API/Core/RT/Wire packages; the application continues composing the same Echo adapter in Node and browser.
+Group Smoke selects one authorized signed Echo. The multi-adapter public Core scenario remains in Group Full. Group Full also checks complete Definition initialization, exact signed outcomes/data/correlation, malformed executor data and secret-filtered exceptions/rejections. These use installed public API/Core/RT/Wire packages; the application continues composing the same Echo adapter in Node and browser.
+
+## Local Fast and Scope Selection
+
+Select checks using the [canonical verification policy](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/verification-and-compatibility.md); external standards follow the [modern-first strategy](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/teqfw.md#modern-first-external-standards). After explicit locked installation, routine L0 is `npm run verify:fast`:
+
+```bash
+node --test test/integration/application.test.mjs
+```
+
+Actual application asset composition and independent host lifetime. This bounded check does not replace full L1 or cross-package qualification. Documentation-only edits use context/affected-reference validation and `git diff --check` without unrelated runtime suites. Deep behavior checks stay at their owner; signatures, authority, Grants, replay, durable state and uncertainty changes require their targeted negative/failure coverage.
+
+`npm run verify` retains the complete L1 suite. `npm run smoke` is L2: Installed Desk App/Core/RT/Wire establish one signed relationship and return one authorized harmless Echo result with real cryptography. `npm run verify:group` retains explicit L3; do not run it automatically for routine edits. Report exact commands/results and omitted levels.

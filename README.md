@@ -12,7 +12,7 @@ Deferred: Dynamic Catalog changes, Grant expansion, advanced async effect/author
 
 The canonical [package architecture](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/package-architecture.md) and [verification strategy](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/verification-and-compatibility.md) own first-party allocation. Local [context](ctx/docs/ai-intro.md) records concrete commands and limitations. PackageInfo is identity evidence only; no production readiness or complete PDE conformance is claimed.
 
-Group Smoke includes two independent adapters through the installed public Core API. Group Full verifies fail-fast Definition validation and all signed execution outcomes; the browser demonstration remains the fixed harmless Echo profile. Follow the canonical [rapid-evolution principle](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/concepts.md#intelligent-operation-and-rapid-evolution).
+Group Smoke establishes one signed relationship and executes one authorized harmless Echo. Two independent adapters through the installed public Core API remain in Group Full. Group Full verifies fail-fast Definition validation and all signed execution outcomes; the browser demonstration remains the fixed harmless Echo profile. Follow the canonical [rapid-evolution principle](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/concepts.md#intelligent-operation-and-rapid-evolution).
 
 Concrete Desk applications may supply `applicationAssets` to `startDesk` from
 `./development-host`: a closed Map of `/application.mjs`, `/resource.mjs` and
@@ -50,3 +50,7 @@ Only one live document per installation is supported. Grant expansion, dynamic
 Catalog, `continue`, general Mount removal/reassociation, active-tab coordination,
 automatic synchronization/retries and delayed external Resource effects remain
 outside this profile. Gate persistence belongs to Gate App.
+
+### Selective verification
+
+`npm run verify:fast` exercises actual application asset composition and independent host lifetime. `npm run verify` remains full L1. Select integration and deep checks by the [canonical verification policy](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/verification-and-compatibility.md); see [local commands and limits](ctx/docs/code/testing.md). Standards follow the [modern-first strategy](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/teqfw.md#modern-first-external-standards).

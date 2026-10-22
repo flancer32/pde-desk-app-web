@@ -43,3 +43,7 @@ Does NOT define:
 - Read `README.md` for a short entry note.
 - Read `docs/filesystem.md` for the top-level repository map.
 - Read `docs/` for project documentation.
+
+## Engineering Policy Routing
+
+Root `AGENTS.md` routes to canonical modern-first and scope/risk verification policies. This context records local commands and ownership, not a competing policy. Preserve historical qualification records with their original scope.

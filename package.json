@@ -56,7 +56,8 @@
     "verify": "npm run test && npm run typecheck && npm run check:platform && npm run check:esm && npm run check:context && npm run pack:check && npm run check:boundaries",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "smoke": "node scripts/run-group.mjs smoke",
-    "verify:group": "node scripts/run-group.mjs full"
+    "verify:group": "node scripts/run-group.mjs full",
+    "verify:fast": "node --test test/integration/application.test.mjs"
   },
   "devDependencies": {
     "@teqfw/di": "2.11.0",
@@ -77,9 +78,9 @@
     }
   },
   "pdeVerification": {
-    "smoke": "Installed Desk API/Core/RT/App artifacts: composition, no-Grant denial and genuine signed harmless Echo with current Grant/replay checks. Two independent adapters dispatch through the public Core boundary.",
+    "smoke": "Installed Desk App/Core/RT/Wire establish one signed relationship and return one authorized harmless Echo result with real cryptography.",
     "full": "Signed Trust and Mount approval, authorized Snapshot, Echo through the approved Adapter API, duplicate replay, revoked Grant, forged signature and adapter argument refusal; dynamic Catalog and advanced async effects remain deferred. Complete Definition initialization validation and all four signed outcomes, including invalid executor data and exception uncertainty.",
-    "smokePattern": "composition|readiness|Grant|I7.3 real DI Invocation|I7.3 actual authenticated|I6 exact readiness|signed Desk Group|signed generic Desk composes"
+    "smokePattern": "^Group Smoke:"
   },
   "dependencies": {
     "@flancer32/pde-desk-api": "git+https://github.com/flancer32/pde-desk-api.git#8bfaca5ee93cc56fba5745d65414faad0a29f357",
