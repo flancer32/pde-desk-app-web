@@ -97,7 +97,7 @@
     "@flancer32/pde-desk-api": "git+https://github.com/flancer32/pde-desk-api.git#8bfaca5ee93cc56fba5745d65414faad0a29f357",
     "@flancer32/pde-desk-core": "git+https://github.com/flancer32/pde-desk-core.git#e611006082b0e2227efee2362217aa91c5e88528",
     "@flancer32/pde-desk-rt-web": "git+https://github.com/flancer32/pde-desk-rt-web.git#bbcedba7f344c34039a46fe2654517f45f1adf12",
-    "@flancer32/pde-office-rt-web": "git+https://github.com/flancer32/pde-office-rt-web.git#de99c6a489d36523265c714bcf8d58c2f820e437",
+    "@flancer32/pde-office-rt-web": "git+https://github.com/flancer32/pde-office-rt-web.git#9dd9ce14ef2db9e6b2b8698dc38cba770ca914b4",
     "@flancer32/pde-wire": "git+https://github.com/flancer32/pde-wire.git#424dbfcaaa9382b7a8eedfd2b413240cacc65828"
   }
 }
