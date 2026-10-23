@@ -1,4 +1,5 @@
 import {qualify} from './browser-codec.mjs';
+import {adapters} from './application.mjs';
 import {channel} from './channel.mjs';
 import {initializeIdentity} from './identity.mjs';
 import * as rules from './browser-security.mjs';
@@ -8,6 +9,25 @@ import {deskHandshake} from './session.mjs';
 import {validateRelationship} from './desk-core.mjs';
 import {mountStorage} from './mounts.mjs';
 import {helloProposal} from './browser-security.mjs';
+const operationList = document.querySelector('#dashboard-operation-list');
+const operationCodes = [...new Set(adapters.flatMap(adapter => adapter.operations.map(operation => operation.code)))];
+document.querySelector('#dashboard-operation-count').textContent = String(operationCodes.length);
+for (const code of operationCodes) {
+    const item = document.createElement('div');
+    item.className = 'dashboard-operation';
+    item.dataset.operation = code;
+    item.dataset.grant = 'idle';
+    item.setAttribute('aria-label', `${code}: locally available, no active Grant`);
+    const lamp = document.createElement('span');
+    lamp.className = 'operation-lamp';
+    lamp.setAttribute('aria-hidden', 'true');
+    const name = document.createElement('strong');
+    name.textContent = code;
+    const state = document.createElement('small');
+    state.textContent = 'LOCAL';
+    item.append(lamp, name, state);
+    operationList.append(item);
+}
 const status = document.querySelector('#status');
 const approval = document.querySelector('#approve');
 const mountApproval = document.querySelector('#mount-approve');
