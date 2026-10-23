@@ -18,9 +18,9 @@ const revoke = document.querySelector('#revoke-call');
 const overview = {
     installation: document.querySelector('#dashboard-installation'),
     connection: document.querySelector('#dashboard-connection'),
+    session: document.querySelector('#dashboard-session'),
     relationship: document.querySelector('#dashboard-relationship'),
     mounts: document.querySelector('#dashboard-mounts'),
-    runningDetails: document.querySelector('#dashboard-running-details'),
     runningCount: document.querySelector('#dashboard-running-count'),
     historyCount: document.querySelector('#dashboard-history-count'),
     historyWindow: document.querySelector('#dashboard-history-window'),
@@ -45,6 +45,9 @@ const showOverview = () => {
     overview.connection.textContent = connectionPhase === 'none' ? 'No active Office connection.' :
         connectionPhase === 'identified' ? 'Office channel identified; no authenticated Desk Session confirmed.' :
             `Office channel: ${connectionPhase}. This alone does not establish Desk authority.`;
+    overview.session.textContent = observedMount?.session && connectionPhase === 'identified' ?
+        `Authenticated Session with Gate Account ${observedMount.account} in this page.` :
+        'No authenticated Session in this page.';
     overview.relationship.textContent = mountInventoryStatus === 'loading' ? 'Loading locally stored Mounts…' :
         mountInventoryStatus === 'unavailable' ? 'Stored Mount inventory is unavailable; no complete relationship list can be shown.' :
             `${knownMounts.length} locally verified Mount${knownMounts.length === 1 ? '' : 's'}. Stored relationships do not establish live connections or Gate acceptance.`;
@@ -53,7 +56,6 @@ const showOverview = () => {
         `Gate Account ${record.approval.account}; Gate ${record.approval.gate}; Grants ${record.grants.join(', ') || 'none'}; Snapshot revision ${record.snapshot.revision}; ${observedMount?.account === record.approval.account && observedMount?.gate === record.approval.gate && observedMount.session ? 'Session established in this page' : 'no live Session confirmed'}.`),
     mountInventoryStatus === 'ready' ? 'No stored Mount.' : 'Mount inventory unavailable.');
     overview.runningCount.textContent = String(running.size);
-    if (running.size) overview.runningDetails.open = true;
     showItems(overview.running, [...running.values()], 'No Operation is running in this page.');
     overview.historyWindow.textContent = historyStorage === 'stored' ?
         'Showing at most 20 local Operation records from the last 7 days. These observations do not prove remote result delivery.' :

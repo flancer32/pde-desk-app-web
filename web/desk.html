@@ -4,17 +4,23 @@
 <title>PDE v3 browser Desk</title>
 <h1>Isolated Echo Desk</h1>
 <section id="desk-dashboard" aria-labelledby="desk-dashboard-title">
-<h2 id="desk-dashboard-title">Desk overview</h2>
-<p id="dashboard-installation" role="status">Opening this browser installation…</p>
-<p id="dashboard-connection">No active Office connection.</p>
-<p id="dashboard-relationship">Loading locally stored Mounts…</p>
-<ul id="dashboard-mounts" hidden></ul>
-<details id="dashboard-running-details"><summary>Running Operations <span id="dashboard-running-count">0</span></summary>
-<ul id="dashboard-running"><li>No Operation is running in this page.</li></ul></details>
-<details id="dashboard-history-details"><summary>Recent Operations <span id="dashboard-history-count">0</span></summary>
-<p id="dashboard-history-window">Showing at most 20 local Operation records from the last 7 days. These are observations, not remote delivery confirmations.</p>
+<h2 id="desk-dashboard-title">Desk activity</h2>
+<div class="dashboard-live" aria-label="Current activity">
+<p id="dashboard-connection" role="status">No active Office connection.</p>
+<p id="dashboard-session">No authenticated Session in this page.</p>
+<p><strong id="dashboard-running-count">0</strong> Operations running now</p>
+</div>
+<section aria-labelledby="dashboard-running-title"><h3 id="dashboard-running-title">In progress</h3>
+<ul id="dashboard-running"><li>No Operation is running in this page.</li></ul></section>
+<section aria-labelledby="dashboard-history-title"><h3 id="dashboard-history-title">Recent activity <span id="dashboard-history-count">0</span></h3>
 <ul id="dashboard-history"><li>No recent Operation record is available.</li></ul>
-<button id="dashboard-clear-history" type="button">Clear local activity history</button></details>
+<p id="dashboard-history-window">Showing at most 20 local Operation records from the last 7 days. These are observations, not remote delivery confirmations.</p>
+<button id="dashboard-clear-history" type="button">Clear local activity history</button></section>
+<section aria-labelledby="dashboard-saved-title"><h3 id="dashboard-saved-title">Saved access</h3>
+<p id="dashboard-relationship">Loading locally stored Mounts…</p>
+<ul id="dashboard-mounts" hidden></ul></section>
+<details id="dashboard-identity-details"><summary>Installation details</summary>
+<p id="dashboard-installation" role="status">Opening this browser installation…</p></details>
 </section>
 <p id="local">Creating local key…</p>
 <p id="status" role="status">Initializing browser installation…</p>
