@@ -19,11 +19,17 @@ const overview = {
     installation: document.querySelector('#dashboard-installation'),
     connection: document.querySelector('#dashboard-connection'),
     relationship: document.querySelector('#dashboard-relationship'),
+    mounts: document.querySelector('#dashboard-mounts'),
+    historyWindow: document.querySelector('#dashboard-history-window'),
+    clearHistory: document.querySelector('#dashboard-clear-history'),
     running: document.querySelector('#dashboard-running'),
     history: document.querySelector('#dashboard-history'),
 };
 let connectionPhase = 'none', observedMount = null, nextActivity = 0;
+let knownMounts = [], mountInventoryStatus = 'loading', inventoryRead = 0;
+let historyKey = null, historyStorage = 'volatile';
 const running = new Map(), history = [];
+const historyAgeMs = 7 * 24 * 60 * 60 * 1000;
 const showItems = (target, items, empty) => {
     target.replaceChildren();
     for (const message of items.length ? items : [empty]) {
@@ -36,13 +42,19 @@ const showOverview = () => {
     overview.connection.textContent = connectionPhase === 'none' ? 'No active Office connection.' :
         connectionPhase === 'identified' ? 'Office channel identified; no authenticated Desk Session confirmed.' :
             `Office channel: ${connectionPhase}. This alone does not establish Desk authority.`;
-    overview.relationship.textContent = observedMount ?
-        `Mount for Gate Account ${observedMount.account}: ${observedMount.grants.join(', ') || 'no Grants'}; Snapshot revision ${observedMount.revision}. ${observedMount.session ? 'Session established in this page.' : 'No live Session confirmed.'} Gate Snapshot acceptance is not confirmed here.` :
-        'No Mount is known in this page. Stored relationships cannot be enumerated by this interface.';
+    overview.relationship.textContent = mountInventoryStatus === 'loading' ? 'Loading locally stored Mounts…' :
+        mountInventoryStatus === 'unavailable' ? 'Stored Mount inventory is unavailable; no complete relationship list can be shown.' :
+            `${knownMounts.length} locally verified Mount${knownMounts.length === 1 ? '' : 's'}. Stored relationships do not establish live connections or Gate acceptance.`;
+    showItems(overview.mounts, knownMounts.map(record =>
+        `Gate Account ${record.approval.account}; Gate ${record.approval.gate}; Grants ${record.grants.join(', ') || 'none'}; Snapshot revision ${record.snapshot.revision}; ${observedMount?.account === record.approval.account && observedMount?.gate === record.approval.gate && observedMount.session ? 'Session established in this page' : 'no live Session confirmed'}.`),
+    mountInventoryStatus === 'ready' ? 'No stored Mount.' : 'Mount inventory unavailable.');
     showItems(overview.running, [...running.values()], 'No Operation is running in this page.');
+    overview.historyWindow.textContent = historyStorage === 'stored' ?
+        'Showing at most 20 local Operation records from the last 7 days. These observations do not prove remote result delivery.' :
+        'Persistent activity storage is unavailable. Showing only Operations observed in this page.';
     showItems(overview.history, history.map(entry =>
-        `${entry.time} · ${entry.operation} · ${entry.outcome} · Invocation ${entry.invocation}`),
-    'No completed Operation observed since this page opened.');
+        `${new Date(entry.timeMs).toLocaleString()} · ${entry.operation} · ${entry.outcome} · Invocation ${entry.invocation}`),
+    'No recent Operation record is available.');
 };
 showOverview();
 
@@ -51,9 +63,9 @@ const showSnapshot = () => {
     document.querySelector('#snapshot-state').textContent = JSON.stringify({authorization: record.approval.authorization,
         revision: record.snapshot.revision, grants: record.grants, snapshot: record.snapshot.snapshot, reconnectable: record.reconnectable}, null, 2);
     revoke.disabled = !record.grants.includes('call');
-    observedMount = {account: record.approval.account, grants: record.grants,
-        revision: record.snapshot.revision, session: true};
+    observedMount = {account: record.approval.account, gate: record.approval.gate, session: true};
     showOverview();
+    void refreshInventory();
 };
 let current = null, initialized = false, openingMessage = null, failed = false;
 // Install synchronously: module awaits do not delay the iframe load event.
@@ -83,6 +95,47 @@ catch (error) {
 }
 document.querySelector('#desk-uuid').textContent = installation.deskUuid;
 overview.installation.textContent = `Browser installation ${installation.deskUuid} is ready.`;
+const inventory = mountStorage({validate: record => validateRelationship({security, limits,
+    tuple: {account: record.approval.account, desk: installation.deskUuid}, identity: installation,
+    relationship: record})});
+async function refreshInventory() {
+    const read = ++inventoryRead;
+    try {
+        const records = await inventory.list();
+        if (read !== inventoryRead) return;
+        knownMounts = records; mountInventoryStatus = 'ready';
+    } catch {
+        if (read !== inventoryRead) return;
+        knownMounts = []; mountInventoryStatus = 'unavailable';
+    }
+    showOverview();
+}
+void refreshInventory();
+historyKey = `pde-desk-activity:${installation.deskUuid}`;
+try {
+    const stored = JSON.parse(localStorage.getItem(historyKey) ?? '[]');
+    if (!Array.isArray(stored)) throw Error('Invalid activity history');
+    const now = Date.now();
+    history.push(...stored.filter(entry => entry && Number.isSafeInteger(entry.timeMs) &&
+        entry.timeMs <= now && entry.timeMs >= now - historyAgeMs &&
+        typeof entry.operation === 'string' && entry.operation.length <= 64 &&
+        typeof entry.outcome === 'string' && entry.outcome.length <= 100 &&
+        typeof entry.invocation === 'string' && entry.invocation.length <= 128).slice(0, 20));
+    historyStorage = 'stored';
+} catch {historyStorage = 'volatile';}
+showOverview();
+const persistHistory = () => {
+    if (historyStorage !== 'stored') return;
+    try {localStorage.setItem(historyKey, JSON.stringify(history));}
+    catch {historyStorage = 'volatile';}
+};
+overview.clearHistory.addEventListener('click', () => {
+    history.length = 0;
+    try {localStorage.removeItem(historyKey);}
+    catch {historyStorage = 'volatile';}
+    showOverview();
+});
+
 document.querySelector('#public-key').value = JSON.stringify(installation.publicJwk);
 document.querySelector('#fingerprint').textContent = `Current Desk key fingerprint: ${await security.thumbprint({publicJwk: installation.publicJwk})}`;
 document.querySelector('#local').textContent = 'Desk-owned non-extractable Ed25519 installation key: stored identity and signature verified.';
@@ -110,7 +163,7 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
                 mountTuple = {gate: evidence.signerKey, account: tuple.account, desk: tuple.desk};
                 mounts = mountStorage({validate: relationship => validateRelationship({security, limits, tuple, identity: installation, relationship})});
                 retained = await mounts.load(mountTuple);
-                if (retained) {observedMount = {account: retained.approval.account, grants: retained.grants, revision: retained.snapshot.revision, session: false}; showOverview();}
+                if (retained) {observedMount = {account: retained.approval.account, gate: retained.approval.gate, session: false}; showOverview();}
                 handshake = await createHandshake(tuple);
                 preparing = false;
             }
@@ -149,16 +202,18 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
                     let operation = 'Operation code unavailable';
                     try {operation = (await security.verifySignature({compact: jws, publicJwk: gateJwk, limits})).message.operation;}
                     catch { /* Result evidence remains valid; only the display Code is unavailable. */ }
-                    history.unshift({time: new Date().toLocaleString(), operation,
+                    history.unshift({timeMs: Date.now(), operation,
                         outcome: evidence.outcome, invocation: evidence.invocationId});
                     if (history.length > 20) history.length = 20;
+                    persistHistory();
                     confirmed = true;
                     current.forward(result);
                 } catch (error) {
                     if (!confirmed) {
-                        history.unshift({time: new Date().toLocaleString(), operation: 'Operation code unavailable',
+                        history.unshift({timeMs: Date.now(), operation: 'Operation code unavailable',
                             outcome: 'processing failed; execution outcome unconfirmed', invocation: 'unavailable'});
                         if (history.length > 20) history.length = 20;
+                        persistHistory();
                     }
                     throw error;
                 } finally {running.delete(activity); showOverview();}

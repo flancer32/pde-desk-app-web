@@ -33,7 +33,8 @@ test('production delivery is independent of Office identity and serves exact rel
 });
 test('standalone startup has no connection registry, referrer or Office configuration dependency', async () => {
     const source = await readFile(new URL('../../web/desk.mjs', import.meta.url), 'utf8');
-    assert.doesNotMatch(source, /localStorage|document\.referrer|desk-config/);
+    assert.doesNotMatch(source, /pde\.desk\.connections|document\.referrer|desk-config/);
+    assert.match(source, /pde-desk-activity:/);
     assert.match(source, /await initializeIdentity\(\)/);
     assert.match(source, /window\.parent === window/);
 });
