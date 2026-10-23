@@ -8,8 +8,9 @@ web/ owns reusable UI/browser composition. web/session.mjs selects adapters and 
 `web/desk-ui.mjs` exports a network-neutral constructed-stylesheet source for
 the common Dashboard and state indicators. Its semantic custom properties have
 readable neutral fallbacks; a Desk supplies network theme values locally. The
-common asset graph exposes this module without importing another application's
-CSS. An optional same-origin `/avatar.webp` application asset belongs to the
+common asset graph exposes this module through an explicit import-map entry and
+package export without importing another application's CSS. An optional
+same-origin `/avatar.webp` application asset belongs to the
 concrete Desk, never to Desk App's required interface or trust state.
 
 src/PackageInfo.mjs, where present, remains identity-only and follows the canonical TeqFW type map. lib/ and web/ are ordinary ESM boundaries with their own exported contracts and behavior tests; they are not fictitious DI components. Keep dependencies injected in Core, select implementations in App.
