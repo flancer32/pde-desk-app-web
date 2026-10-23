@@ -9,7 +9,7 @@ Current implemented scope: reusable native approval UI and Desk Core/RT browser 
 
 Excluded responsibilities retained from initialization: A DI security sandbox for third-party JavaScript, mandatory Office startup and production Resource integrations. This application owns the bounded demonstration Echo; generic Desk infrastructure does not.
 
-The canonical [desk component](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/components/desk.md) owns PDE meaning. This context owns package facts only; planned behavior is not implementation evidence.
+The canonical [desk component](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/components/desk.md) owns PDE meaning. This context owns package facts only; planned behavior is not implementation evidence. See [reusable Desk experience scope](desk-experience.md) for the package's role in the common Person-facing experience.
 
 
 Phase II.5.1 adds a direct Person-controlled `Revoke call` development action

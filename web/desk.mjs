@@ -15,11 +15,45 @@ const acceptance = document.querySelector('#acceptance');
 const publication = document.querySelector('#publish');
 const mountStatus = document.querySelector('#mount-status');
 const revoke = document.querySelector('#revoke-call');
+const overview = {
+    installation: document.querySelector('#dashboard-installation'),
+    connection: document.querySelector('#dashboard-connection'),
+    relationship: document.querySelector('#dashboard-relationship'),
+    running: document.querySelector('#dashboard-running'),
+    history: document.querySelector('#dashboard-history'),
+};
+let connectionPhase = 'none', observedMount = null, nextActivity = 0;
+const running = new Map(), history = [];
+const showItems = (target, items, empty) => {
+    target.replaceChildren();
+    for (const message of items.length ? items : [empty]) {
+        const item = document.createElement('li');
+        item.textContent = message;
+        target.append(item);
+    }
+};
+const showOverview = () => {
+    overview.connection.textContent = connectionPhase === 'none' ? 'No active Office connection.' :
+        connectionPhase === 'identified' ? 'Office channel identified; no authenticated Desk Session confirmed.' :
+            `Office channel: ${connectionPhase}. This alone does not establish Desk authority.`;
+    overview.relationship.textContent = observedMount ?
+        `Mount for Gate Account ${observedMount.account}: ${observedMount.grants.join(', ') || 'no Grants'}; Snapshot revision ${observedMount.revision}. ${observedMount.session ? 'Session established in this page.' : 'No live Session confirmed.'} Gate Snapshot acceptance is not confirmed here.` :
+        'No Mount is known in this page. Stored relationships cannot be enumerated by this interface.';
+    showItems(overview.running, [...running.values()], 'No Operation is running in this page.');
+    showItems(overview.history, history.map(entry =>
+        `${entry.time} · ${entry.operation} · ${entry.outcome} · Invocation ${entry.invocation}`),
+    'No completed Operation observed since this page opened.');
+};
+showOverview();
+
 const showSnapshot = () => {
     const record = handshake.relationship();
     document.querySelector('#snapshot-state').textContent = JSON.stringify({authorization: record.approval.authorization,
         revision: record.snapshot.revision, grants: record.grants, snapshot: record.snapshot.snapshot, reconnectable: record.reconnectable}, null, 2);
     revoke.disabled = !record.grants.includes('call');
+    observedMount = {account: record.approval.account, grants: record.grants,
+        revision: record.snapshot.revision, session: true};
+    showOverview();
 };
 let current = null, initialized = false, openingMessage = null, failed = false;
 // Install synchronously: module awaits do not delay the iframe load event.
@@ -44,23 +78,25 @@ let installation;
 try {installation = await initializeIdentity();}
 catch (error) {
     status.textContent = 'Desk installation unavailable: ' + error.message + '. No temporary identity or authority.';
+    overview.installation.textContent = 'Installation unavailable; no Desk authority.';
     throw error;
 }
 document.querySelector('#desk-uuid').textContent = installation.deskUuid;
+overview.installation.textContent = `Browser installation ${installation.deskUuid} is ready.`;
 document.querySelector('#public-key').value = JSON.stringify(installation.publicJwk);
 document.querySelector('#fingerprint').textContent = `Current Desk key fingerprint: ${await security.thumbprint({publicJwk: installation.publicJwk})}`;
 document.querySelector('#local').textContent = 'Desk-owned non-extractable Ed25519 installation key: stored identity and signature verified.';
 status.textContent = failed ? 'Connection unavailable; reload required. No authority.' :
     'Installation ready; no active Office connection. Available Resource operation: Echo call.';
-let mounts, mountTuple, retained, preparing = false;
+let mounts, mountTuple, retained, preparing = false, gateJwk = null;
 let handshake;
-const reject = () => {failed = true; if (current?.phase !== 'invalid') current?.invalidate(); handshake?.invalidate(); approval.disabled = true;
+const reject = () => {connectionPhase = 'invalid'; if (observedMount) observedMount.session = false; showOverview(); failed = true; if (current?.phase !== 'invalid') current?.invalidate(); handshake?.invalidate(); approval.disabled = true;
     mountApproval.disabled = acceptance.disabled = publication.disabled = revoke.disabled = true;
     status.textContent = 'Handshake rejected; no authority. Explicit reload/action required; no fallback.';};
 current = window.parent === window || failed ? null : channel({role: 'desk', qualify, peerOrigin: null, peerWindow: window.parent,
     tuple: {account: null, office: null, desk: installation.deskUuid},
     send: (message, origin) => parent.postMessage(message, origin),
-    changed: phase => { if (phase === 'invalid') reject(); status.textContent = `Channel ${phase}; no Session, Permission or Grant.`; },
+    changed: phase => { connectionPhase = phase; if (phase === 'invalid') reject(); showOverview(); status.textContent = `Channel ${phase}; no Session, Permission or Grant.`; },
     received: async (jws, tuple) => {
         try {
             if (preparing) throw Error('Handshake already preparing');
@@ -70,9 +106,11 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
                 // Verify possession and signed Account/Desk before selecting retained authority.
                 const evidence = await security.verifySignature({compact: jws, publicJwk: proposal.gateKey, limits});
                 if (evidence.message.account !== tuple.account || evidence.message.desk !== tuple.desk || current.phase !== 'identified') throw Error('Wrong Hello route');
+                gateJwk = proposal.gateKey;
                 mountTuple = {gate: evidence.signerKey, account: tuple.account, desk: tuple.desk};
                 mounts = mountStorage({validate: relationship => validateRelationship({security, limits, tuple, identity: installation, relationship})});
                 retained = await mounts.load(mountTuple);
+                if (retained) {observedMount = {account: retained.approval.account, grants: retained.grants, revision: retained.snapshot.revision, session: false}; showOverview();}
                 handshake = await createHandshake(tuple);
                 preparing = false;
             }
@@ -100,8 +138,30 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
                 return;
             }
             if (handshake.phase === 'published') {
-                current.forward(await handshake.invocation(jws));
-                document.querySelector('#invocation-evidence').textContent = JSON.stringify(handshake.evidence, null, 2);
+                const activity = ++nextActivity;
+                running.set(activity, 'Invocation received; Desk is verifying and processing it.');
+                showOverview();
+                let confirmed = false;
+                try {
+                    const result = await handshake.invocation(jws);
+                    const evidence = handshake.evidence;
+                    document.querySelector('#invocation-evidence').textContent = JSON.stringify(evidence, null, 2);
+                    let operation = 'Operation code unavailable';
+                    try {operation = (await security.verifySignature({compact: jws, publicJwk: gateJwk, limits})).message.operation;}
+                    catch { /* Result evidence remains valid; only the display Code is unavailable. */ }
+                    history.unshift({time: new Date().toLocaleString(), operation,
+                        outcome: evidence.outcome, invocation: evidence.invocationId});
+                    if (history.length > 20) history.length = 20;
+                    confirmed = true;
+                    current.forward(result);
+                } catch (error) {
+                    if (!confirmed) {
+                        history.unshift({time: new Date().toLocaleString(), operation: 'Operation code unavailable',
+                            outcome: 'processing failed; execution outcome unconfirmed', invocation: 'unavailable'});
+                        if (history.length > 20) history.length = 20;
+                    }
+                    throw error;
+                } finally {running.delete(activity); showOverview();}
                 status.textContent = 'Authenticated Invocation handled; signed result evidence below.';
                 return;
             }

@@ -113,3 +113,7 @@ Explicit Chromium qualification uses `npm run verify:browser` with
 and `PDE_OFFICE_APP_ARTIFACT` (absolute Office App tarball from `npm pack`).
 It verifies packed assets and Office readiness/discovery without registration,
 new signed approval, existing reconnect and fail-closed negative cases.
+
+## Common Desk overview
+
+The browser entry contains a reusable overview before the application-specific controls. It shows this installation, the current Office channel and known Mount, currently processed requests, and at most 20 completed requests observed since this page opened. This is in-memory operational metadata only; no arguments or result Payload are retained. An empty list does not establish that no earlier Operation ran. Stored Mount enumeration, history across reload, and Gate acceptance evidence are not yet provided by this UI. Concrete applications may place `#desk-dashboard` in their own shell while the reusable Desk App continues updating it.
