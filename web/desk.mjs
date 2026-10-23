@@ -52,6 +52,7 @@ const overview = {
     historyWindow: document.querySelector('#dashboard-history-window'),
     clearHistory: document.querySelector('#dashboard-clear-history'),
     running: document.querySelector('#dashboard-running'),
+    historyChart: document.querySelector('#dashboard-history-chart'),
     history: document.querySelector('#dashboard-history'),
 };
 let connectionPhase = 'none', observedMount = null, nextActivity = 0;
@@ -88,6 +89,22 @@ const showOverview = () => {
     showItems(overview.running, [...running.values()], '');
     overview.historyWindow.textContent = historyStorage === 'stored' ?
         'Local · 7 days · 20 max · delivery unconfirmed' : 'This page only · storage unavailable';
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const daily = Array.from({length: 7}, (_, index) => {
+        const start = today.getTime() - (6 - index) * 86400000;
+        return history.filter(entry => entry.timeMs >= start && entry.timeMs < start + 86400000).length;
+    });
+    const peak = Math.max(1, ...daily);
+    overview.historyChart.replaceChildren(...daily.map((count, index) => {
+        const bar = document.createElement('span');
+        bar.className = 'dashboard-history-bar';
+        bar.style.height = `${Math.max(3, count / peak * 100)}%`;
+        bar.dataset.active = count ? 'true' : 'false';
+        bar.title = `${6 - index} days ago: ${count} observed operations`;
+        return bar;
+    }));
+    overview.historyChart.setAttribute('aria-label', `Observed activity, oldest to newest: ${daily.join(', ')} operations per day`);
     overview.historyCount.textContent = String(history.length);
     overview.historyEmpty.hidden = history.length !== 0;
     overview.clearHistory.hidden = history.length === 0;
