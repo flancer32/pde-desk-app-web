@@ -8,13 +8,13 @@
 <p id="dashboard-installation" role="status">Opening this browser installation…</p>
 <p id="dashboard-connection">No active Office connection.</p>
 <p id="dashboard-relationship">Loading locally stored Mounts…</p>
-<ul id="dashboard-mounts"></ul>
-<h3>Running Operations</h3>
-<ul id="dashboard-running"><li>No Operation is running in this page.</li></ul>
-<h3>Recent Operations</h3>
+<ul id="dashboard-mounts" hidden></ul>
+<details id="dashboard-running-details"><summary>Running Operations <span id="dashboard-running-count">0</span></summary>
+<ul id="dashboard-running"><li>No Operation is running in this page.</li></ul></details>
+<details id="dashboard-history-details"><summary>Recent Operations <span id="dashboard-history-count">0</span></summary>
 <p id="dashboard-history-window">Showing at most 20 local Operation records from the last 7 days. These are observations, not remote delivery confirmations.</p>
 <ul id="dashboard-history"><li>No recent Operation record is available.</li></ul>
-<button id="dashboard-clear-history" type="button">Clear local activity history</button>
+<button id="dashboard-clear-history" type="button">Clear local activity history</button></details>
 </section>
 <p id="local">Creating local key…</p>
 <p id="status" role="status">Initializing browser installation…</p>

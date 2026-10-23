@@ -20,6 +20,9 @@ const overview = {
     connection: document.querySelector('#dashboard-connection'),
     relationship: document.querySelector('#dashboard-relationship'),
     mounts: document.querySelector('#dashboard-mounts'),
+    runningDetails: document.querySelector('#dashboard-running-details'),
+    runningCount: document.querySelector('#dashboard-running-count'),
+    historyCount: document.querySelector('#dashboard-history-count'),
     historyWindow: document.querySelector('#dashboard-history-window'),
     clearHistory: document.querySelector('#dashboard-clear-history'),
     running: document.querySelector('#dashboard-running'),
@@ -45,13 +48,17 @@ const showOverview = () => {
     overview.relationship.textContent = mountInventoryStatus === 'loading' ? 'Loading locally stored Mounts…' :
         mountInventoryStatus === 'unavailable' ? 'Stored Mount inventory is unavailable; no complete relationship list can be shown.' :
             `${knownMounts.length} locally verified Mount${knownMounts.length === 1 ? '' : 's'}. Stored relationships do not establish live connections or Gate acceptance.`;
+    overview.mounts.hidden = knownMounts.length === 0;
     showItems(overview.mounts, knownMounts.map(record =>
         `Gate Account ${record.approval.account}; Gate ${record.approval.gate}; Grants ${record.grants.join(', ') || 'none'}; Snapshot revision ${record.snapshot.revision}; ${observedMount?.account === record.approval.account && observedMount?.gate === record.approval.gate && observedMount.session ? 'Session established in this page' : 'no live Session confirmed'}.`),
     mountInventoryStatus === 'ready' ? 'No stored Mount.' : 'Mount inventory unavailable.');
+    overview.runningCount.textContent = String(running.size);
+    if (running.size) overview.runningDetails.open = true;
     showItems(overview.running, [...running.values()], 'No Operation is running in this page.');
     overview.historyWindow.textContent = historyStorage === 'stored' ?
         'Showing at most 20 local Operation records from the last 7 days. These observations do not prove remote result delivery.' :
         'Persistent activity storage is unavailable. Showing only Operations observed in this page.';
+    overview.historyCount.textContent = String(history.length);
     showItems(overview.history, history.map(entry =>
         `${new Date(entry.timeMs).toLocaleString()} · ${entry.operation} · ${entry.outcome} · Invocation ${entry.invocation}`),
     'No recent Operation record is available.');
