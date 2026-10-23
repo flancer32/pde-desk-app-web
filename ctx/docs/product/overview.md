@@ -21,9 +21,12 @@ invalidates the live Session and attempts the existing durable reconnect barrier
 Established records retain original approval and current empty Grants after
 reduction. Reload restores the same installation/key and tuple-scoped record;
 explicit existing-mode reconnect signs the retained current revision without
-new approval or Acceptance. Initial records still commit before publication
-handoff. Missing, malformed, disabled and orphaned records cannot be replaced
-implicitly. No old Session/replay/Invocation state is persisted.
+new approval or Acceptance. New relationships commit with a null Snapshot
+before signed Trust Acceptance is handed to Office. One explicit Person
+decision covers the proposed Gate key, Account and initial Grants; the UI
+keeps Gate confirmation uncertain until independent evidence arrives.
+Snapshot publication is separate from initial establishment. Missing,
+malformed, disabled and orphaned records cannot be replaced implicitly. No old Session/replay/Invocation state is persisted.
 Only one live document per installation is supported. Grant expansion, dynamic
 Catalog, `continue`, general Mount removal/reassociation, active-tab coordination,
 automatic synchronization/retries and delayed external Resource effects remain

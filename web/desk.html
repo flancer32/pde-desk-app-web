@@ -30,17 +30,17 @@
 <p id="status" role="status">Initializing browser installation…</p>
 <pre id="invocation-evidence" role="status">Remote Echo execution count: 0.</pre>
 <p>Technical readiness is not trust. Echo requires signed Session, current Grant, replay reservation and timely Admission.</p>
-<p>Available Resource operation: Echo call. No external Resource credentials are required. For explicit Gate approval, copy this public Desk JWK into the Gate control.</p>
+<p>Available Resource operation: Echo call. No external Resource credentials are required.</p>
 <textarea id="public-key" readonly rows="3" cols="90" aria-label="Desk public JWK"></textarea>
 <p>Installation UUID: <output id="desk-uuid"></output></p>
 <p id="fingerprint"></p>
 <p id="proposal"></p>
-<button id="approve" disabled>Approve this Gate key for this handshake</button>
-<p>Mount approval: allow this Gate Account to use exactly Echo call. This is separate from key approval.</p>
-<button id="mount-approve" disabled>Approve Echo Mount Grant call</button>
-<textarea id="mount-facts" readonly rows="5" cols="90" aria-label="Desk Mount approval facts"></textarea>
-<button id="acceptance" disabled>Send signed Trust Acceptance</button>
-<button id="publish" disabled>Publish signed Echo Snapshot</button>
+<button id="approve" disabled>Approve Gate, Account and Echo call Grant</button>
+<p>The displayed Gate key is a proposal. Approval authorizes the shown Account relationship and initial Echo call Grant after mutual signature verification.</p>
+<button id="mount-approve" disabled hidden>Approve Echo Mount Grant call</button>
+<textarea id="mount-facts" readonly rows="5" cols="90" aria-label="Desk Mount approval facts" hidden></textarea>
+<button id="acceptance" disabled hidden>Send signed Trust Acceptance</button>
+<button id="publish" disabled hidden>Publish signed Echo Snapshot</button>
 <button id="revoke-call" disabled>Revoke call on this established Mount</button>
 <pre id="snapshot-state" role="status">No current Snapshot.</pre>
 <p id="mount-status" role="status">No Mount approved.</p>
