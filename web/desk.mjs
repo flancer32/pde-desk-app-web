@@ -18,11 +18,17 @@ const revoke = document.querySelector('#revoke-call');
 const overview = {
     installation: document.querySelector('#dashboard-installation'),
     connection: document.querySelector('#dashboard-connection'),
+    connectionMetric: document.querySelector('#dashboard-connection-metric'),
     session: document.querySelector('#dashboard-session'),
+    sessionMetric: document.querySelector('#dashboard-session-metric'),
     relationship: document.querySelector('#dashboard-relationship'),
     mounts: document.querySelector('#dashboard-mounts'),
+    mountCount: document.querySelector('#dashboard-mount-count'),
+    mountMetric: document.querySelector('#dashboard-mount-metric'),
+    runningSection: document.querySelector('#dashboard-running-section'),
     runningCount: document.querySelector('#dashboard-running-count'),
     historyCount: document.querySelector('#dashboard-history-count'),
+    historyEmpty: document.querySelector('#dashboard-history-empty'),
     historyWindow: document.querySelector('#dashboard-history-window'),
     clearHistory: document.querySelector('#dashboard-clear-history'),
     running: document.querySelector('#dashboard-running'),
@@ -35,35 +41,38 @@ const running = new Map(), history = [];
 const historyAgeMs = 7 * 24 * 60 * 60 * 1000;
 const showItems = (target, items, empty) => {
     target.replaceChildren();
-    for (const message of items.length ? items : [empty]) {
+    for (const message of items.length ? items : empty ? [empty] : []) {
         const item = document.createElement('li');
         item.textContent = message;
         target.append(item);
     }
 };
 const showOverview = () => {
-    overview.connection.textContent = connectionPhase === 'none' ? 'No active Office connection.' :
-        connectionPhase === 'identified' ? 'Office channel identified; no authenticated Desk Session confirmed.' :
-            `Office channel: ${connectionPhase}. This alone does not establish Desk authority.`;
-    overview.session.textContent = observedMount?.session && connectionPhase === 'identified' ?
-        `Authenticated Session with Gate Account ${observedMount.account} in this page.` :
-        'No authenticated Session in this page.';
-    overview.relationship.textContent = mountInventoryStatus === 'loading' ? 'Loading locally stored Mounts…' :
-        mountInventoryStatus === 'unavailable' ? 'Stored Mount inventory is unavailable; no complete relationship list can be shown.' :
-            `${knownMounts.length} locally verified Mount${knownMounts.length === 1 ? '' : 's'}. Stored relationships do not establish live connections or Gate acceptance.`;
+    const connected = connectionPhase === 'identified';
+    const session = connected && observedMount?.session;
+    overview.connection.textContent = connected ? 'Linked' : connectionPhase === 'none' ? 'Offline' : connectionPhase === 'invalid' ? 'Error' : connectionPhase;
+    overview.connectionMetric.dataset.state = connected ? 'active' : connectionPhase === 'invalid' ? 'error' : 'idle';
+    overview.session.textContent = session ? 'Active' : 'None';
+    overview.sessionMetric.dataset.state = session ? 'active' : 'idle';
+    overview.sessionMetric.title = session ? `Gate Account ${observedMount.account}` : 'No authenticated Session in this page';
+    overview.mountCount.textContent = mountInventoryStatus === 'ready' ? String(knownMounts.length) : mountInventoryStatus === 'loading' ? '…' : '!';
+    overview.mountMetric.dataset.state = mountInventoryStatus === 'unavailable' ? 'error' : knownMounts.length ? 'active' : 'idle';
+    overview.relationship.textContent = mountInventoryStatus === 'loading' ? 'Loading…' :
+        mountInventoryStatus === 'unavailable' ? 'Inventory unavailable' :
+            knownMounts.length ? 'Stored locally · Gate acceptance unconfirmed' : 'No saved Mount';
     overview.mounts.hidden = knownMounts.length === 0;
     showItems(overview.mounts, knownMounts.map(record =>
-        `Gate Account ${record.approval.account}; Gate ${record.approval.gate}; Grants ${record.grants.join(', ') || 'none'}; Snapshot revision ${record.snapshot.revision}; ${observedMount?.account === record.approval.account && observedMount?.gate === record.approval.gate && observedMount.session ? 'Session established in this page' : 'no live Session confirmed'}.`),
-    mountInventoryStatus === 'ready' ? 'No stored Mount.' : 'Mount inventory unavailable.');
+        `${observedMount?.account === record.approval.account && observedMount?.gate === record.approval.gate && observedMount.session ? '●' : '○'} ${record.approval.account} · ${record.grants.join(', ') || 'no grants'} · rev ${record.snapshot.revision}`), '');
     overview.runningCount.textContent = String(running.size);
-    showItems(overview.running, [...running.values()], 'No Operation is running in this page.');
+    overview.runningSection.hidden = running.size === 0;
+    showItems(overview.running, [...running.values()], '');
     overview.historyWindow.textContent = historyStorage === 'stored' ?
-        'Showing at most 20 local Operation records from the last 7 days. These observations do not prove remote result delivery.' :
-        'Persistent activity storage is unavailable. Showing only Operations observed in this page.';
+        'Local · 7 days · 20 max · delivery unconfirmed' : 'This page only · storage unavailable';
     overview.historyCount.textContent = String(history.length);
+    overview.historyEmpty.hidden = history.length !== 0;
+    overview.clearHistory.hidden = history.length === 0;
     showItems(overview.history, history.map(entry =>
-        `${new Date(entry.timeMs).toLocaleString()} · ${entry.operation} · ${entry.outcome} · Invocation ${entry.invocation}`),
-    'No recent Operation record is available.');
+        `${new Date(entry.timeMs).toLocaleString()} · ${entry.operation} · ${entry.outcome}`), '');
 };
 showOverview();
 
@@ -201,7 +210,7 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
             }
             if (handshake.phase === 'published') {
                 const activity = ++nextActivity;
-                running.set(activity, 'Invocation received; Desk is verifying and processing it.');
+                running.set(activity, 'Invocation · verifying / processing');
                 showOverview();
                 let confirmed = false;
                 try {

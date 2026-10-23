@@ -4,20 +4,22 @@
 <title>PDE v3 browser Desk</title>
 <h1>Isolated Echo Desk</h1>
 <section id="desk-dashboard" aria-labelledby="desk-dashboard-title">
-<h2 id="desk-dashboard-title">Desk activity</h2>
-<div class="dashboard-live" aria-label="Current activity">
-<p id="dashboard-connection" role="status">No active Office connection.</p>
-<p id="dashboard-session">No authenticated Session in this page.</p>
-<p><strong id="dashboard-running-count">0</strong> Operations running now</p>
+<h2 id="desk-dashboard-title">Desk</h2>
+<div class="dashboard-metrics" aria-label="Current Desk state">
+<div class="dashboard-metric" id="dashboard-connection-metric"><span class="dashboard-metric-label">Office</span><strong id="dashboard-connection" role="status">—</strong></div>
+<div class="dashboard-metric" id="dashboard-session-metric"><span class="dashboard-metric-label">Session</span><strong id="dashboard-session">—</strong></div>
+<div class="dashboard-metric"><span class="dashboard-metric-label">Running</span><strong id="dashboard-running-count">0</strong></div>
+<div class="dashboard-metric" id="dashboard-mount-metric"><span class="dashboard-metric-label">Mounts</span><strong id="dashboard-mount-count">…</strong></div>
 </div>
-<section aria-labelledby="dashboard-running-title"><h3 id="dashboard-running-title">In progress</h3>
-<ul id="dashboard-running"><li>No Operation is running in this page.</li></ul></section>
-<section aria-labelledby="dashboard-history-title"><h3 id="dashboard-history-title">Recent activity <span id="dashboard-history-count">0</span></h3>
-<ul id="dashboard-history"><li>No recent Operation record is available.</li></ul>
-<p id="dashboard-history-window">Showing at most 20 local Operation records from the last 7 days. These are observations, not remote delivery confirmations.</p>
-<button id="dashboard-clear-history" type="button">Clear local activity history</button></section>
-<section aria-labelledby="dashboard-saved-title"><h3 id="dashboard-saved-title">Saved access</h3>
-<p id="dashboard-relationship">Loading locally stored Mounts…</p>
+<section id="dashboard-running-section" aria-labelledby="dashboard-running-title" hidden><h3 id="dashboard-running-title">Running</h3>
+<ul id="dashboard-running"></ul></section>
+<section aria-labelledby="dashboard-history-title"><h3 id="dashboard-history-title">Recent <span id="dashboard-history-count">0</span></h3>
+<ul id="dashboard-history"></ul>
+<p id="dashboard-history-empty">No activity in the observed window</p>
+<p id="dashboard-history-window">Local · 7 days · 20 max</p>
+<button id="dashboard-clear-history" type="button" hidden>Clear local history</button></section>
+<section aria-labelledby="dashboard-saved-title"><h3 id="dashboard-saved-title">Mounts</h3>
+<p id="dashboard-relationship">Loading…</p>
 <ul id="dashboard-mounts" hidden></ul></section>
 <details id="dashboard-identity-details"><summary>Installation details</summary>
 <p id="dashboard-installation" role="status">Opening this browser installation…</p></details>
