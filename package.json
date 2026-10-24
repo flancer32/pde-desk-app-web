@@ -74,9 +74,9 @@
     "verify:browser": "node --test qualification/bootstrap.mjs"
   },
   "devDependencies": {
-    "@teqfw/di": "2.11.0",
-    "@types/node": "24.19.2",
-    "typescript": "5.9.3"
+    "@teqfw/di": ">=2.11.0 <3.0.0",
+    "@types/node": ">=24.19.2 <25.0.0",
+    "typescript": ">=5.9.3 <6.0.0"
   },
   "teqfw": {
     "fw": {
