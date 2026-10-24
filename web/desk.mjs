@@ -208,6 +208,7 @@ const reject = () => {connectionPhase = 'invalid'; if (observedMount) observedMo
     status.textContent = 'Handshake rejected; no authority. Explicit reload/action required; no fallback.';};
 current = window.parent === window || failed ? null : channel({role: 'desk', qualify, peerOrigin: null, peerWindow: window.parent,
     tuple: {account: null, office: null, desk: installation.deskUuid},
+    publicJwk: installation.publicJwk,
     send: (message, origin) => parent.postMessage(message, origin),
     changed: phase => { connectionPhase = phase; if (phase === 'invalid') reject(); showOverview(); status.textContent = `Channel ${phase}; no Session, Permission or Grant.`; },
     received: async (jws, tuple) => {
