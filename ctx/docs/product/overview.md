@@ -1,7 +1,7 @@
 # Package Purpose
 
 - Path: `ctx/docs/product/overview.md`
-- Changed: `20261021`
+- Changed: `20261025`
 
 Browser Desk composition and presentation. This repository owns exactly `@flancer32/pde-desk-app-web`.
 
@@ -40,4 +40,4 @@ is independent of Office connection; Echo requires no external credentials.
 
 ## Initial Snapshot handoff
 
-The browser completes an explicitly approved new relationship by handing off the initial signed Snapshot after Trust Acceptance. Core persists the Snapshot before signing. This enables later existing-mode reconnect without weakening the Core rejection of incomplete retained records. No additional approval, Wire message, background service or persistence store is introduced.
+The browser completes an explicitly approved new relationship by handing off the initial signed Snapshot after Trust Acceptance. App persists the Core-produced Snapshot through existing RT storage before handoff. This enables later existing-mode reconnect without weakening the Core rejection of incomplete retained records. No additional approval, Wire message, background service or persistence store is introduced.

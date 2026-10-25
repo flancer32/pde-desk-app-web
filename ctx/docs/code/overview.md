@@ -1,7 +1,7 @@
 # Code and Public Consumption
 
 - Path: `ctx/docs/code/overview.md`
-- Changed: `20261021`
+- Changed: `20261025`
 
 web/ owns reusable UI/browser composition. web/session.mjs selects adapters and initialGrants from the application-owned application.mjs entry. lib/session.mjs accepts explicit adapters and retains echoAdapter as its fixture default. Browser composition restores the RT installation identity; Node fixtures remain explicitly ephemeral unless supplied an identity. Each selected adapter validates arguments and returns explicit Desk API outcomes. The browser asset graph includes an optional reusable UI stylesheet module. ./production-host and ./start provide Office-independent Node HTTP delivery; ./development-host is the separate Node-only fixture. Neither enters browser graphs. Echo has no authority or signing key. Browser codec is reused from Office RT Web as an explicit shared capability.
 
@@ -69,4 +69,4 @@ and Person approval checks retain authority. One active document per installatio
 
 ## Initial Snapshot handoff
 
-The browser completes an explicitly approved new relationship by handing off the initial signed Snapshot after Trust Acceptance. Core persists the Snapshot before signing. This enables later existing-mode reconnect without weakening the Core rejection of incomplete retained records. No additional approval, Wire message, background service or persistence store is introduced.
+The browser completes an explicitly approved new relationship by handing off the initial signed Snapshot after Trust Acceptance. App persists the Core-produced Snapshot through existing RT storage before handoff. This enables later existing-mode reconnect without weakening the Core rejection of incomplete retained records. No additional approval, Wire message, background service or persistence store is introduced.

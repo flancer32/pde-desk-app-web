@@ -1,7 +1,7 @@
 # Implementation Boundary
 
 - Path: `ctx/docs/architecture/overview.md`
-- Changed: `20261021`
+- Changed: `20261025`
 
 web/ owns UI/browser composition; lib/session.mjs and web/session.mjs select the same echoAdapter from lib/echo.mjs, supply explicit initialGrants (default [call], optionally empty) and compose Desk Core with RT identity. The shared adapter validates arguments and returns explicit Desk API outcomes. Browser asset paths remain unchanged. ./production-host and ./start provide Office-independent Node HTTP delivery; ./development-host is the separate Node-only fixture. Neither enters browser graphs. Echo has no authority or signing key. Browser codec is reused from Office RT Web as an explicit shared capability.
 
@@ -56,4 +56,4 @@ and Person approval checks retain authority. One active document per installatio
 
 ## Initial Snapshot handoff
 
-The browser completes an explicitly approved new relationship by handing off the initial signed Snapshot after Trust Acceptance. Core persists the Snapshot before signing. This enables later existing-mode reconnect without weakening the Core rejection of incomplete retained records. No additional approval, Wire message, background service or persistence store is introduced.
+The browser completes an explicitly approved new relationship by handing off the initial signed Snapshot after Trust Acceptance. App persists the Core-produced Snapshot through existing RT storage before handoff. This enables later existing-mode reconnect without weakening the Core rejection of incomplete retained records. No additional approval, Wire message, background service or persistence store is introduced.

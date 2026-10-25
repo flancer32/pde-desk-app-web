@@ -282,7 +282,9 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
                     current.forward(compact);
                     echoLog('trust.acceptance.persisted_and_handed_off');
                     echoLog('gate.confirmation.not_checked_from_echo');
-                    current.forward(await handshake.publication());
+                    const initialSnapshot = await handshake.publication();
+                    await mounts.update(handshake.relationship());
+                    current.forward(initialSnapshot);
                     showSnapshot();
                     mountStatus.textContent = 'Trust Acceptance and initial Snapshot handed to Office. Gate confirmation pending.';
                     status.textContent = 'Desk relationship stored. Waiting for independent Gate confirmation.';
