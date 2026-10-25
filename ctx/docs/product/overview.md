@@ -25,11 +25,11 @@ new approval or Acceptance. New relationships commit with a null Snapshot
 before signed Trust Acceptance is handed to Office. One explicit Person
 decision covers the proposed Gate key, Account and initial Grants; the UI
 keeps Gate confirmation uncertain until independent evidence arrives.
-Snapshot publication is separate from initial establishment. Missing,
+After explicit approval and signed Acceptance handoff, the browser immediately publishes the initial Snapshot through the existing Core publication capability. The signed messages remain separate; Gate acceptance is not inferred. Missing,
 malformed, disabled and orphaned records cannot be replaced implicitly. No old Session/replay/Invocation state is persisted.
 Only one live document per installation is supported. Grant expansion, dynamic
 Catalog, `continue`, general Mount removal/reassociation, active-tab coordination,
-automatic synchronization/retries and delayed external Resource effects remain
+background synchronization/retries and delayed external Resource effects remain
 outside this profile. Gate persistence belongs to Gate App.
 
 Echo-D3: standalone startup owns installation identity and reports readiness
@@ -37,3 +37,7 @@ without Office registration. Office alone initiates iframe readiness/discovery.
 Channel and installation evidence grant no authority; signed Trust/Mount approval
 and retained relationship verification remain mandatory. Resource configuration
 is independent of Office connection; Echo requires no external credentials.
+
+## Initial Snapshot handoff
+
+The browser completes an explicitly approved new relationship by handing off the initial signed Snapshot after Trust Acceptance. Core persists the Snapshot before signing. This enables later existing-mode reconnect without weakening the Core rejection of incomplete retained records. No additional approval, Wire message, background service or persistence store is introduced.

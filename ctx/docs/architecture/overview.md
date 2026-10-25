@@ -34,7 +34,7 @@ handoff. Missing, malformed, disabled and orphaned records cannot be replaced
 implicitly. No old Session/replay/Invocation state is persisted.
 Only one live document per installation is supported. Grant expansion, dynamic
 Catalog, `continue`, general Mount removal/reassociation, active-tab coordination,
-automatic synchronization/retries and delayed external Resource effects remain
+background synchronization/retries and delayed external Resource effects remain
 outside this profile. Gate persistence belongs to Gate App.
 
 ## Production and development startup
@@ -53,3 +53,7 @@ New key/Mount authority requires explicit approval. Legacy connection storage is
 ignored; referrer has no authorization role. No Wire or Core contract changes.
 CSP allows HTTPS embedding across independent providers; channel source/origin, signed tuple
 and Person approval checks retain authority. One active document per installation remains.
+
+## Initial Snapshot handoff
+
+The browser completes an explicitly approved new relationship by handing off the initial signed Snapshot after Trust Acceptance. Core persists the Snapshot before signing. This enables later existing-mode reconnect without weakening the Core rejection of incomplete retained records. No additional approval, Wire message, background service or persistence store is introduced.
