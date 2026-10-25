@@ -9,6 +9,16 @@ import {deskHandshake} from './session.mjs';
 import {validateRelationship} from './desk-core.mjs';
 import {mountStorage} from './mounts.mjs';
 import {helloProposal} from './browser-security.mjs';
+function echoLog(event, details = {}) {
+    const safe = {};
+    if (typeof details.phase === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(details.phase)) safe.phase = details.phase;
+    if (typeof details.mode === 'string' && ['existing','new'].includes(details.mode)) safe.mode = details.mode;
+    if (typeof details.result === 'string' && ['found','not_found','unavailable'].includes(details.result)) safe.result = details.result;
+    if (typeof details.category === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(details.category)) safe.category = details.category;
+    if (Number.isSafeInteger(details.count) && details.count >= 0 && details.count <= 1024) safe.count = details.count;
+    if (typeof details.acceptancePersisted === 'boolean') safe.acceptancePersisted = details.acceptancePersisted;
+    console.info('[PDE Echo]', JSON.stringify({time:new Date().toISOString(),event,...safe}));
+}
 const operationList = document.querySelector('#dashboard-operation-list');
 const operationCodes = [...new Set(adapters.flatMap(adapter => adapter.operations.map(operation => operation.code)))];
 document.querySelector('#dashboard-operation-count').textContent = String(operationCodes.length);
@@ -83,7 +93,7 @@ const showOverview = () => {
     overview.mountMetric.dataset.state = mountInventoryStatus === 'unavailable' ? 'error' : knownMounts.length ? 'active' : 'idle';
     overview.relationship.textContent = mountInventoryStatus === 'loading' ? 'Loading…' :
         mountInventoryStatus === 'unavailable' ? 'Inventory unavailable' :
-            knownMounts.length ? 'Stored locally · Gate acceptance unconfirmed' : 'No saved Mount';
+            knownMounts.length ? 'Stored locally · Current Gate confirmation not checked from this page' : 'No saved Mount';
     overview.mounts.hidden = knownMounts.length === 0;
     showItems(overview.mounts, knownMounts.map(record =>
         `${observedMount?.account === record.approval.account && observedMount?.gate === record.approval.gate && observedMount.session ? '●' : '○'} ${record.approval.account} · ${record.grants.join(', ') || 'no grants'} · ${record.snapshot ? `rev ${record.snapshot.revision}` : 'Snapshot pending'}`), '');
@@ -144,15 +154,17 @@ window.addEventListener('message', event => {
     const opening = current?.phase === 'opening';
     if (current?.accept(event) && opening) parentOrigin = event.origin;
 });
-window.addEventListener('pagehide', () => {failed = true; current?.invalidate();});
+window.addEventListener('pagehide', () => {echoLog('desk.page_closed'); failed = true; current?.invalidate();});
 let installation;
 try {installation = await initializeIdentity();}
 catch (error) {
+    echoLog('installation.unavailable', {category:error?.code ?? 'identity_unavailable'});
     status.textContent = 'Desk installation unavailable: ' + error.message + '. No temporary identity or authority.';
     overview.installation.textContent = 'Installation unavailable; no Desk authority.';
     throw error;
 }
 document.querySelector('#desk-uuid').textContent = installation.deskUuid;
+echoLog('installation.ready');
 overview.installation.textContent = `Browser installation ${installation.deskUuid} is ready.`;
 const inventory = mountStorage({validate: record => validateRelationship({security, limits,
     tuple: {account: record.approval.account, desk: installation.deskUuid}, identity: installation,
@@ -163,9 +175,11 @@ async function refreshInventory() {
         const records = await inventory.list();
         if (read !== inventoryRead) return;
         knownMounts = records; mountInventoryStatus = 'ready';
+        echoLog('mounts.local_inventory.loaded', {count:records.length});
     } catch {
         if (read !== inventoryRead) return;
         knownMounts = []; mountInventoryStatus = 'unavailable';
+        echoLog('mounts.local_inventory.unavailable');
     }
     showOverview();
 }
@@ -210,7 +224,12 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
     tuple: {account: null, office: null, desk: installation.deskUuid},
     publicJwk: installation.publicJwk,
     send: (message, origin) => parent.postMessage(message, origin),
-    changed: phase => { connectionPhase = phase; if (phase === 'invalid') reject(); showOverview(); status.textContent = `Channel ${phase}; no Session, Permission or Grant.`; },
+    changed: phase => {
+        connectionPhase = phase;
+        echoLog('office_channel.phase', {phase});
+        if (phase === 'invalid') reject();
+        showOverview(); status.textContent = `Channel ${phase}; no Session, Permission or Grant.`;
+    },
     received: async (jws, tuple) => {
         try {
             if (preparing) throw Error('Handshake already preparing');
@@ -224,6 +243,7 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
                 mountTuple = {gate: evidence.signerKey, account: tuple.account, desk: tuple.desk};
                 mounts = mountStorage({validate: relationship => validateRelationship({security, limits, tuple, identity: installation, relationship})});
                 retained = await mounts.load(mountTuple);
+                echoLog('mount.local_relationship.checked', {result:retained ? 'found' : 'not_found'});
                 acceptancePersisted = false;
                 if (retained) {observedMount = {account: retained.approval.account, gate: retained.approval.gate, session: false}; showOverview();}
                 handshake = await createHandshake(tuple);
@@ -231,20 +251,24 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
             }
             if (handshake.phase === 'idle') {
                 const proposal = await handshake.hello(jws, (await helloProposal(jws)).gateKey);
+                echoLog('gate.hello.verified', {mode:handshake.mode});
                 const proposalView = document.querySelector('#proposal');
                 proposalView.textContent = `Gate origin: ${parentOrigin}; Gate fingerprint: ${proposal.gate}; Account: ${tuple.account}; Echo Desk: ${installation.deskUuid}; initial Grants: call. The proposed key is untrusted until you approve it.`;
                 if (handshake.mode === 'existing') {
                     current.forward(await handshake.approve());
+                    echoLog('mount.existing_relationship.challenge_sent');
                     status.textContent = 'Existing Mount verified locally; fresh Challenge sent. No new approval.';
                 } else {
                     approval.disabled = false;
                     rejectApproval.hidden = false;
+                    echoLog('person.approval.required');
                     status.textContent = 'Hello signature verified. Explicit Person approval required.';
                 }
                 return;
             }
             if (handshake.phase === 'confirm') {
                 const evidence = await handshake.confirm(jws);
+                echoLog('gate.confirm.verified');
                 status.textContent = `Confirm verified; derived Session ${evidence.session}.`;
                 if (handshake.mode === 'existing') {
                     current.forward(await handshake.publication());
@@ -256,6 +280,8 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
                     document.querySelector('#mount-facts').value = JSON.stringify(facts);
                     const compact = await handshake.acceptance();
                     current.forward(compact);
+                    echoLog('trust.acceptance.persisted_and_handed_off');
+                    echoLog('gate.confirmation.not_checked_from_echo');
                     mountStatus.textContent = 'Trust Acceptance signed after local Mount persistence and handed to Office. Gate confirmation pending; Snapshot not synchronized.';
                     status.textContent = 'Desk relationship stored. Waiting for independent Gate confirmation.';
                     void refreshInventory();
@@ -294,6 +320,7 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
             }
             throw Error('Unexpected handshake message');
         } catch (error) {
+            echoLog('handshake.failed', {category:error?.code ?? 'handshake_rejected',acceptancePersisted});
             reject();
             status.textContent = acceptancePersisted ?
                 'Desk Mount is stored locally, but Gate confirmation is missing. Do not retry automatically; check Gate status before a new attempt.' :
@@ -306,7 +333,10 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
 async function createHandshake(tuple) {
     return await deskHandshake({security, checkHandshakeContext, limits, identity: installation,
         tuple, relationship: retained, onRevoke: () => mounts.disable(mountTuple),
-        onAcceptance: async record => {await mounts.create(record); acceptancePersisted = true;},
+        onAcceptance: async record => {
+            await mounts.create(record); acceptancePersisted = true;
+            echoLog('mount.local_relationship.persisted');
+        },
         onSnapshot: async record => {
             try {await mounts.update(record);}
             catch (error) {
@@ -322,11 +352,15 @@ async function createHandshake(tuple) {
 approval.addEventListener('click', async () => {
     approval.disabled = true;
     rejectApproval.hidden = true;
-    try {const compact = await handshake.approve(); current.forward(compact);
+    try {const compact = await handshake.approve();
+        echoLog('person.approval.accepted');
+        current.forward(compact);
+        echoLog('challenge.signed_and_handed_off');
         status.textContent = 'Challenge signed and handed to Office; waiting for Confirm.';}
     catch {reject();}
 });
 rejectApproval.addEventListener('click', () => {
+    echoLog('person.approval.rejected');
     reject();
     status.textContent = 'Connection rejected by this Person. No Mount approval or Trust Acceptance was sent.';
 });
