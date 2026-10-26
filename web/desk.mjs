@@ -1,5 +1,5 @@
 import {qualify} from './browser-codec.mjs';
-import {adapters} from './application.mjs';
+import {adapters, presentation as resourcePresentation} from './application.mjs';
 import {channel} from './channel.mjs';
 import {initializeIdentity} from './identity.mjs';
 import * as rules from './browser-security.mjs';
@@ -9,6 +9,14 @@ import {deskHandshake} from './session.mjs';
 import {validateRelationship} from './desk-core.mjs';
 import {mountStorage} from './mounts.mjs';
 import {helloProposal} from './browser-security.mjs';
+import {createDeskRouter} from './router.mjs';
+import {createPresentationReceiver, isPresentationEnvelope} from './presentation.mjs';
+import deploymentConfig from './desk-config.mjs';
+const presentationDocumentToken = (() => {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+})();
 function echoLog(event, details = {}) {
     const safe = {};
     if (typeof details.phase === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(details.phase)) safe.phase = details.phase;
@@ -72,6 +80,45 @@ let connectionPhase = 'none', observedMount = null, nextActivity = 0;
 let knownMounts = [], mountInventoryStatus = 'loading', inventoryRead = 0;
 let historyKey = null, historyStorage = 'volatile';
 const running = new Map(), history = [];
+const resourceOperations = adapters.flatMap(adapter => adapter.operations.map(operation => Object.freeze({
+    code:operation.code, definition:operation.definition.document,
+})));
+const renderResourceContribution = route => {
+    const name = ({'/dashboard':'dashboard','/monitor':'monitor','/settings':'settings'})[route];
+    if (!name) return;
+    const target = document.querySelector(`#resource-${name}`);
+    if (!target) return;
+    target.replaceChildren();
+    const render = resourcePresentation?.[name];
+    if (typeof render !== 'function') {target.textContent = 'No Resource-specific view is provided.'; return;}
+    const observations = Object.freeze({source:'Desk-local verified Invocation result observations',
+        observedAt:new Date().toISOString(),window:'Local history; up to 20 results from the last 7 days',
+        certainty:'Only results observed by this Desk document are included',
+        entries:Object.freeze(history.map(entry => Object.freeze({time:new Date(entry.timeMs).toISOString(),
+            operation:entry.operation,outcome:entry.outcome}))) });
+    render(Object.freeze({container:target,document,operations:Object.freeze(resourceOperations),observations,
+        commands:Object.freeze([]),commandResults:Object.freeze([])}));
+};
+const branding = resourcePresentation?.branding;
+if (branding && typeof branding.title === 'string') document.querySelector('#desk-title').textContent = branding.title;
+if (branding && typeof branding.avatar === 'string') {
+    try {const avatar = new URL(branding.avatar, location.origin);
+        if (avatar.origin === location.origin && avatar.pathname === branding.avatar && /^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.webp$/.test(avatar.pathname)) {
+            const image = document.querySelector('#desk-avatar'); image.src = avatar.pathname; image.hidden = false;
+        }
+    } catch {}
+}
+const routeViews = [...document.querySelectorAll('[data-route-view]')];
+const renderRoute = ({route}) => {
+    for (const view of routeViews) view.hidden = view.dataset.routeView !== route;
+    for (const link of document.querySelectorAll('a[data-desk-route]')) {
+        if (link.dataset.deskRoute === route) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+    }
+    renderResourceContribution(route);
+};
+const router = createDeskRouter({windowObject:window, documentObject:document, changed:renderRoute});
+router.start();
 const historyAgeMs = 7 * 24 * 60 * 60 * 1000;
 const showItems = (target, items, empty) => {
     target.replaceChildren();
@@ -81,6 +128,10 @@ const showItems = (target, items, empty) => {
         target.append(item);
     }
 };
+let parentOrigin = null, presentationReceiver = null, channelNonce = null;
+const trustedOfficeOrigins = Array.isArray(deploymentConfig?.trustedOfficeOrigins) ? deploymentConfig.trustedOfficeOrigins :
+    typeof deploymentConfig?.officeOrigin === 'string' ? [deploymentConfig.officeOrigin] : [];
+const trustedEmbedding = () => window.parent === window || parentOrigin !== null && trustedOfficeOrigins.includes(parentOrigin);
 const showOverview = () => {
     const connected = connectionPhase === 'identified';
     const session = connected && observedMount?.session;
@@ -88,15 +139,16 @@ const showOverview = () => {
     overview.connectionMetric.dataset.state = connected ? 'active' : connectionPhase === 'invalid' ? 'error' : 'idle';
     overview.session.textContent = session ? 'Active' : 'None';
     overview.sessionMetric.dataset.state = session ? 'active' : 'idle';
-    overview.sessionMetric.title = session ? `Gate Account ${observedMount.account}` : 'No authenticated Session in this page';
-    overview.mountCount.textContent = mountInventoryStatus === 'ready' ? String(knownMounts.length) : mountInventoryStatus === 'loading' ? '…' : '!';
-    overview.mountMetric.dataset.state = mountInventoryStatus === 'unavailable' ? 'error' : knownMounts.length ? 'active' : 'idle';
-    overview.relationship.textContent = mountInventoryStatus === 'loading' ? 'Loading…' :
+    overview.sessionMetric.title = session && trustedEmbedding() ? `Gate Account ${observedMount.account}` :
+        session ? 'Active authenticated Session' : 'No authenticated Session in this page';
+    overview.mountCount.textContent = !trustedEmbedding() ? 'unavailable' : mountInventoryStatus === 'ready' ? String(knownMounts.length) : mountInventoryStatus === 'loading' ? '…' : '!';
+    overview.mountMetric.dataset.state = mountInventoryStatus === 'unavailable' ? 'error' : trustedEmbedding() && knownMounts.length ? 'active' : 'idle';
+    overview.relationship.textContent = !trustedEmbedding() ? 'Mount details unavailable in this embedding.' : mountInventoryStatus === 'loading' ? 'Loading…' :
         mountInventoryStatus === 'unavailable' ? 'Inventory unavailable' :
             knownMounts.length ? 'Stored locally · Current Gate confirmation not checked from this page' : 'No saved Mount';
-    overview.mounts.hidden = knownMounts.length === 0;
-    showItems(overview.mounts, knownMounts.map(record =>
-        `${observedMount?.account === record.approval.account && observedMount?.gate === record.approval.gate && observedMount.session ? '●' : '○'} ${record.approval.account} · ${record.grants.join(', ') || 'no grants'} · ${record.snapshot ? `rev ${record.snapshot.revision}` : 'Snapshot pending'}`), '');
+    overview.mounts.hidden = !trustedEmbedding() || knownMounts.length === 0;
+    showItems(overview.mounts, trustedEmbedding() ? knownMounts.map(record =>
+        `${observedMount?.account === record.approval.account && observedMount?.gate === record.approval.gate && observedMount.session ? '●' : '○'} ${record.approval.account} · ${record.grants.join(', ') || 'no grants'} · ${record.snapshot ? `rev ${record.snapshot.revision}` : 'Snapshot pending'}`) : [], '');
     overview.runningCount.textContent = String(running.size);
     overview.runningSection.hidden = running.size === 0;
     showItems(overview.running, [...running.values()], '');
@@ -123,23 +175,46 @@ const showOverview = () => {
     overview.clearHistory.hidden = history.length === 0;
     showItems(overview.history, history.map(entry =>
         `${new Date(entry.timeMs).toLocaleString()} · ${entry.operation} · ${entry.outcome}`), '');
+    document.querySelector('#monitor-channel').textContent = connectionPhase;
+    document.querySelector('#monitor-session').textContent = session ? 'Active' : 'No active Session';
+    document.querySelector('#monitor-mounts').textContent = !trustedEmbedding() ? 'Protected Mount details unavailable in this embedding' : mountInventoryStatus === 'ready' ?
+        `${knownMounts.length} local record(s); Gate status not checked` : mountInventoryStatus;
+    document.querySelector('#monitor-invocations').textContent = String(running.size);
+    showItems(document.querySelector('#monitor-history'), history.slice(0, 20).map(entry =>
+        `${new Date(entry.timeMs).toLocaleString()} · ${entry.operation} · ${entry.outcome}`), 'No locally observed results');
+    renderResourceContribution(router.state.route);
+    document.querySelector('#settings-availability').textContent = trustedEmbedding() ?
+        'Owner-provided settings and approval actions are available in this configured embedding.' :
+        'Sensitive settings and approval actions are unavailable in this embedding. Open the Desk directly at its HTTPS origin.';
+    const approvalAllowed = trustedEmbedding();
+    approval.hidden = !approvalAllowed;
+    rejectApproval.hidden = !approvalAllowed || rejectApproval.hidden;
+    document.querySelector('#mount-approve').hidden = !approvalAllowed;
+    document.querySelector('#acceptance').hidden = !approvalAllowed;
+    publication.hidden = !approvalAllowed;
+    revoke.hidden = !approvalAllowed;
 };
 showOverview();
 
 const showSnapshot = () => {
     const record = handshake.relationship();
-    document.querySelector('#snapshot-state').textContent = JSON.stringify({authorization: record.approval.authorization,
-        revision: record.snapshot.revision, grants: record.grants, snapshot: record.snapshot.snapshot, reconnectable: record.reconnectable}, null, 2);
+    document.querySelector('#snapshot-state').textContent = trustedEmbedding() ? JSON.stringify({authorization: record.approval.authorization,
+        revision: record.snapshot.revision, grants: record.grants, snapshot: record.snapshot.snapshot, reconnectable: record.reconnectable}, null, 2) :
+        'Protected Mount settings are unavailable in this embedding.';
     revoke.disabled = !record.grants.includes('call');
     observedMount = {account: record.approval.account, gate: record.approval.gate, session: true};
     showOverview();
     void refreshInventory();
 };
-let current = null, initialized = false, openingMessage = null, parentOrigin = null, failed = false;
+let current = null, initialized = false, openingMessage = null, failed = false;
 // Install synchronously: module awaits do not delay the iframe load event.
 // Retain at most one qualified Hello from the actual parent while identity opens.
 window.addEventListener('message', event => {
     if (window.parent === window || event.source !== window.parent || failed) return;
+    if (isPresentationEnvelope(event.data)) {
+        if (event.origin === parentOrigin) presentationReceiver?.accept(event);
+        return;
+    }
     if (!initialized) {
         try {
             const origin = new URL(event.origin);
@@ -147,14 +222,14 @@ window.addEventListener('message', event => {
                 origin.protocol === 'http:' && ['127.0.0.1', '127.0.0.2'].includes(origin.hostname))) return;
             if (typeof event.data !== 'string' || event.data.length > 131072 ||
                 qualify(event.data).kind !== 'channel.hello' || openingMessage) throw Error('Invalid initial readiness');
-            openingMessage = event; parentOrigin = event.origin;
+            openingMessage = event; parentOrigin = event.origin; channelNonce = qualify(event.data).channel;
         } catch {failed = true; status.textContent = 'Readiness rejected; reload required. No authority.';}
         return;
     }
     const opening = current?.phase === 'opening';
     if (current?.accept(event) && opening) parentOrigin = event.origin;
 });
-window.addEventListener('pagehide', () => {echoLog('desk.page_closed'); failed = true; current?.invalidate();});
+window.addEventListener('pagehide', () => {echoLog('desk.page_closed'); failed = true; presentationReceiver?.close(); router.close(); current?.invalidate();});
 let installation;
 try {installation = await initializeIdentity();}
 catch (error) {
@@ -228,6 +303,13 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
         connectionPhase = phase;
         echoLog('office_channel.phase', {phase});
         if (phase === 'invalid') reject();
+        if (phase === 'identified' && !presentationReceiver && channelNonce && parentOrigin) {
+            presentationReceiver = createPresentationReceiver({channel:channelNonce, peerOrigin:parentOrigin,
+                peerWindow:window.parent, documentToken:presentationDocumentToken, router,
+                send:(bytes, targetOrigin) => window.parent.postMessage(bytes, targetOrigin),
+                changed:event => echoLog('presentation.' + event.type)});
+        }
+        if (phase === 'invalid') {presentationReceiver?.close(); presentationReceiver = null;}
         showOverview(); status.textContent = `Channel ${phase}; no Session, Permission or Grant.`;
     },
     received: async (jws, tuple) => {
@@ -253,14 +335,16 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
                 const proposal = await handshake.hello(jws, (await helloProposal(jws)).gateKey);
                 echoLog('gate.hello.verified', {mode:handshake.mode});
                 const proposalView = document.querySelector('#proposal');
-                proposalView.textContent = `Gate origin: ${parentOrigin}; Gate fingerprint: ${proposal.gate}; Account: ${tuple.account}; Echo Desk: ${installation.deskUuid}; initial Grants: call. The proposed key is untrusted until you approve it.`;
+                proposalView.textContent = trustedEmbedding() ?
+                    `Gate origin: ${parentOrigin}; Gate fingerprint: ${proposal.gate}; Account: ${tuple.account}; Echo Desk: ${installation.deskUuid}; initial Grants: call. The proposed key is untrusted until you approve it.` :
+                    'A Gate connection proposal is available, but this embedding is not authorized to display or collect sensitive approval.';
                 if (handshake.mode === 'existing') {
                     current.forward(await handshake.approve());
                     echoLog('mount.existing_relationship.challenge_sent');
                     status.textContent = 'Existing Mount verified locally; fresh Challenge sent. No new approval.';
                 } else {
-                    approval.disabled = false;
-                    rejectApproval.hidden = false;
+                    approval.hidden = rejectApproval.hidden = !trustedEmbedding();
+                    approval.disabled = !trustedEmbedding();
                     echoLog('person.approval.required');
                     status.textContent = 'Hello signature verified. Explicit Person approval required.';
                 }
@@ -277,7 +361,7 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
                     status.textContent = `Fresh existing Session ${evidence.session}; unchanged Snapshot sent. No new approval required.`;
                 } else {
                     const facts = await handshake.approveMount();
-                    document.querySelector('#mount-facts').value = JSON.stringify(facts);
+                    document.querySelector('#mount-facts').value = trustedEmbedding() ? JSON.stringify(facts) : 'Protected Mount approval facts are unavailable in this embedding.';
                     const compact = await handshake.acceptance();
                     current.forward(compact);
                     echoLog('trust.acceptance.persisted_and_handed_off');
@@ -300,7 +384,8 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
                 try {
                     const result = await handshake.invocation(jws);
                     const evidence = handshake.evidence;
-                    document.querySelector('#invocation-evidence').textContent = JSON.stringify(evidence, null, 2);
+                    document.querySelector('#invocation-evidence').textContent = trustedEmbedding() ? JSON.stringify(evidence, null, 2) :
+                        'Detailed Invocation evidence is unavailable in this embedding.';
                     let operation = 'Operation code unavailable';
                     try {operation = (await security.verifySignature({compact: jws, publicJwk: gateJwk, limits})).message.operation;}
                     catch { /* Result evidence remains valid; only the display Code is unavailable. */ }
@@ -354,6 +439,7 @@ async function createHandshake(tuple) {
         rules, bounds: deskBounds, sample: documentClock(document, performance)});
 }
 approval.addEventListener('click', async () => {
+    if (!trustedEmbedding()) {status.textContent = 'Approval unavailable: this embedding origin is not configured as trusted.'; return;}
     approval.disabled = true;
     rejectApproval.hidden = true;
     try {const compact = await handshake.approve();
@@ -364,12 +450,14 @@ approval.addEventListener('click', async () => {
     catch {reject();}
 });
 rejectApproval.addEventListener('click', () => {
+    if (!trustedEmbedding()) return;
     echoLog('person.approval.rejected');
     reject();
     status.textContent = 'Connection rejected by this Person. No Mount approval or Trust Acceptance was sent.';
 });
 
 publication.addEventListener('click', async () => {
+    if (!trustedEmbedding()) return;
     publication.disabled = true;
     try {
         const compact = await handshake.publication();
@@ -381,6 +469,7 @@ publication.addEventListener('click', async () => {
 });
 
 revoke.addEventListener('click', async () => {
+    if (!trustedEmbedding()) return;
     revoke.disabled = true;
     try {
         await handshake.revokeOperation('call');

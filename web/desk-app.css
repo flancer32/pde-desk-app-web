@@ -1,0 +1,13 @@
+body{margin:0 auto;padding:24px;max-width:920px;font:16px/1.5 system-ui,sans-serif;color:#18352b;background:#f4f5f1}
+body>h1{font-size:1.65rem;margin:0 0 12px}
+body>h1 img{vertical-align:middle;object-fit:contain}
+nav{display:flex;gap:14px;flex-wrap:wrap;padding:8px 0 18px;border-bottom:1px solid #b8c8bf}
+nav a{color:#145b47;font-weight:650}
+nav a[aria-current=page]{text-decoration-thickness:3px;text-underline-offset:4px}
+section[data-route-view],#desk-dashboard{margin:20px 0}
+button,a,summary{min-height:40px}
+button{font:inherit;padding:7px 12px}
+dl{display:grid;grid-template-columns:minmax(130px,1fr) 2fr;gap:6px 14px}
+dt{font-weight:650}dd{margin:0;overflow-wrap:anywhere}
+pre{max-width:100%;overflow:auto}
+@media(max-width:560px){body{padding:16px}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}}

@@ -6,7 +6,7 @@ test('independent Desk delivery keeps exact assets, foreign Host/method rejectio
     const host = await startDesk({config: {officeOrigin: 'http://127.0.0.1:8080'}});
     t.after(() => host.close());
     const page = await fetch(host.origin);
-    assert.equal(page.status, 200); assert.match(await page.text(), /Isolated Echo Desk/);
+    assert.equal(page.status, 200); assert.match(await page.text(), /PDE v3 browser Desk/);
     assert.ok(page.headers.get('content-security-policy').includes('frame-ancestors http://127.0.0.1:8080'));
     assert.equal(page.headers.get('access-control-allow-origin'), null); assert.equal(page.headers.get('set-cookie'), null);
     assert.equal((await fetch(host.origin + '/vendor/Codec.mjs')).status, 200);

@@ -36,6 +36,17 @@
     "./ui": {
       "import": "./web/desk-ui.mjs"
     },
+    "./router": {
+      "types": "./web/router.d.mts",
+      "import": "./web/router.mjs"
+    },
+    "./presentation": {
+      "types": "./web/presentation.d.mts",
+      "import": "./web/presentation.mjs"
+    },
+    "./application-contract": {
+      "types": "./web/application-contract.d.mts"
+    },
     "./development-host": {
       "import": "./lib/host.mjs"
     },

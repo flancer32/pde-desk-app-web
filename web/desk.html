@@ -2,9 +2,15 @@
 <html lang="en">
 <meta charset="utf-8">
 <title>PDE v3 browser Desk</title>
-<h1>Isolated Echo Desk</h1>
-<section id="desk-dashboard" aria-labelledby="desk-dashboard-title">
+<link rel="stylesheet" href="/desk-app.css">
+<h1><img id="desk-avatar" width="32" height="32" alt="" hidden> <span id="desk-title">PDE Desk</span></h1>
+<nav aria-label="Desk views"><a data-desk-route="/dashboard" href="/dashboard">Dashboard</a> ·
+<a data-desk-route="/connect" href="/connect">Connect</a> ·
+<a data-desk-route="/monitor" href="/monitor">Monitor</a> ·
+<a data-desk-route="/settings" href="/settings">Settings</a></nav>
+<section id="desk-dashboard" data-route-view="/dashboard" aria-labelledby="desk-dashboard-title">
 <h2 id="desk-dashboard-title">Desk</h2>
+<div id="resource-dashboard" aria-label="Resource dashboard"></div>
 <div class="dashboard-metrics" aria-label="Current Desk state">
 <div class="dashboard-metric" id="dashboard-connection-metric"><span class="dashboard-metric-label">Office</span><strong id="dashboard-connection" role="status">—</strong></div>
 <div class="dashboard-metric" id="dashboard-session-metric"><span class="dashboard-metric-label">Session</span><strong id="dashboard-session">—</strong></div>
@@ -26,6 +32,8 @@
 <details id="dashboard-identity-details"><summary>Installation details</summary>
 <p id="dashboard-installation" role="status">Opening this browser installation…</p></details>
 </section>
+<section id="desk-connect-view" data-route-view="/connect" aria-labelledby="desk-connect-title">
+<h2 id="desk-connect-title">Connect</h2>
 <p id="local">Creating local key…</p>
 <p id="status" role="status">Initializing browser installation…</p>
 <pre id="invocation-evidence" role="status">Remote Echo execution count: 0.</pre>
@@ -41,9 +49,26 @@
 <textarea id="mount-facts" readonly rows="5" cols="90" aria-label="Desk Mount approval facts" hidden></textarea>
 <button id="acceptance" disabled hidden>Send signed Trust Acceptance</button>
 <button id="publish" disabled hidden>Publish signed Echo Snapshot</button>
-<button id="revoke-call" disabled>Revoke call on this established Mount</button>
-<pre id="snapshot-state" role="status">No current Snapshot.</pre>
 <p id="mount-status" role="status">No Mount approved.</p>
+</section>
+<section id="desk-monitor-view" data-route-view="/monitor" aria-labelledby="desk-monitor-title" hidden>
+<h2 id="desk-monitor-title">Monitor</h2>
+<dl><dt>Office channel</dt><dd id="monitor-channel">No Office channel</dd>
+<dt>Desk Session</dt><dd id="monitor-session">No active Session</dd>
+<dt>Mount records</dt><dd id="monitor-mounts">Loading local records</dd>
+<dt>Active Invocations</dt><dd id="monitor-invocations">0</dd></dl>
+<h3>Recent operation outcomes</h3><ul id="monitor-history"></ul>
+<p id="monitor-history-limit">Only locally observed results are shown; Gate history is not available here.</p>
+<div id="resource-monitor" aria-label="Resource monitoring"></div>
+</section>
+<section id="desk-settings-view" data-route-view="/settings" aria-labelledby="desk-settings-title" hidden>
+<h2 id="desk-settings-title">Settings</h2>
+<p id="settings-availability" role="status">Checking the available Desk settings.</p>
+<p>Trust, Mount Grants and Operator Permissions remain controlled by their existing owners and approval steps.</p>
+<div id="resource-settings" aria-label="Resource settings"></div>
+<button id="revoke-call" disabled>Revoke Echo call Grant</button>
+<pre id="snapshot-state" role="status">No current Snapshot.</pre>
+</section>
 <script type="importmap">{"imports":{"@noble/hashes/":"/vendor/hashes/","@flancer32/pde-desk-app-web/ui":"/desk-ui.mjs"}}</script>
 <script type="module" src="/desk.mjs"></script>
 </html>
