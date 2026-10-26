@@ -83,24 +83,36 @@ const running = new Map(), history = [];
 const resourceOperations = adapters.flatMap(adapter => adapter.operations.map(operation => Object.freeze({
     code:operation.code, definition:operation.definition.document,
 })));
-const renderResourceContribution = route => {
-    const name = ({'/dashboard':'dashboard','/monitor':'monitor','/settings':'settings'})[route];
-    if (!name) return;
-    const target = document.querySelector(`#resource-${name}`);
-    if (!target) return;
-    target.replaceChildren();
-    const render = resourcePresentation?.[name];
-    if (typeof render !== 'function') {target.textContent = 'No Resource-specific view is provided.'; return;}
+const resourceContext = target => {
     const observations = Object.freeze({source:'Desk-local verified Invocation result observations',
         observedAt:new Date().toISOString(),window:'Local history; up to 20 results from the last 7 days',
         certainty:'Only results observed by this Desk document are included',
         entries:Object.freeze(history.map(entry => Object.freeze({time:new Date(entry.timeMs).toISOString(),
             operation:entry.operation,outcome:entry.outcome}))) });
-    render(Object.freeze({container:target,document,operations:Object.freeze(resourceOperations),observations,
-        commands:Object.freeze([]),commandResults:Object.freeze([])}));
+    return Object.freeze({container:target,document,operations:Object.freeze(resourceOperations),observations,
+        commands:Object.freeze([]),commandResults:Object.freeze([])});
+};
+const renderResourceExtension = (name, targetSelector, panelSelector = null) => {
+    const target = document.querySelector(targetSelector), panel = panelSelector ? document.querySelector(panelSelector) : null;
+    if (!target) return;
+    target.replaceChildren();
+    const render = resourcePresentation?.[name];
+    if (typeof render !== 'function') {if (panel) panel.hidden = true; return;}
+    render(resourceContext(target));
+    if (panel) panel.hidden = false;
+};
+const renderResourceContribution = route => {
+    const name = ({'/dashboard':'dashboard','/monitor':'monitor','/settings':'settings'})[route];
+    if (name) renderResourceExtension(name,`#resource-${name}`);
+    if (route === '/dashboard') {
+        renderResourceExtension('about','#resource-about','#resource-about-panel');
+        renderResourceExtension('instructions','#resource-instructions','#resource-instructions-panel');
+    }
 };
 const branding = resourcePresentation?.branding;
 if (branding && typeof branding.title === 'string') document.querySelector('#desk-title').textContent = branding.title;
+if (branding && typeof branding.theme === 'string' && /^[a-z0-9_-]{1,32}$/i.test(branding.theme))
+    document.documentElement.dataset.deskTheme = branding.theme;
 if (branding && typeof branding.avatar === 'string') {
     try {const avatar = new URL(branding.avatar, location.origin);
         if (avatar.origin === location.origin && avatar.pathname === branding.avatar && /^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.webp$/.test(avatar.pathname)) {

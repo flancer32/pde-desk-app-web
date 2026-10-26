@@ -2,11 +2,20 @@ import {DESK_ROUTES} from './router.mjs';
 
 const maxBytes = 4096;
 const routesText = DESK_ROUTES.join(',');
-const token = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
+const token = value => typeof value === 'string' && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value);
 const integer = value => Number.isSafeInteger(value) && value >= 0;
 
 export function isPresentationEnvelope(data) {
-    return typeof data === 'string' && data.length <= 131072 && /"kind"\s*:\s*"presentation\./.test(data);
+    if (data && typeof data === 'object' && typeof data.kind === 'string') return data.kind.startsWith('presentation.');
+    if (typeof data !== 'string') return false;
+    if (data.length <= maxBytes) {
+        try {
+            const value = JSON.parse(data);
+            if (value && !Array.isArray(value) && typeof value === 'object' &&
+                typeof value.kind === 'string' && value.kind.startsWith('presentation.')) return true;
+        } catch {}
+    }
+    return /"kind"\s*:\s*"presentation\./.test(data.slice(0, maxBytes));
 }
 
 function parse(data) {
@@ -65,6 +74,7 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
     if (typeof channel !== 'string' || !peerOrigin || !peerWindow || !token(documentToken) ||
         !router || typeof send !== 'function') throw Error('Invalid Presentation receiver dependencies');
     let closed = false, negotiated = false, highestSequence = 0, lastCommand = null, applyingPresentation = false;
+    const seenRequests = new Set();
     let deferredState = null;
     const report = (type, detail = {}) => {try {/** @type {Function} */ (changed)(Object.freeze({type, ...detail}));} catch {}};
     const state = () => router.state;
@@ -83,16 +93,18 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
 
     function ready(request, versions) {
         if (!token(request) || !Array.isArray(versions) || versions.length < 1 || versions.length > 8 ||
+            seenRequests.has(request) ||
             versions.some((version, index) => !Number.isSafeInteger(version) || version < 1 || index && version <= versions[index - 1])) return;
-        negotiated = true;
+        seenRequests.add(request);
         const supported = versions.filter(version => version === 1);
         const active = state();
         const common = supported.at(-1) ?? null;
+        negotiated = common !== null;
         transmit({kind:'presentation.ready', request, document:documentToken, versions:[1], version:common,
-            status:common === null ? 'unsupported' : active.route === null ? 'unavailable' : 'ready',
-            routes:common === null || active.route === null ? [] : [...DESK_ROUTES],
-            route:common === null || active.route === null ? null : active.route,
-            revision:common === null || active.route === null ? 0 : active.revision});
+            status:common === null ? 'unsupported' : 'ready',
+            routes:common === null ? [] : [...DESK_ROUTES],
+            route:common === null ? null : active.route,
+            revision:common === null ? 0 : active.revision});
         report('ready', {version:common, document:documentToken});
     }
 
@@ -111,9 +123,13 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
             else transmit(result(request, sequence, 'rejected', 'stale-sequence', state()));
             return;
         }
+        if (seenRequests.has(request)) {
+            transmit(result(request, sequence, 'rejected', 'stale-sequence', state())); return;
+        }
         if (sequence <= highestSequence) {
             transmit(result(request, sequence, 'rejected', 'stale-sequence', state())); return;
         }
+        seenRequests.add(request);
         highestSequence = sequence;
         const command = {identity, request, sequence, promise:null};
         lastCommand = command;
@@ -124,12 +140,15 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
             else {
                 applyingPresentation = true;
                 deferredState = null;
-                const outcome = await router.apply(route, {expectedRevision, sequence});
-                applyingPresentation = false;
+                let outcome;
+                try {outcome = await router.apply(route, {expectedRevision, sequence});}
+                catch {outcome = {status:'unavailable', code:'transition-failed', ...state()};}
+                finally {applyingPresentation = false;}
                 const mapping = outcome.status === 'applied' ? ['applied', 'ok'] :
                     outcome.code === 'stale-sequence' ? ['rejected', 'stale-sequence'] :
                         outcome.code === 'stale-state' ? ['rejected', 'stale-state'] :
-                            outcome.code === 'invalid-route' ? ['rejected', 'invalid-route'] : ['unavailable', 'transition-failed'];
+                            outcome.code === 'invalid-route' ? ['rejected', 'invalid-route'] :
+                                outcome.code === 'not-ready' ? ['unavailable', 'not-ready'] : ['unavailable', 'transition-failed'];
                 response = result(request, sequence, mapping[0], mapping[1], state());
             }
             return response;
@@ -151,6 +170,7 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
         } else if (message.kind === 'presentation.navigate') {
             if (!exact(message, 'channel,document,expectedRevision,kind,pv,request,route,sequence')) return true;
             if (!token(message.document) || message.document !== documentToken) return true;
+            if (!negotiated) return true;
             void navigate(message);
         }
         return true;

@@ -10,6 +10,8 @@ export type ResourcePresentationContext = Readonly<{
 }>;
 export type ResourcePresentation = Readonly<{
     branding?:Readonly<{title?:string; avatar?:string; theme?:string}>;
+    about?:(context:ResourcePresentationContext)=>void;
+    instructions?:(context:ResourcePresentationContext)=>void;
     dashboard?:(context:ResourcePresentationContext)=>void;
     monitor?:(context:ResourcePresentationContext)=>void;
     settings?:(context:ResourcePresentationContext)=>void;

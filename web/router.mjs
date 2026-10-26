@@ -12,6 +12,11 @@ export function createDeskRouter({windowObject = window, documentObject = docume
     let queue = Promise.resolve();
 
     const snapshot = () => Object.freeze({route, revision});
+    const enqueue = operation => {
+        const result = queue.then(operation);
+        queue = result.then(() => undefined, () => undefined);
+        return result;
+    };
     const publish = source => {
         const value = snapshot();
         try {/** @type {Function} */ (changed)(Object.freeze({...value, source}));} catch {}
@@ -20,18 +25,38 @@ export function createDeskRouter({windowObject = window, documentObject = docume
     const commit = (next, source, writeHistory) => {
         if (closed) return {status:'unavailable', code:'not-ready', ...snapshot()};
         if (next !== null && !DESK_ROUTES.includes(next)) return {status:'rejected', code:'invalid-route', ...snapshot()};
-        if (writeHistory) {
-            if (writeHistory === 'replace') windowObject.history.replaceState(null, '', next ?? '/');
-            else windowObject.history.pushState(null, '', next ?? '/');
-        }
         if (route === next) return {status:'applied', code:'ok', ...snapshot()};
         if (revision >= Number.MAX_SAFE_INTEGER) return {status:'unavailable', code:'not-ready', ...snapshot()};
+        const before = snapshot(), after = Object.freeze({route:next, revision:revision + 1});
+        // Render first so a failed History operation can restore the prior view
+        // without having committed a route or emitted a state observation.
+        try {/** @type {Function} */ (changed)(Object.freeze({...after, source}));}
+        catch {
+            try {/** @type {Function} */ (changed)(Object.freeze({...before, source}));} catch {}
+            if (writeHistory === false) {
+                try {windowObject.history.replaceState(null, '', before.route ?? '/');} catch {}
+            }
+            return {status:'unavailable', code:'transition-failed', ...before};
+        }
+        try {
+            if (writeHistory === 'replace') windowObject.history.replaceState(null, '', next ?? '/');
+            else if (writeHistory === 'push') windowObject.history.pushState(null, '', next ?? '/');
+        } catch {
+            try {/** @type {Function} */ (changed)(Object.freeze({...before, source}));} catch {}
+            // popstate has already moved the URL. Restore the prior route in the
+            // current entry if rendering that historical view failed.
+            if (writeHistory === false) {
+                try {windowObject.history.replaceState(null, '', before.route ?? '/');} catch {}
+            }
+            return {status:'unavailable', code:'transition-failed', ...before};
+        }
         route = next;
         revision++;
-        publish(source);
+        const value = snapshot();
+        for (const listener of listeners) {try {listener(value, source);} catch {}}
         return {status:'applied', code:'ok', ...snapshot()};
     };
-    const onPopState = () => commit(routeAt(windowObject.location.pathname), 'history', false);
+    const onPopState = () => {void enqueue(() => commit(routeAt(windowObject.location.pathname), 'history', false));};
     const onClick = event => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const target = event.target?.closest?.('a[data-desk-route]');
@@ -49,29 +74,25 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         windowObject.addEventListener('popstate', onPopState);
         documentObject.addEventListener('click', onClick);
         if (windowObject.location.pathname === '/') {
-            windowObject.history.replaceState(null, '', '/dashboard');
-            route = '/dashboard';
+            try {windowObject.history.replaceState(null, '', '/dashboard'); route = '/dashboard';}
+            catch {route = null;}
         }
         publish('initial');
         return snapshot();
     }
 
     function navigate(destination) {
-        const result = queue.then(() => commit(destination, 'local', 'push'));
-        queue = result.then(() => undefined, () => undefined);
-        return result;
+        return enqueue(() => commit(destination, 'local', 'push'));
     }
 
     function apply(destination, {expectedRevision, sequence}) {
-        const result = queue.then(() => {
+        return enqueue(() => {
             if (!Number.isSafeInteger(sequence) || sequence <= lastSequence) return {status:'rejected', code:'stale-sequence', ...snapshot()};
             lastSequence = sequence;
             if (expectedRevision !== revision) return {status:'rejected', code:'stale-state', ...snapshot()};
             if (!DESK_ROUTES.includes(destination)) return {status:'rejected', code:'invalid-route', ...snapshot()};
             return commit(destination, 'presentation', destination === route ? false : 'push');
         });
-        queue = result.then(() => undefined, () => undefined);
-        return result;
     }
 
     return Object.freeze({start, navigate, apply,
