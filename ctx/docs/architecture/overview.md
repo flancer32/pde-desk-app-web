@@ -1,7 +1,7 @@
 # Implementation Boundary
 
 - Path: `ctx/docs/architecture/overview.md`
-- Changed: `20261025`
+- Changed: `20261026`
 
 web/ owns UI/browser composition; lib/session.mjs and web/session.mjs select the same echoAdapter from lib/echo.mjs, supply explicit initialGrants (default [call], optionally empty) and compose Desk Core with RT identity. The shared adapter validates arguments and returns explicit Desk API outcomes. Browser asset paths remain unchanged. ./production-host and ./start provide Office-independent Node HTTP delivery; ./development-host is the separate Node-only fixture. Neither enters browser graphs. Echo has no authority or signing key. Browser codec is reused from Office RT Web as an explicit shared capability.
 
@@ -57,3 +57,13 @@ and Person approval checks retain authority. One active document per installatio
 ## Initial Snapshot handoff
 
 The browser completes an explicitly approved new relationship by handing off the initial signed Snapshot after Trust Acceptance. App persists the Core-produced Snapshot through existing RT storage before handoff. This enables later existing-mode reconnect without weakening the Core rejection of incomplete retained records. No additional approval, Wire message, background service or persistence store is introduced.
+
+## Standard route composition — accepted target
+
+Implement the [canonical route contract](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/experience/desk.md#standard-browser-routes) in reusable Desk App, with one application lifetime outside route rendering. The current client-initialized browser application remains the delivery model; path selection chooses presentation after shared installation initialization. Route transitions must not rerun the composition root. Shared route navigation, common status/diagnostics, connection approval/results, monitoring and supported administration composition belong here.
+
+Use a compact common shell for embedded routes and the complete common summary plus application content for standalone use. Preserve accessible navigation, focus/current-route labels and responsive controls. Concrete applications supply structured Catalog descriptions, Resource panels, settings/commands and monitoring detail; they must not move shared DOM nodes or parse status text to integrate. The target integration boundary carries owner-provided state, evidence source/time/window/certainty and explicit commands/results. It is a presentation boundary, not a new authority store or protocol. Existing Core/RT capabilities remain authoritative; absent observations or mutations render unavailable. Payloads are excluded from default monitoring state.
+
+Desk-local route controls can preserve the live document. An Office-driven replacement follows the canonical interruption/cleanup/reconnect rules; this package must not implement a speculative remote navigation message. Shared production delivery must explicitly allow the standard HTML paths and `/`, retain correct module resolution from deep links and continue refusing unknown assets.
+
+Current gaps: `web/desk.mjs` provides a combined page rather than route composition; structured state/commands and reusable route-specific connection/monitor/settings surfaces are not yet public capabilities. `lib/production-host.mjs` performs exact asset lookup and does not supply standard deep links. Bounded local metadata history is an existing observation source, not complete authenticated Operator history. General Grant expansion, removal/reset and multi-document coordination remain unsupported. Route support requires implementation and browser/HTTP qualification; this context change implements none of it.
