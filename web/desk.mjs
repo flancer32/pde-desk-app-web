@@ -28,14 +28,18 @@ function echoLog(event, details = {}) {
     console.info('[PDE Echo]', JSON.stringify({time:new Date().toISOString(),event,...safe}));
 }
 const operationList = document.querySelector('#dashboard-operation-list');
-const operationCodes = [...new Set(adapters.flatMap(adapter => adapter.operations.map(operation => operation.code)))];
+const availableOperations = adapters.flatMap(adapter => adapter.operations);
+const operationCodes = [...new Set(availableOperations.map(operation => operation.code))];
 document.querySelector('#dashboard-operation-count').textContent = String(operationCodes.length);
 for (const code of operationCodes) {
+    const operation = availableOperations.find(item => item.code === code);
+    const suppliedDescription = operation?.definition?.document?.description;
+    const description = typeof suppliedDescription === 'string' ? suppliedDescription.trim() : '';
     const item = document.createElement('div');
     item.className = 'dashboard-operation';
     item.dataset.operation = code;
     item.dataset.grant = 'idle';
-    item.setAttribute('aria-label', `${code}: locally available, no active Grant`);
+    item.setAttribute('aria-label', `${code}${description ? `: ${description}` : ''}; locally available, no active Grant`);
     const lamp = document.createElement('span');
     lamp.className = 'operation-lamp';
     lamp.setAttribute('aria-hidden', 'true');
@@ -44,6 +48,12 @@ for (const code of operationCodes) {
     const state = document.createElement('small');
     state.textContent = 'LOCAL';
     item.append(lamp, name, state);
+    if (description) {
+        const summary = document.createElement('span');
+        summary.className = 'dashboard-operation-description';
+        summary.textContent = description;
+        item.append(summary);
+    }
     operationList.append(item);
 }
 const status = document.querySelector('#status');
