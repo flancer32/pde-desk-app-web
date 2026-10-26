@@ -1,7 +1,7 @@
 # Decisions and Deferred Contracts
 
 - Path: `ctx/docs/architecture/decisions.md`
-- Changed: `20261021`
+- Changed: `20261026`
 
 2026-10-21 human Phase II.2 task accepts independent package ownership, L1–L4 checks and incremental extraction preserving the signed Echo vertical. Initialization remains private version 0.1.0, Apache-2.0, Node 24+ tooling and native ESM without transpilation.
 
@@ -42,3 +42,5 @@ routing claims are pinned once; signed Account/Desk checks precede retained Moun
 selection, and Core validates retained key/approval and handshake context. New
 relationships still require explicit Person key and Mount approval. No registry
 migration, active Session persistence or multi-document authority is introduced.
+
+2026-10-26 user-directed correction accepts [Standard Desk Presentation Protocol v1](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/protocols/desk-presentation.md) and one persistent iframe document for ordinary route/layout changes. This supersedes the earlier no-new-presentation-protocol assumption, without altering Wire v1 or PDE authorization. Package allocation and current gaps are in [overview](overview.md); document replacement is restart/recovery only.
