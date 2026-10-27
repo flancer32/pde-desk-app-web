@@ -264,7 +264,10 @@ window.addEventListener('message', event => {
         return;
     }
     const opening = current?.phase === 'opening';
-    if (current?.accept(event) && opening) parentOrigin = event.origin;
+    if (current?.accept(event) && opening) {
+        parentOrigin = event.origin;
+        channelNonce = qualify(event.data).channel;
+    }
 });
 window.addEventListener('pagehide', () => {echoLog('desk.page_closed'); failed = true; presentationReceiver?.close(); router.close(); current?.invalidate();});
 let installation;
