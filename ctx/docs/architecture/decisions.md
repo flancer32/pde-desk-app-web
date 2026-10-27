@@ -25,7 +25,7 @@ new approval or Acceptance. Initial records still commit before publication
 handoff. Missing, malformed, disabled and orphaned records cannot be replaced
 implicitly. No old Session/replay/Invocation state is persisted.
 Only one live document per installation is supported. Grant expansion, dynamic
-Catalog, `continue`, general Mount removal/reassociation, active-tab coordination,
+Catalog, `continue`, cross-endpoint Mount removal/reassociation, active-tab coordination,
 automatic synchronization/retries and delayed external Resource effects remain
 outside this profile. Gate persistence belongs to Gate App.
 

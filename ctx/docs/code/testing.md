@@ -46,3 +46,5 @@ Optional `PDE_ECHO_ARTIFACT` selects application/resource/definition assets from
 an Echo `npm pack` tarball instead of the shared harmless regression fixture.
 The browser evidence includes its SHA-256; the concrete App group separately
 qualifies installed package composition and delivery.
+
+The `qualification/mount-removal.mjs` browser scenario exercises direct local Mount selection, confirmation, IndexedDB deletion, preservation of another record and reload without Office. It uses an injected relationship validator fixture; cryptographic validation is covered separately by the owning Core tests. Supply `PDE_PLAYWRIGHT_MODULE`, `PDE_CHROMIUM_EXECUTABLE` and `PDE_MOUNTS_SOURCE` for the Web RT implementation under test.

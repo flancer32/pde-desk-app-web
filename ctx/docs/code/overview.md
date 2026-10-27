@@ -46,7 +46,7 @@ new approval or Acceptance. Initial records still commit before publication
 handoff. Missing, malformed, disabled and orphaned records cannot be replaced
 implicitly. No old Session/replay/Invocation state is persisted.
 Only one live document per installation is supported. Grant expansion, dynamic
-Catalog, `continue`, general Mount removal/reassociation, active-tab coordination,
+Catalog, `continue`, cross-endpoint Mount removal/reassociation, active-tab coordination,
 background synchronization/retries and delayed external Resource effects remain
 outside this profile. Gate persistence belongs to Gate App.
 
@@ -70,3 +70,5 @@ and Person approval checks retain authority. One active document per installatio
 ## Initial Snapshot handoff
 
 The browser completes an explicitly approved new relationship by handing off the initial signed Snapshot after Trust Acceptance. App persists the Core-produced Snapshot through existing RT storage before handoff. This enables later existing-mode reconnect without weakening the Core rejection of incomplete retained records. No additional approval, Wire message, background service or persistence store is introduced.
+
+Settings presents validated local Mounts and a Person-confirmed removal action without requiring Office. The composition invalidates an active selected relationship before requesting unchanged-record deletion from Web RT. It reports local success and unconfirmed Gate state separately; already-started Resource effects may continue. One active document per installation remains the supported profile.

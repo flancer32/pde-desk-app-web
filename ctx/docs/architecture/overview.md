@@ -33,7 +33,7 @@ new approval or Acceptance. Initial records still commit before publication
 handoff. Missing, malformed, disabled and orphaned records cannot be replaced
 implicitly. No old Session/replay/Invocation state is persisted.
 Only one live document per installation is supported. Grant expansion, dynamic
-Catalog, `continue`, general Mount removal/reassociation, active-tab coordination,
+Catalog, `continue`, cross-endpoint Mount removal/reassociation, active-tab coordination,
 background synchronization/retries and delayed external Resource effects remain
 outside this profile. Gate persistence belongs to Gate App.
 
@@ -67,4 +67,6 @@ Compose compact connect/monitor/settings views and the full standalone dashboard
 
 Route validation is not authorization. Apply the protocol's embedding threat model to all sensitive confirmation and protected settings data: current parent binding alone is insufficient under broad HTTPS embedding. Independent deployment/Person embedder trust policy and appropriate ancestor restriction are prerequisites for embedded sensitive approvals; otherwise withhold them and expose a nonsecret unavailable explanation. Retain explicit Person review and existing owner checks; do not introduce a routing Grant or substitute in-frame gestures for trustworthy UI. Standalone remains useful independently of Office/Gate, with partition identity limits on explicit recovery.
 
-Current gaps: `web/desk.mjs` is a combined page, with no public route router, presentation protocol, stable document-token state or structured Resource state/command contribution interfaces. `lib/production-host.mjs` uses exact asset lookup without the standard deep links and currently permits broad HTTPS ancestors; that policy does not qualify sensitive embedding. Bounded local metadata history is an existing source, not complete authenticated Operator history. General Grant expansion, removal/reset and multi-document coordination remain unsupported. Browser/HTTP/security qualification is future implementation work; this context change implements none of it.
+Current gaps: `web/desk.mjs` is a combined page, with no public route router, presentation protocol, stable document-token state or structured Resource state/command contribution interfaces. `lib/production-host.mjs` uses exact asset lookup without the standard deep links and currently permits broad HTTPS ancestors; that policy does not qualify sensitive embedding. Bounded local metadata history is an existing source, not complete authenticated Operator history. General Grant expansion, coordinated cross-endpoint removal, reset and multi-document coordination remain unsupported. Browser/HTTP/security qualification is future implementation work; this context change implements none of it.
+
+Settings presents validated local Mounts and a Person-confirmed removal action without requiring Office. The composition invalidates an active selected relationship before requesting unchanged-record deletion from Web RT. It reports local success and unconfirmed Gate state separately; already-started Resource effects may continue. One active document per installation remains the supported profile.

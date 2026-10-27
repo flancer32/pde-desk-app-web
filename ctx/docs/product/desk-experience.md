@@ -15,3 +15,5 @@ Current browser presentation in `web/desk.mjs` and `web/desk.html` now includes 
 
 The reusable dashboard renders the local Operation Catalog from the application-provided Adapters even without Office. It shows every distinct Operation Code and leaves Grant or remote Exposure claims to independently observed authority state. Concrete applications may add presentation and detailed contracts without owning the catalog inventory.
 The recent section also renders seven local-day bars from the bounded observed history. Zero bars mean no events in that observation window, not proof that no Invocation occurred elsewhere.
+
+Settings presents validated local Mounts and a Person-confirmed removal action without requiring Office. The composition invalidates an active selected relationship before requesting unchanged-record deletion from Web RT. It reports local success and unconfirmed Gate state separately; already-started Resource effects may continue. One active document per installation remains the supported profile.

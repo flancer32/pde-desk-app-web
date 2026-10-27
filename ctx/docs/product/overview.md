@@ -28,7 +28,7 @@ keeps Gate confirmation uncertain until independent evidence arrives.
 After explicit approval and signed Acceptance handoff, the browser immediately publishes the initial Snapshot through the existing Core publication capability. The signed messages remain separate; Gate acceptance is not inferred. Missing,
 malformed, disabled and orphaned records cannot be replaced implicitly. No old Session/replay/Invocation state is persisted.
 Only one live document per installation is supported. Grant expansion, dynamic
-Catalog, `continue`, general Mount removal/reassociation, active-tab coordination,
+Catalog, `continue`, cross-endpoint Mount removal/reassociation, active-tab coordination,
 background synchronization/retries and delayed external Resource effects remain
 outside this profile. Gate persistence belongs to Gate App.
 

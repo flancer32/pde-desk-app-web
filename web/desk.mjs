@@ -153,6 +153,21 @@ let parentOrigin = null, presentationReceiver = null, channelNonce = null;
 const trustedOfficeOrigins = Array.isArray(deploymentConfig?.trustedOfficeOrigins) ? deploymentConfig.trustedOfficeOrigins :
     typeof deploymentConfig?.officeOrigin === 'string' ? [deploymentConfig.officeOrigin] : [];
 const trustedEmbedding = () => window.parent === window || parentOrigin !== null && trustedOfficeOrigins.includes(parentOrigin);
+const renderMountSettings = () => {
+    const list = document.querySelector('#settings-mounts');
+    list.replaceChildren();
+    if (!trustedEmbedding()) return;
+    for (const record of knownMounts) {
+        const item = document.createElement('li');
+        const label = document.createElement('span');
+        label.textContent = `Gate ${record.approval.gate} · Account ${record.approval.account} · Grants ${record.grants.join(', ') || 'none'} `;
+        const button = document.createElement('button');
+        button.type = 'button'; button.textContent = 'Remove Mount';
+        button.setAttribute('aria-label', `Remove Mount for Gate ${record.approval.gate}, Account ${record.approval.account}`);
+        button.addEventListener('click', () => {void removeMount(record, button);});
+        item.append(label, button); list.append(item);
+    }
+};
 const showOverview = () => {
     const connected = connectionPhase === 'identified';
     const session = connected && observedMount?.session;
@@ -204,6 +219,7 @@ const showOverview = () => {
     showItems(document.querySelector('#monitor-history'), history.slice(0, 20).map(entry =>
         `${new Date(entry.timeMs).toLocaleString()} · ${entry.operation} · ${entry.outcome}`), 'No locally observed results');
     renderResourceContribution(router.state.route);
+    renderMountSettings();
     document.querySelector('#settings-availability').textContent = trustedEmbedding() ?
         'Owner-provided settings and approval actions are available in this configured embedding.' :
         'Sensitive settings and approval actions are unavailable in this embedding. Open the Desk directly at its HTTPS origin.';
@@ -278,6 +294,24 @@ async function refreshInventory() {
         echoLog('mounts.local_inventory.unavailable');
     }
     showOverview();
+}
+async function removeMount(record, button) {
+    if (!trustedEmbedding() || !knownMounts.includes(record)) return;
+    if (!window.confirm(`Remove this Desk connection to Gate ${record.approval.gate}, Account ${record.approval.account}? Its local Grants will be removed. The Gate record may remain. Already started work may not be cancelled.`)) return;
+    button.disabled = true;
+    const result = document.querySelector('#settings-mount-result');
+    const selected = record.approval;
+    if (mountTuple && mountTuple.gate === selected.gate && mountTuple.account === selected.account && mountTuple.desk === selected.desk) {
+        reject();
+    }
+    try {
+        await inventory.remove(record);
+        result.textContent = 'Mount and Grants removed from this Desk. Gate-side removal is not confirmed; remove the Gate record separately.';
+        await refreshInventory();
+    } catch {
+        result.textContent = 'Mount removal failed or the record changed. Refresh and try again; Gate status is unknown.';
+        await refreshInventory();
+    }
 }
 void refreshInventory();
 historyKey = `pde-desk-activity:${installation.deskUuid}`;

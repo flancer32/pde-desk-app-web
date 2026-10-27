@@ -103,7 +103,7 @@ keeps Gate confirmation uncertain until independent evidence arrives.
 Snapshot publication is separate from initial establishment. Missing,
 malformed, disabled and orphaned records cannot be replaced implicitly. No old Session/replay/Invocation state is persisted.
 Only one live document per installation is supported. Grant expansion, dynamic
-Catalog, `continue`, general Mount removal/reassociation, active-tab coordination,
+Catalog, `continue`, cross-endpoint Mount removal/reassociation, active-tab coordination,
 automatic synchronization/retries and delayed external Resource effects remain
 outside this profile. Gate persistence belongs to Gate App.
 
@@ -120,3 +120,7 @@ new signed approval, existing reconnect and fail-closed negative cases.
 ## Common Desk overview
 
 The browser entry contains a reusable overview before the application-specific controls. It shows this installation, the current Office channel, validated locally stored Mounts, currently processed requests, and at most 20 completed request records from the last 7 days. Activity metadata is stored locally per browser installation and can be cleared from the overview; arguments and result Payload are never retained. An empty list does not establish that no earlier Operation ran. The records are local observations, not evidence of Gate acceptance or result delivery. Concrete applications may place `#desk-dashboard` in their own shell while the reusable Desk App continues updating it.
+
+### Remove a local Mount
+
+Open the Desk directly, choose Settings, and select Remove Mount beside the Gate and Account. Confirm the local removal. Office is not required. The Desk removes its Mount and Grants, but the Gate may retain its independent record. Remove that record at Gate separately. The installation and other Mounts remain; already started work may continue.
