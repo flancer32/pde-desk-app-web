@@ -1,4 +1,4 @@
-export const DESK_ROUTES = Object.freeze(['/connect', '/monitor', '/settings', '/dashboard']);
+export const DESK_ROUTES = Object.freeze(['/connect', '/monitor', '/settings', '/dashboard', '/about']);
 
 const routeAt = pathname => DESK_ROUTES.includes(pathname) ? pathname : null;
 
@@ -74,7 +74,7 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         windowObject.addEventListener('popstate', onPopState);
         documentObject.addEventListener('click', onClick);
         if (windowObject.location.pathname === '/') {
-            try {windowObject.history.replaceState(null, '', '/dashboard'); route = '/dashboard';}
+            try {windowObject.history.replaceState(null, '', '/about'); route = '/about';}
             catch {route = null;}
         }
         publish('initial');

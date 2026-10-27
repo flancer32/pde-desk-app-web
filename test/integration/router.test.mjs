@@ -73,10 +73,10 @@ test('a root replacement failure leaves the URL and router without a fabricated 
     router.close();
 });
 
-test('root is a Dashboard alias and route changes leave the application document intact', () => {
+test('root redirects to About and route changes leave the application document intact', () => {
     const env = browser('/'), router = createDeskRouter(/** @type {any} */ (env));
-    assert.deepEqual(router.start(), {route:'/dashboard', revision:0});
-    assert.deepEqual(env.writes, [['replace','/dashboard']]);
+    assert.deepEqual(router.start(), {route:'/about', revision:0});
+    assert.deepEqual(env.writes, [['replace','/about']]);
     assert.equal(typeof router.navigate, 'function');
     router.close();
 });

@@ -21,7 +21,7 @@ test('Desk Presentation v1 negotiates and applies navigation in sequence without
     const deliver = message => receiver.accept(/** @type {any} */ ({source:peer,origin:'https://office.example',data:JSON.stringify(message)}));
     deliver({kind:'presentation.discover',pv:1,channel,request:discoverRequest,versions:[1]});
     assert.deepEqual(sent[0], {kind:'presentation.ready',pv:1,channel,request:discoverRequest,
-        document,versions:[1],version:1,status:'ready',routes:['/connect','/monitor','/settings','/dashboard'],route:'/connect',revision:0});
+        document,versions:[1],version:1,status:'ready',routes:['/connect','/monitor','/settings','/dashboard','/about'],route:'/connect',revision:0});
     deliver({kind:'presentation.navigate',pv:1,channel,document,request:navigateRequest,
         sequence:1,expectedRevision:0,route:'/monitor'});
     await new Promise(resolve=>setImmediate(resolve));

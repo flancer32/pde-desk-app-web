@@ -20,7 +20,7 @@ test('production delivery is independent of Office identity and serves exact rel
     assert.match(config, /trustedOfficeOrigins.*\[\]/); assert.doesNotMatch(config, /selectConnection/);
     const html = await (await fetch(delivery.origin)).text();
     assert.doesNotMatch(html, /<form|Office HTTPS origin|Account UUID|Office UUID|Gate public JWK JSON/);
-    for (const path of ['/connect', '/monitor', '/settings', '/dashboard']) assert.match(await (await fetch(delivery.origin + path)).text(), /PDE v3 browser Desk/);
+    for (const path of ['/connect', '/monitor', '/settings', '/dashboard', '/about']) assert.match(await (await fetch(delivery.origin + path)).text(), /PDE v3 browser Desk/);
     for (const path of ['/config', '/package.json', '/.env', '/node_modules/', '/%2e%2e/package.json']) assert.equal((await fetch(delivery.origin + path)).status, 404);
     assert.equal((await fetch(delivery.origin, {method: 'POST'})).status, 403);
     const rejected = await new Promise((resolve, reject) => {

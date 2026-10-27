@@ -4,10 +4,16 @@
 <title>PDE v3 browser Desk</title>
 <link rel="stylesheet" href="/desk-app.css">
 <h1><img id="desk-avatar" width="32" height="32" alt="" hidden> <span id="desk-title">PDE Desk</span></h1>
-<nav aria-label="Desk views"><a data-desk-route="/dashboard" href="/dashboard">Dashboard</a> ·
+<nav aria-label="Desk views"><a data-desk-route="/about" href="/about">About</a> ·
+<a data-desk-route="/dashboard" href="/dashboard">Dashboard</a> ·
 <a data-desk-route="/connect" href="/connect">Connect</a> ·
 <a data-desk-route="/monitor" href="/monitor">Monitor</a> ·
 <a data-desk-route="/settings" href="/settings">Settings</a></nav>
+<section id="desk-about-view" data-route-view="/about" aria-labelledby="desk-about-title" hidden>
+<h2 id="desk-about-title">About this Desk</h2>
+<div id="resource-about"></div>
+<p><a data-desk-route="/dashboard" href="/dashboard">Open Dashboard</a></p>
+</section>
 <section id="desk-dashboard" data-route-view="/dashboard" aria-labelledby="desk-dashboard-title">
 <h2 id="desk-dashboard-title">Desk</h2>
 <div id="resource-dashboard" aria-label="Resource dashboard"></div>
@@ -18,7 +24,6 @@
 <div class="dashboard-metric" id="dashboard-mount-metric"><span class="dashboard-metric-label">Mounts</span><strong id="dashboard-mount-count">…</strong></div>
 </div>
 <section id="dashboard-operations-section" aria-labelledby="dashboard-operations-title"><h3 id="dashboard-operations-title">Operations <span id="dashboard-operation-count">0</span></h3><div id="dashboard-operation-list" class="dashboard-operation-list"></div></section>
-<details id="resource-about-panel" hidden><summary>About this Desk</summary><div id="resource-about"></div></details>
 <details id="resource-instructions-panel" hidden><summary>Instructions</summary><div id="resource-instructions"></div></details>
 <section id="dashboard-running-section" aria-labelledby="dashboard-running-title" hidden><h3 id="dashboard-running-title">Running</h3>
 <ul id="dashboard-running"></ul></section>

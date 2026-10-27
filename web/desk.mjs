@@ -112,10 +112,9 @@ const renderResourceExtension = (name, targetSelector, panelSelector = null) => 
     if (panel) panel.hidden = false;
 };
 const renderResourceContribution = route => {
-    const name = ({'/dashboard':'dashboard','/monitor':'monitor','/settings':'settings'})[route];
+    const name = ({'/dashboard':'dashboard','/monitor':'monitor','/settings':'settings','/about':'about'})[route];
     if (name) renderResourceExtension(name,`#resource-${name}`);
     if (route === '/dashboard') {
-        renderResourceExtension('about','#resource-about','#resource-about-panel');
         renderResourceExtension('instructions','#resource-instructions','#resource-instructions-panel');
     }
 };
