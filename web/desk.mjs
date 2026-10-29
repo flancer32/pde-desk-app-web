@@ -437,7 +437,7 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
                 }
                 return;
             }
-            if (handshake.phase === 'published') {
+            if (handshake.phase === 'published' || handshake.phase === 'invalid') {
                 // The kind is only a dispatch hint. The retained Gate key and
                 // existing relationship are verified by the new handshake.
                 let renewal = null;
