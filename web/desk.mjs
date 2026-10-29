@@ -460,7 +460,12 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
                         if (history.length > 20) history.length = 20;
                         persistHistory();
                     }
-                    throw error;
+                    echoLog('invocation.failed', {category:error?.code ?? 'processing_failed',
+                        stage:confirmed ? 'result_delivery' : 'processing'});
+                    status.textContent = confirmed ?
+                        'Invocation result could not be delivered; the local outcome remains available.' :
+                        'Invocation processing failed; its execution outcome is unconfirmed.';
+                    return;
                 } finally {running.delete(activity); showOverview();}
                 status.textContent = 'Authenticated Invocation handled; signed result evidence below.';
                 return;
