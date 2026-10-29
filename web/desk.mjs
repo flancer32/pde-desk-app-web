@@ -372,7 +372,10 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
     },
     received: async (jws, tuple) => {
         try {
-            if (preparing) throw Error('Handshake already preparing');
+            if (preparing) {
+                echoLog('session.authentication.busy');
+                return;
+            }
             if (!handshake) {
                 preparing = true;
                 const proposal = await helloProposal(jws);
@@ -435,6 +438,33 @@ current = window.parent === window || failed ? null : channel({role: 'desk', qua
                 return;
             }
             if (handshake.phase === 'published') {
+                // The kind is only a dispatch hint. The retained Gate key and
+                // existing relationship are verified by the new handshake.
+                let renewal = null;
+                try {renewal = await helloProposal(jws);} catch { /* Ordinary Invocation. */ }
+                if (renewal) {
+                    if (preparing || running.size || renewal.mode !== 'existing') {
+                        status.textContent = 'Session authentication is unavailable while an Invocation is active.';
+                        return;
+                    }
+                    preparing = true;
+                    try {
+                        const relationship = await mounts.load(mountTuple);
+                        if (!relationship) throw Error('Retained relationship unavailable');
+                        retained = relationship;
+                        const next = await createHandshake(tuple);
+                        await next.hello(jws, renewal.gateKey);
+                        const challenge = await next.approve();
+                        handshake = next;
+                        current.forward(challenge);
+                        status.textContent = 'Existing relationship verified; waiting for Session confirmation.';
+                    } catch (error) {
+                        echoLog('session.authentication.failed', {category:error?.code ?? 'session_rejected'});
+                        status.textContent = 'Session authentication failed; the Desk remains available.';
+                    } finally {preparing = false;}
+                    return;
+                }
+                if (preparing) {echoLog('session.authentication.busy'); return;}
                 const activity = ++nextActivity;
                 running.set(activity, 'Invocation · verifying / processing');
                 showOverview();
