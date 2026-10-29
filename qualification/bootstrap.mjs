@@ -9,8 +9,8 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
 
 test('Chromium: standalone installation and Office-initiated discovery without registration', {timeout: 120000}, async t => {
-    assert.ok(process.env.PDE_PLAYWRIGHT_MODULE && process.env.PDE_CHROMIUM_EXECUTABLE && process.env.PDE_OFFICE_APP_ARTIFACT,
-        'Set explicit Playwright, Chromium and packed Office App artifact paths');
+    assert.ok(process.env.PDE_PLAYWRIGHT_MODULE && process.env.PDE_CHROMIUM_EXECUTABLE && process.env.PDE_OFFICE_RT_ARTIFACT,
+        'Set explicit Playwright, Chromium and packed Office RT artifact paths');
     const {chromium} = await import(process.env.PDE_PLAYWRIGHT_MODULE);
     const root = fileURLToPath(new URL('../', import.meta.url));
     const directory = await mkdtemp(join(tmpdir(), 'echo-d3-browser-'));
@@ -26,7 +26,7 @@ test('Chromium: standalone installation and Office-initiated discovery without r
     await writeFile(join(directory, 'package.json'), JSON.stringify({private: true, type: 'module', overrides}));
     run('npm', ['install', '--offline', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', join(directory, own.filename)]);
     const {startDesk} = await import(new URL('./node_modules/@flancer32/pde-desk-app-web/lib/host.mjs', 'file:' + directory + '/'));
-    const officeModule = run('tar', ['-xOf', process.env.PDE_OFFICE_APP_ARTIFACT, 'package/web/installation-channel.mjs']);
+    const officeModule = run('tar', ['-xOf', process.env.PDE_OFFICE_RT_ARTIFACT, 'package/lib/channel.mjs']);
     let deskOrigin;
     const office = http.createServer(async (req, res) => {
         if (req.url === '/browser-codec.mjs' || req.url.startsWith('/vendor/')) {
@@ -50,7 +50,7 @@ frame.addEventListener('load', () => {
     endpoint.start();
 });
 window.addEventListener('message', event=>endpoint?.accept(event));
-frame.src=${JSON.stringify(deskOrigin)};
+frame.src=${JSON.stringify(deskOrigin + '/connect')};
 </script>`);
     });
     await new Promise(resolve => office.listen(0, '127.0.0.1', resolve));
@@ -73,6 +73,7 @@ frame.src=${JSON.stringify(deskOrigin)};
     t.after(() => browser.close());
     const context = await browser.newContext();
     const standalone = await context.newPage();
+    standalone.on('pageerror', error => t.diagnostic(`Standalone browser error: ${error.message}`));
     await standalone.goto(deskOrigin);
     await standalone.waitForFunction(() => document.querySelector('#desk-uuid').textContent.length === 36);
     const uuid = await standalone.locator('#desk-uuid').textContent();
@@ -99,7 +100,6 @@ frame.src=${JSON.stringify(deskOrigin)};
     const gateKey = {kty: 'OKP', crv: 'Ed25519', x: publicJwk.x};
     const account = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     const officeUuid = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-    const clock = () => page.evaluate(() => Math.floor(performance.now()));
     const sign = (frame, message) => frame.evaluate(async ({message, privateJwk, gateKey}) => {
         const {security, limits} = await import('/browser-security.mjs');
         const key = await crypto.subtle.importKey('jwk', privateJwk, 'Ed25519', false, ['sign']);
@@ -125,8 +125,8 @@ frame.src=${JSON.stringify(deskOrigin)};
     const nonce = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
     const establish = async (frame, retained = null) => {
         const attempt = nonce();
-        const hello = await sign(frame, {kind:'session.hello', lv:1, gate:gateFingerprint, account, desk:uuid,
-            attempt, mode:retained ? 'existing' : 'new', establishment:retained ? null : nonce(), g1Ms:await clock(),
+        const hello = await sign(frame, {kind:'session.hello', lv:2, gate:gateFingerprint, account, desk:uuid,
+            attempt, mode:retained ? 'existing' : 'new', establishment:retained ? null : nonce(),
             priorAuthorization:retained?.authorization ?? null, gateKey, deskKey:retained ? deskFingerprint : null, gateNonce:nonce()});
         await send(hello);
         if (!retained) {
@@ -137,8 +137,8 @@ frame.src=${JSON.stringify(deskOrigin)};
         }
         const challenge = await messageAt(frame, 0);
         assert.equal(challenge.message.kind, 'session.challenge');
-        await send(await sign(frame, {kind:'session.confirm',lv:1,gate:gateFingerprint,account,desk:uuid,attempt,
-            helloHash:await hash(frame, hello),challengeHash:challenge.hash,g4Ms:await clock()}));
+        await send(await sign(frame, {kind:'session.confirm',lv:2,gate:gateFingerprint,account,desk:uuid,attempt,
+            helloHash:await hash(frame, hello),challengeHash:challenge.hash}));
         if (retained) {
             const snapshot = await messageAt(frame, 1);
             assert.equal(snapshot.message.kind, 'snapshot.publish');
@@ -146,19 +146,15 @@ frame.src=${JSON.stringify(deskOrigin)};
             assert.equal(await frame.locator('#mount-approve').isDisabled(), true);
             return {approval:retained, session:snapshot.message.session};
         }
-        await frame.waitForFunction(() => !document.querySelector('#mount-approve').disabled);
-        await frame.locator('#mount-approve').click();
-        const approval = JSON.parse(await frame.locator('#mount-facts').inputValue());
-        await frame.locator('#acceptance').click();
         const acceptance = await messageAt(frame, 1);
         assert.equal(acceptance.message.kind, 'trust.acceptance');
-        await frame.locator('#publish').click();
+        const approval = JSON.parse(await frame.locator('#mount-facts').inputValue());
         assert.equal((await messageAt(frame, 2)).message.kind, 'snapshot.publish');
         return {approval, session:acceptance.message.session};
     };
     // A verified proposal interrupted before approval is never retained authority.
-    await send(await sign(frame, {kind:'session.hello',lv:1,gate:gateFingerprint,account,desk:uuid,attempt:nonce(),mode:'new',
-        establishment:nonce(),g1Ms:await clock(),priorAuthorization:null,gateKey,deskKey:null,gateNonce:nonce()}));
+    await send(await sign(frame, {kind:'session.hello',lv:2,gate:gateFingerprint,account,desk:uuid,attempt:nonce(),mode:'new',
+        establishment:nonce(),priorAuthorization:null,gateKey,deskKey:null,gateNonce:nonce()}));
     await frame.waitForFunction(() => !document.querySelector('#approve').disabled);
     await page.reload(); await page.waitForFunction(() => window.claim !== null);
     frame = page.frames().find(frame => frame.url().startsWith(deskOrigin));
@@ -167,9 +163,9 @@ frame.src=${JSON.stringify(deskOrigin)};
     assert.equal(await page.evaluate(() => messages.length), 0);
     const initial = await establish(frame);
     const invoke = async (frame, session, authorization, seq) => send(await sign(frame, {
-        kind:'invocation.request',lv:1,gate:gateFingerprint,account,desk:uuid,session,authorization,seq,
+        kind:'invocation.request',lv:2,gate:gateFingerprint,account,desk:uuid,session,authorization,seq,
         invocation:crypto.randomUUID(),route:{office:officeUuid,attempt:nonce()},operation:'call',
-        operator:{id:crypto.randomUUID()},startMs:await clock(),timeoutMs:5000,arguments:{text:'Office initiated Echo'}}));
+        operator:{id:crypto.randomUUID()},arguments:{text:'Office initiated Echo'}}));
     await invoke(frame, initial.session, initial.approval.authorization, '0');
     const result = (await messageAt(frame, 3)).message;
     assert.equal(result.outcome, 'execution-success'); assert.deepEqual(result.data, {text:'Office initiated Echo'});
@@ -179,7 +175,9 @@ frame.src=${JSON.stringify(deskOrigin)};
     assert.equal(await restoredFrame.locator('#approve').isDisabled(), true);
     const restored = await establish(restoredFrame, initial.approval);
     assert.notEqual(restored.session, initial.session);
-    await restoredFrame.locator('#revoke-call').click();
+    // The qualification controls are hosted on the settings route; exercise the
+    // command directly here while retaining the current authenticated document.
+    await restoredFrame.locator('#revoke-call').evaluate(button => button.click());
     const reduced = (await messageAt(restoredFrame, 2)).message;
     assert.equal(reduced.revision, '1'); assert.deepEqual(reduced.snapshot.operations, []);
     await invoke(restoredFrame, restored.session, initial.approval.authorization, '0');
@@ -189,8 +187,8 @@ frame.src=${JSON.stringify(deskOrigin)};
         await page.reload(); await page.waitForFunction(() => window.claim !== null);
         const target = page.frames().find(frame => frame.url().startsWith(deskOrigin));
         if (failure === 'wrong-account' || failure === 'mismatched-key') {
-            let hello = await sign(target, {kind:'session.hello',lv:1,gate:gateFingerprint,account,desk:uuid,attempt:nonce(),mode:'existing',
-                establishment:null,g1Ms:await clock(),priorAuthorization:initial.approval.authorization,gateKey,deskKey:deskFingerprint,gateNonce:nonce()});
+            let hello = await sign(target, {kind:'session.hello',lv:2,gate:gateFingerprint,account,desk:uuid,attempt:nonce(),mode:'existing',
+                establishment:null,priorAuthorization:initial.approval.authorization,gateKey,deskKey:deskFingerprint,gateNonce:nonce()});
             if (failure === 'mismatched-key') {
                 const parts = hello.split('.'); const payload = JSON.parse(Buffer.from(parts[1], 'base64url'));
                 payload.gateKey.x = 'A'.repeat(43); parts[1] = Buffer.from(JSON.stringify(payload)).toString('base64url'); hello = parts.join('.');
@@ -224,8 +222,8 @@ frame.src=${JSON.stringify(deskOrigin)};
         await new Promise((resolve,reject) => {const tx=db.transaction('mounts','readwrite'),store=tx.objectStore('mounts'),r=store.openCursor();
             r.onsuccess=()=>{if(r.result)r.result.update({formatVersion:999});};tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});db.close();
     });
-    const badHello = await sign(corruptFrame, {kind:'session.hello',lv:1,gate:gateFingerprint,account,desk:uuid,attempt:nonce(),mode:'existing',
-        establishment:null,g1Ms:await clock(),priorAuthorization:initial.approval.authorization,gateKey,deskKey:deskFingerprint,gateNonce:nonce()});
+    const badHello = await sign(corruptFrame, {kind:'session.hello',lv:2,gate:gateFingerprint,account,desk:uuid,attempt:nonce(),mode:'existing',
+        establishment:null,priorAuthorization:initial.approval.authorization,gateKey,deskKey:deskFingerprint,gateNonce:nonce()});
     await send(badHello);
     await corruptFrame.waitForFunction(() => document.querySelector('#status').textContent.includes('Handshake rejected'));
     assert.equal(await corruptFrame.locator('#approve').isDisabled(), true);

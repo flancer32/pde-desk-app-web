@@ -31,20 +31,20 @@ async function fixture(options = {}) {
     const desk = options.adapters ? await coreHandshake({...settings, identity}) : await deskHandshake({...settings, identity});
     if (!options.smoke) {await assert.rejects(desk.invocation('a.b.c')); assert.equal(desk.executionCount, 0);}
     const attempt = await security.nonce(), establishment = await security.nonce();
-    const hello = await sign({kind: 'session.hello', lv: 1, gate, account: tuple.account, desk: tuple.desk,
-        attempt, mode: 'new', establishment, g1Ms: 1000, priorAuthorization: null, gateKey, deskKey: null, gateNonce: await security.nonce()});
+    const hello = await sign({kind: 'session.hello', lv: 2, gate, account: tuple.account, desk: tuple.desk,
+        attempt, mode: 'new', establishment, priorAuthorization: null, gateKey, deskKey: null, gateNonce: await security.nonce()});
     await desk.hello(hello, gateKey);
     const challenge = await desk.approve();
-    const confirm = await sign({kind: 'session.confirm', lv: 1, gate, account: tuple.account, desk: tuple.desk, attempt,
+    const confirm = await sign({kind: 'session.confirm', lv: 2, gate, account: tuple.account, desk: tuple.desk, attempt,
         helloHash: await security.compactHash({compact: hello, limits}),
-        challengeHash: await security.compactHash({compact: challenge, limits}), g4Ms: 1002});
+        challengeHash: await security.compactHash({compact: challenge, limits})});
     const session = await desk.confirm(confirm);
     const approval = await desk.approveMount();
     await desk.acceptance(); const publication = await desk.publication();
-    const request = (seq, changes = {}) => sign({kind: 'invocation.request', lv: 1, gate, account: tuple.account, desk: tuple.desk,
+    const request = (seq, changes = {}) => sign({kind: 'invocation.request', lv: 2, gate, account: tuple.account, desk: tuple.desk,
         session: session.session, authorization: approval.authorization, seq, invocation: crypto.randomUUID(),
         route: {office: tuple.office, attempt: awaitNonce}, operation: 'call', operator: {id: crypto.randomUUID()},
-        startMs: 1002, timeoutMs: 500, arguments: {text: 'Signed group Echo'}, ...changes});
+        arguments: {text: 'Signed group Echo'}, ...changes});
     const awaitNonce = await security.nonce();
     const verify = compact => security.verifySignature({compact, publicJwk: desk.publicJwk, limits});
     const provider = await container.get('Pde_Wire_Api_Crypto$');

@@ -32,8 +32,8 @@ Concrete consumers additionally qualify packaged npm start and SIGTERM without t
 configuration. Existing development delivery and signed suites remain available.
 
 Echo-D3 `npm run verify:browser` is explicit Chromium qualification. Set
-`PDE_PLAYWRIGHT_MODULE`, `PDE_CHROMIUM_EXECUTABLE` and `PDE_OFFICE_APP_ARTIFACT`
-(the absolute path of an `npm pack` Office App tarball). It installs the packed
+`PDE_PLAYWRIGHT_MODULE`, `PDE_CHROMIUM_EXECUTABLE` and `PDE_OFFICE_RT_ARTIFACT`
+(the absolute path of an `npm pack` Office RT tarball). It installs the packed
 Desk App and its locked installed dependencies offline, and serves the packed
 Office installation-channel with the actual Wire codec. It checks standalone
 startup, stable installation, no registration/referrer dependency, signed new

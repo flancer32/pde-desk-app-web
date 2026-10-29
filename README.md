@@ -21,6 +21,11 @@ No Office connection, Trust, Mount Grant or Session is created by standalone sta
 No Office registration form or saved connection registry is required; old
 `pde.desk.connections.v1` entries are ignored and never migrated into authority.
 
+Gate limits its own wait for an Invocation. A request already sent can arrive and
+execute on Desk after Gate's timeout, subject to the current session and Grants.
+Check the affected resource before manually repeating an operation whose outcome
+is unknown.
+
 Office selects the Desk URL, embeds it and initiates existing Hello/Ready and
 installation discovery. The Desk pins the actual HTTPS sender origin and exact
 iframe parent window, then enforces channel/query nonces and ordered readiness.
@@ -113,7 +118,7 @@ outside this profile. Gate persistence belongs to Gate App.
 
 Explicit Chromium qualification uses `npm run verify:browser` with
 `PDE_PLAYWRIGHT_MODULE` (absolute Playwright module), `PDE_CHROMIUM_EXECUTABLE`
-and `PDE_OFFICE_APP_ARTIFACT` (absolute Office App tarball from `npm pack`).
+and `PDE_OFFICE_RT_ARTIFACT` (absolute Office RT tarball from `npm pack`).
 It verifies packed assets and Office readiness/discovery without registration,
 new signed approval, existing reconnect and fail-closed negative cases.
 
