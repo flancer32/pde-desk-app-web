@@ -1,0 +1,1 @@
+body{font:16px system-ui;max-width:60rem;margin:2rem auto;padding:0 1rem;color:#20302d}nav{display:flex;gap:1rem;flex-wrap:wrap}label{display:block;margin:1rem 0}textarea{display:block;width:100%;min-height:5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}button{padding:.6rem;margin:.3rem 0}section{margin-top:2rem}[hidden]{display:none}

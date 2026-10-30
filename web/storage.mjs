@@ -1,0 +1,48 @@
+/** IndexedDB custody belongs to Web; Desk Core receives plain state and a save capability. */
+export async function openInstallation({wire, indexedDB = globalThis.indexedDB, cryptoObject = globalThis.crypto}) {
+    if (!indexedDB) throw Error('Desk storage unavailable');
+    const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('pde-desk-v3', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('installation');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(Error('Desk storage failed'));
+        request.onblocked = () => reject(Error('Desk storage blocked'));
+    });
+    const read = () => new Promise((resolve, reject) => {
+        const transaction = db.transaction('installation', 'readonly');
+        const request = transaction.objectStore('installation').get('current');
+        transaction.oncomplete = () => resolve(request.result);
+        transaction.onabort = () => reject(Error('Desk storage read failed'));
+    });
+    try {
+        let record = await read();
+        if (record === undefined) {
+            const identity = {...await wire.createIdentity(), deskId: cryptoObject.randomUUID()};
+            const candidate = {identity, state: null};
+            record = await new Promise((resolve, reject) => {
+                const transaction = db.transaction('installation', 'readwrite');
+                const store = transaction.objectStore('installation');
+                const request = store.get('current');
+                let selected;
+                request.onsuccess = () => {selected = request.result ?? candidate; if (request.result === undefined) store.add(candidate, 'current');};
+                transaction.oncomplete = () => resolve(selected);
+                transaction.onabort = () => reject(Error('Desk installation commit failed'));
+            });
+        }
+        const identity = record?.identity;
+        if (!identity || !/^[0-9a-f-]{36}$/.test(identity.deskId) || identity.privateKey?.type !== 'private' ||
+            identity.privateKey.extractable !== false || identity.id !== await wire.thumbprint(identity.publicJwk)) throw Error('Invalid Desk installation');
+        const probe = new TextEncoder().encode('PDE Desk installation possession v3');
+        const signature = await cryptoObject.subtle.sign('Ed25519', identity.privateKey, probe);
+        const publicKey = await cryptoObject.subtle.importKey('jwk', identity.publicJwk, 'Ed25519', false, ['verify']);
+        if (!await cryptoObject.subtle.verify('Ed25519', publicKey, signature, probe)) throw Error('Desk installation key mismatch');
+        return {identity, state: record.state, async save(state) {
+            await new Promise((resolve, reject) => {
+                const transaction = db.transaction('installation', 'readwrite');
+                transaction.objectStore('installation').put({identity, state}, 'current');
+                transaction.oncomplete = () => resolve();
+                transaction.onabort = () => reject(Error('Desk state commit failed'));
+            });
+        }, close() {db.close();}};
+    } catch (error) {db.close(); throw error;}
+}

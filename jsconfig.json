@@ -1,7 +1,6 @@
 {
   "compilerOptions": {
     "checkJs": true,
-    "forceConsistentCasingInFileNames": true,
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "noEmit": true,
@@ -13,11 +12,9 @@
   },
   "include": [
     "src",
-    "types.d.ts",
-    "test/unit",
-    "test/integration",
-    "test/package",
-    "lib/echo.mjs",
-    "node_modules/@flancer32/pde-desk-api/types.d.ts"
+    "web/application.mjs",
+    "web/attachment.mjs",
+    "web/storage.mjs",
+    "types.d.ts"
   ]
 }

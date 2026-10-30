@@ -1,2 +1,2 @@
-import {startDelivery} from '../lib/start.mjs';
-await startDelivery({application: 'pde-desk-app-web', root: new URL('../', import.meta.url)});
+import {startDelivery} from '../src/Start.mjs';
+await startDelivery({application:'pde-desk-web', root:new URL('../',import.meta.url)});

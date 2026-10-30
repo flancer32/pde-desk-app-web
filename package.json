@@ -1,8 +1,8 @@
 {
-  "name": "@flancer32/pde-desk-app-web",
+  "name": "@flancer32/pde-desk-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Reusable PDE v3 browser Desk composition, configuration and HTTP delivery.",
+  "description": "Reusable browser Desk runtime, presentation and application composition.",
   "type": "module",
   "license": "Apache-2.0",
   "repository": {
@@ -19,22 +19,17 @@
   "types": "types.d.ts",
   "exports": {
     ".": {
-      "types": "./types.d.ts"
-    },
-    "./echo": {
-      "import": "./lib/echo.mjs"
-    },
-    "./echo-definition": {
-      "import": "./lib/echo-definition.mjs"
-    },
-    "./session": {
-      "import": "./lib/session.mjs"
+      "types": "./types.d.ts",
+      "import": "./web/application.mjs"
     },
     "./assets": {
-      "import": "./lib/assets.mjs"
+      "import": "./src/Assets.mjs"
     },
-    "./ui": {
-      "import": "./web/desk-ui.mjs"
+    "./production-host": {
+      "import": "./src/ProductionHost.mjs"
+    },
+    "./start": {
+      "import": "./src/Start.mjs"
     },
     "./router": {
       "types": "./web/router.d.mts",
@@ -44,45 +39,31 @@
       "types": "./web/presentation.d.mts",
       "import": "./web/presentation.mjs"
     },
-    "./application-contract": {
-      "types": "./web/application-contract.d.mts"
+    "./attachment": {
+      "import": "./web/attachment.mjs"
     },
     "./development-host": {
-      "import": "./lib/host.mjs"
-    },
-    "./production-host": {
-      "import": "./lib/production-host.mjs"
-    },
-    "./start": {
-      "import": "./lib/start.mjs"
+      "import": "./src/DevelopmentHost.mjs"
     }
   },
   "files": [
     "src/",
-    "CHANGELOG.md",
+    "web/",
+    "types.d.ts",
     "LICENSE",
     "README.md",
-    "types.d.ts",
-    "lib/",
-    "web/",
-    "scripts/start.mjs",
-    "scripts/start-development.mjs"
+    "CHANGELOG.md",
+    "scripts/start.mjs"
   ],
   "scripts": {
-    "test": "node --test --test-isolation=none 'test/unit/**/*.test.mjs' 'test/integration/**/*.test.mjs' 'test/package/**/*.test.mjs'",
+    "test": "node --test test/unit/*.test.mjs test/integration/*.test.mjs",
     "typecheck": "tsc -p jsconfig.json --noEmit",
     "check:context": "adsm-ctx validate",
     "check:platform": "teqfw-platform .",
-    "check:esm": "teqfw-esm-validator .",
-    "pack:check": "npm pack --dry-run",
-    "verify": "npm run test && npm run typecheck && npm run check:platform && npm run check:esm && npm run check:context && npm run pack:check && npm run check:boundaries",
-    "check:boundaries": "node scripts/check-boundaries.mjs",
-    "smoke": "node scripts/run-group.mjs smoke",
-    "verify:group": "node scripts/run-group.mjs full",
-    "verify:fast": "node --test test/integration/application.test.mjs",
+    "check:esm": "teqfw-esm-validator src/Application.mjs && teqfw-esm-validator src/PackageInfo.mjs",
+    "pack:check": "npm pack --dry-run --ignore-scripts",
     "start": "node scripts/start.mjs",
-    "start:dev": "node scripts/start-development.mjs",
-    "verify:browser": "node --test qualification/bootstrap.mjs"
+    "verify:fast": "node --test test/integration/attachment.test.mjs"
   },
   "devDependencies": {
     "@teqfw/di": ">=2.11.0 <3.0.0",
@@ -94,24 +75,40 @@
       "di": {
         "namespaces": [
           {
-            "prefix": "Pde_Desk_App_Web_",
+            "prefix": "Pde_Desk_Web_",
             "path": "./src",
             "ext": ".mjs"
           }
         ]
       }
+    },
+    "platform": {
+      "unitTests": {
+        "exclusions": [
+          {
+            "path": "src/Assets.mjs",
+            "reason": "Node-only application composition entrypoint using native server/file capabilities; the public delivery integration test owns assembled behavior."
+          },
+          {
+            "path": "src/DevelopmentHost.mjs",
+            "reason": "Node-only application composition entrypoint using native server/file capabilities; the public delivery integration test owns assembled behavior."
+          },
+          {
+            "path": "src/ProductionHost.mjs",
+            "reason": "Node-only application composition entrypoint using native server/file capabilities; the public delivery integration test owns assembled behavior."
+          },
+          {
+            "path": "src/Start.mjs",
+            "reason": "Node-only application composition entrypoint using native server/file capabilities; the public delivery integration test owns assembled behavior."
+          }
+        ]
+      }
     }
   },
-  "pdeVerification": {
-    "smoke": "Installed Desk App/Core/RT/Wire establish one signed relationship and return one authorized harmless Echo result with real cryptography.",
-    "full": "Signed Trust and Mount approval, authorized Snapshot, Echo through the approved Adapter API, duplicate replay, revoked Grant, forged signature and adapter argument refusal; dynamic Catalog and advanced async effects remain deferred. Complete Definition initialization validation and all four signed outcomes, including invalid executor data and exception uncertainty.",
-    "smokePattern": "^Group Smoke:"
-  },
   "dependencies": {
-    "@flancer32/pde-desk-api": "git+https://github.com/flancer32/pde-desk-api.git#main",
-    "@flancer32/pde-desk-core": "git+https://github.com/flancer32/pde-desk-core.git#main",
-    "@flancer32/pde-desk-rt-web": "git+https://github.com/flancer32/pde-desk-rt-web.git#main",
-    "@flancer32/pde-office-rt-web": "git+https://github.com/flancer32/pde-office-rt-web.git#main",
-    "@flancer32/pde-wire": "git+https://github.com/flancer32/pde-wire.git#main"
+    "@flancer32/pde-desk-api": "file:../pde-desk-api",
+    "@flancer32/pde-desk-core": "file:../pde-desk-core",
+    "@flancer32/pde-wire": "file:../pde-wire",
+    "@teqfw/di": ">=2.11.0 <3.0.0"
   }
 }

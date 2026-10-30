@@ -1,84 +1,16 @@
 <!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<title>PDE v3 browser Desk</title>
-<link rel="stylesheet" href="/desk-app.css">
-<h1><img id="desk-avatar" width="32" height="32" alt="" hidden> <span id="desk-title">PDE Desk</span></h1>
-<nav aria-label="Desk views"><a data-desk-route="/about" href="/about">About</a> ·
-<a data-desk-route="/dashboard" href="/dashboard">Dashboard</a> ·
-<a data-desk-route="/connect" href="/connect">Connect</a> ·
-<a data-desk-route="/monitor" href="/monitor">Monitor</a> ·
-<a data-desk-route="/settings" href="/settings">Settings</a></nav>
-<section id="desk-about-view" data-route-view="/about" aria-labelledby="desk-about-title" hidden>
-<h2 id="desk-about-title">About this Desk</h2>
-<div id="resource-about"></div>
-<p><a data-desk-route="/dashboard" href="/dashboard">Open Dashboard</a></p>
-</section>
-<section id="desk-dashboard" data-route-view="/dashboard" aria-labelledby="desk-dashboard-title">
-<h2 id="desk-dashboard-title">Desk</h2>
-<div id="resource-dashboard" aria-label="Resource dashboard"></div>
-<div class="dashboard-metrics" aria-label="Current Desk state">
-<div class="dashboard-metric" id="dashboard-connection-metric"><span class="dashboard-metric-label">Office</span><strong id="dashboard-connection" role="status">—</strong></div>
-<div class="dashboard-metric" id="dashboard-session-metric"><span class="dashboard-metric-label">Session</span><strong id="dashboard-session">—</strong></div>
-<div class="dashboard-metric"><span class="dashboard-metric-label">Running</span><strong id="dashboard-running-count">0</strong></div>
-<div class="dashboard-metric" id="dashboard-mount-metric"><span class="dashboard-metric-label">Mounts</span><strong id="dashboard-mount-count">…</strong></div>
-</div>
-<section id="dashboard-operations-section" aria-labelledby="dashboard-operations-title"><h3 id="dashboard-operations-title">Operations <span id="dashboard-operation-count">0</span></h3><div id="dashboard-operation-list" class="dashboard-operation-list"></div></section>
-<details id="resource-instructions-panel" hidden><summary>Instructions</summary><div id="resource-instructions"></div></details>
-<section id="dashboard-running-section" aria-labelledby="dashboard-running-title" hidden><h3 id="dashboard-running-title">Running</h3>
-<ul id="dashboard-running"></ul></section>
-<section aria-labelledby="dashboard-history-title"><h3 id="dashboard-history-title">Recent <span id="dashboard-history-count">0</span></h3>
-<div id="dashboard-history-chart" class="dashboard-history-chart" role="img" aria-label="Observed activity over seven days"></div>
-<ul id="dashboard-history"></ul>
-<p id="dashboard-history-empty">No activity in the observed window</p>
-<p id="dashboard-history-window">Local · 7 days · 20 max</p>
-<button id="dashboard-clear-history" type="button" hidden>Clear local history</button></section>
-<section aria-labelledby="dashboard-saved-title"><h3 id="dashboard-saved-title">Mounts</h3>
-<p id="dashboard-relationship">Loading…</p>
-<ul id="dashboard-mounts" hidden></ul></section>
-<details id="dashboard-identity-details"><summary>Installation details</summary>
-<p id="dashboard-installation" role="status">Opening this browser installation…</p></details>
-</section>
-<section id="desk-connect-view" data-route-view="/connect" aria-labelledby="desk-connect-title">
-<h2 id="desk-connect-title">Connect</h2>
-<p id="local">Creating local key…</p>
-<p id="status" role="status">Initializing browser installation…</p>
-<pre id="invocation-evidence" role="status">Remote Echo execution count: 0.</pre>
-<p>Technical readiness is not trust. Echo requires signed Session, current Grant, replay reservation and timely Admission.</p>
-<p>Available Resource operation: Echo call. No external Resource credentials are required.</p>
-<textarea id="public-key" readonly rows="3" cols="90" aria-label="Desk public JWK"></textarea>
-<p>Installation UUID: <output id="desk-uuid"></output></p>
-<p id="fingerprint"></p>
-<p id="proposal"></p>
-<button id="approve" disabled>Approve Gate, Account and Echo call Grant</button>
-<p>The displayed Gate key is a proposal. Approval authorizes the shown Account relationship and initial Echo call Grant after mutual signature verification.</p>
-<button id="mount-approve" disabled hidden>Approve Echo Mount Grant call</button>
-<textarea id="mount-facts" readonly rows="5" cols="90" aria-label="Desk Mount approval facts" hidden></textarea>
-<button id="acceptance" disabled hidden>Send signed Trust Acceptance</button>
-<button id="publish" disabled hidden>Publish signed Echo Snapshot</button>
-<p id="mount-status" role="status">No Mount approved.</p>
-</section>
-<section id="desk-monitor-view" data-route-view="/monitor" aria-labelledby="desk-monitor-title" hidden>
-<h2 id="desk-monitor-title">Monitor</h2>
-<dl><dt>Office channel</dt><dd id="monitor-channel">No Office channel</dd>
-<dt>Desk Session</dt><dd id="monitor-session">No active Session</dd>
-<dt>Mount records</dt><dd id="monitor-mounts">Loading local records</dd>
-<dt>Active Invocations</dt><dd id="monitor-invocations">0</dd></dl>
-<h3>Recent operation outcomes</h3><ul id="monitor-history"></ul>
-<p id="monitor-history-limit">Only locally observed results are shown; Gate history is not available here.</p>
-<div id="resource-monitor" aria-label="Resource monitoring"></div>
-</section>
-<section id="desk-settings-view" data-route-view="/settings" aria-labelledby="desk-settings-title" hidden>
-<h2 id="desk-settings-title">Settings</h2>
-<p id="settings-availability" role="status">Checking the available Desk settings.</p>
-<p>Trust, Mount Grants and Operator Permissions remain controlled by their existing owners and approval steps.</p>
-<div id="resource-settings" aria-label="Resource settings"></div>
-<section aria-labelledby="settings-mounts-title"><h3 id="settings-mounts-title">Saved connections</h3>
-<p>Remove a local connection independently of Office. Its Gate record may remain and must be removed separately.</p>
-<ul id="settings-mounts"></ul><p id="settings-mount-result" role="status"></p></section>
-<button id="revoke-call" disabled>Revoke Echo call Grant</button>
-<pre id="snapshot-state" role="status">No current Snapshot.</pre>
-</section>
-<script type="importmap">{"imports":{"@noble/hashes/":"/vendor/hashes/","@flancer32/pde-desk-app-web/ui":"/desk-ui.mjs"}}</script>
-<script type="module" src="/desk.mjs"></script>
-</html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDE Desk</title><link rel="stylesheet" href="/desk.css">
+<script type="importmap">{"imports":{"@teqfw/di":"/teqfw-di.mjs","@flancer32/pde-wire":"/wire.mjs","@flancer32/pde-desk-core":"/core.mjs","@flancer32/pde-desk-web":"/application.mjs"}}</script>
+<script type="module" src="/desk.mjs"></script></head>
+<body><main><h1 id="title">PDE Desk</h1><nav aria-label="Desk">
+<a data-desk-route="/about" href="/about">About</a> <a data-desk-route="/dashboard" href="/dashboard">Dashboard</a>
+<a data-desk-route="/connect" href="/connect">Connect</a> <a data-desk-route="/settings" href="/settings">Settings</a>
+<a data-desk-route="/monitor" href="/monitor">Monitor</a></nav><p id="status" role="status">Opening browser installation…</p>
+<section data-route-view="/about"><h2>About</h2><p>This Desk exposes locally configured Resource Operations through your Office. Echo returns supplied text unchanged.</p></section>
+<section data-route-view="/dashboard"><h2>Dashboard</h2><p>Installation: <output id="installation"></output></p><label>Desk public key <textarea id="public-key" readonly></textarea></label><p>Office attachment and Gate trust are independent. Compare keys through a trusted setup channel.</p></section>
+<section data-route-view="/connect"><h2>Connect</h2><p>Approve Office attachment when requested by your configured Office. Open Settings directly to approve a Gate key.</p></section>
+<section data-route-view="/settings"><h2>Settings</h2><label>Gate public JWK <textarea id="gate-key"></textarea></label><button id="trust-gate">Approve Gate trust</button>
+<label>Consumer Access context JSON <textarea id="policy-context"></textarea></label><label>Allowed Operation codes <input id="policy-codes" value="call"></label><button id="policy">Save local Policy</button></section>
+<section data-route-view="/monitor"><h2>Local configuration</h2><button id="refresh">Refresh local state</button><pre id="state"></pre><p>No Invocation Payload history is retained.</p></section>
+</main></body></html>

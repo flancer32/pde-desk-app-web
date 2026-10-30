@@ -1,6 +1,12 @@
-// Default single-Desk regression composition; concrete applications supply this entry.
-import {echoAdapter} from './echo.mjs';
-export {qualifyEcho as qualifyDefinition} from './echo-definition.mjs';
-export const adapters = [echoAdapter];
-export const initialGrants = ['call'];
-export const presentation = null;
+import {openInstallation} from './storage.mjs';
+import {installOfficeBridge} from './attachment.mjs';
+
+/** Browser composition owns persistence and channel capabilities; Core owns all PDE decisions. */
+export async function createDeskApplication({wire, createDesk, adapters, defaultExposition = [], allowArguments,
+    storage, windowObject = window, trustedOfficeOrigins = [], approveAttachment}) {
+    const installation = storage ?? await openInstallation({wire});
+    const desk = createDesk({wire, identity: installation.identity, adapters, defaultExposition,
+        state: installation.state, save: state => installation.save(state), allowArguments});
+    const bridge = installOfficeBridge({desk, windowObject, trustedOfficeOrigins, approveAttachment});
+    return Object.freeze({desk, close() {bridge.close(); installation.close?.();}});
+}
