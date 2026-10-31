@@ -100,7 +100,12 @@ test('Desk accepts a new channel only after explicit local reset and preserves i
         data:JSON.stringify({kind:'presentation.discover',pv:1,channel,request})});
     const firstChannel='C'.repeat(42)+'A', secondChannel='D'.repeat(42)+'A';
     parent.postMessage = (bytes, origin) => {assert.equal(origin,'https://office.example');sent.push(JSON.parse(bytes));};
+    const malformed=JSON.stringify({kind:'presentation.discover',pv:1,channel:'X'.repeat(42)+'A',request:'Q'.repeat(42)+'A'})
+        .replace('"kind":"presentation.discover"','"kind":"presentation.discover","kind":"presentation.discover"');
+    listeners.get('message')({source:parent,origin:'https://office.example',data:malformed});
+    assert.equal(sent.length,0,'duplicate-member discovery cannot reserve a channel');
     deliver(firstChannel,'R'.repeat(42)+'A');
+    await new Promise(resolve=>setImmediate(resolve));
     assert.equal(sent.at(-1).kind,'presentation.ready');
     const document = sent.at(-1).document;
     listeners.get('message')({source:parent,origin:'https://office.example',data:JSON.stringify({kind:'presentation.navigate',
@@ -119,13 +124,15 @@ test('Desk accepts a new channel only after explicit local reset and preserves i
     assert.equal(sent.at(-1).channel,secondChannel);
     assert.equal(sent.at(-1).kind,'presentation.ready');
     assert.equal(sent.at(-1).document,document,'document token survives channel renewal');
-    assert.deepEqual(router.state,{route:'/monitor',revision:1},'route and revision survive channel renewal');
+    assert.deepEqual(sent.at(-1).route,'/monitor','current route survives channel renewal');
+    assert.equal(sent.at(-1).revision,0,'revision starts at zero for the new channel');
+    assert.deepEqual(router.state,{route:'/monitor',revision:0},'binding reset preserves only the route');
     listeners.get('message')({source:parent,origin:'https://office.example',data:JSON.stringify({kind:'presentation.navigate',
-        pv:1,channel:secondChannel,document,request:'V'.repeat(42)+'A',sequence:1,expectedRevision:1,route:'/settings'})});
+        pv:1,channel:secondChannel,document,request:'V'.repeat(42)+'A',sequence:1,expectedRevision:0,route:'/settings'})});
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(sent.at(-2).kind,'presentation.result');
     assert.equal(sent.at(-2).status,'applied','sequence restarts on the deliberately renewed channel');
-    assert.deepEqual(router.state,{route:'/settings',revision:2});
+    assert.deepEqual(router.state,{route:'/settings',revision:1});
     binding.close(); router.close();
 });
 
@@ -138,6 +145,67 @@ test('standalone Desk presentation composition installs no parent protocol liste
     assert.equal(listeners,0);
     assert.equal(binding.renewChannel(),false);
     binding.close();
+});
+
+test('Desk invalidation discards queued commands from the old binding before renewed discovery', async () => {
+    const env=fakeWindow(), parent={}, sent=[], listeners=new Map();
+    const windowObject={...env.windowObject,parent,addEventListener:(name,fn)=>listeners.set(name,fn),
+        removeEventListener:name=>listeners.delete(name)};
+    const router=createDeskRouter(/** @type {any} */ ({...env,windowObject})); router.start();
+    const binding=connectPresentationWindow({windowObject,router,deskId:'desk-installation',trustedOfficeOrigins:['https://office.example'],
+        cryptoObject:/** @type {any} */ ({getRandomValues(bytes){bytes.fill(8);return bytes;}})});
+    parent.postMessage=bytes=>sent.push(JSON.parse(bytes));
+    const deliver=(message,channel=message.channel)=>listeners.get('message')({source:parent,origin:'https://office.example',
+        data:JSON.stringify({...message,channel})});
+    const first='A'.repeat(42)+'A', renewed='B'.repeat(42)+'A', document=binding.documentToken;
+    deliver({kind:'presentation.discover',pv:1,channel:first,request:'C'.repeat(42)+'A'});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(sent.at(-1).revision,0);
+
+    const local=router.navigate('/monitor');
+    deliver({kind:'presentation.navigate',pv:1,channel:first,document,request:'D'.repeat(42)+'A',
+        sequence:1,expectedRevision:0,route:'/settings'});
+    assert.equal(binding.renewChannel(),true);
+    await local;
+    deliver({kind:'presentation.discover',pv:1,channel:renewed,request:'E'.repeat(42)+'A'});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(sent.at(-1).kind,'presentation.ready');
+    assert.equal(sent.at(-1).route,'/monitor','queued old navigation did not supersede the local route');
+    assert.equal(sent.at(-1).revision,0);
+    assert.equal(sent.some(message=>message.request==='D'.repeat(42)+'A' && message.kind==='presentation.result'),false,
+        'closed binding does not return a late result');
+
+    deliver({kind:'presentation.navigate',pv:1,channel:renewed,document,request:'F'.repeat(42)+'A',
+        sequence:1,expectedRevision:0,route:'/settings'});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(sent.at(-2).status,'applied','fresh binding starts at sequence 1 and revision 0');
+    assert.deepEqual(router.state,{route:'/settings',revision:1});
+    binding.close(); router.close();
+});
+
+test('Desk termination invalidates queued navigation before router application', async () => {
+    const env=fakeWindow(), parent={}, sent=[], listeners=new Map();
+    const windowObject={...env.windowObject,parent,addEventListener:(name,fn)=>listeners.set(name,fn),
+        removeEventListener:name=>listeners.delete(name)};
+    const router=createDeskRouter(/** @type {any} */ ({...env,windowObject})); router.start();
+    const binding=connectPresentationWindow({windowObject,router,deskId:'desk-installation',trustedOfficeOrigins:['https://office.example'],
+        cryptoObject:/** @type {any} */ ({getRandomValues(bytes){bytes.fill(9);return bytes;}})});
+    parent.postMessage=bytes=>sent.push(JSON.parse(bytes));
+    const channel='G'.repeat(42)+'A', document=binding.documentToken;
+    listeners.get('message')({source:parent,origin:'https://office.example',data:JSON.stringify({kind:'presentation.discover',
+        pv:1,channel,request:'H'.repeat(42)+'A'})});
+    await new Promise(resolve=>setImmediate(resolve));
+
+    const local=router.navigate('/monitor');
+    listeners.get('message')({source:parent,origin:'https://office.example',data:JSON.stringify({kind:'presentation.navigate',
+        pv:1,channel,document,request:'I'.repeat(42)+'A',sequence:1,expectedRevision:0,route:'/settings'})});
+    binding.close();
+    await local;
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(router.state,{route:'/monitor',revision:1});
+    assert.equal(sent.some(message=>message.request==='I'.repeat(42)+'A' && message.kind==='presentation.result'),false,
+        'termination prevents the stale command from committing or reporting');
+    router.close();
 });
 
 test('Desk presentation boundaries reject HTTP loopback and opaque origins', () => {

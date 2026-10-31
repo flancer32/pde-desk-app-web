@@ -6,6 +6,7 @@ export declare function createPresentationReceiver(options:Readonly<{
     peerWindow:Window;
     documentToken:string;
     deskId:string;
+    bindingId?:number;
     router:ReturnType<typeof import('./router.mjs').createDeskRouter>;
     send:(bytes:string,targetOrigin:string)=>void;
     changed?:(event:Readonly<Record<string,unknown> & {type:string}>)=>void;
