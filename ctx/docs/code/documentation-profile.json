@@ -1,0 +1,16 @@
+{
+  "primaryProfile": "spa",
+  "secondaryCapabilities": [],
+  "documents": {
+    "overview": "overview.md",
+    "pages": "overview.md",
+    "layouts": "overview.md",
+    "navigation": "overview.md",
+    "page-composition": "overview.md",
+    "ui-states": "overview.md",
+    "assets": "overview.md",
+    "browser-state": "overview.md",
+    "client-bootstrapping": "overview.md",
+    "responsive": "overview.md"
+  }
+}

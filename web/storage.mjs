@@ -30,7 +30,9 @@ export async function openInstallation({wire, indexedDB = globalThis.indexedDB, 
             });
         }
         const identity = record?.identity;
-        if (!identity || !/^[0-9a-f-]{36}$/.test(identity.deskId) || identity.privateKey?.type !== 'private' ||
+        if (!identity || !/^[0-9a-f-]{36}$/.test(identity.deskId) || identity.publicJwk?.kty !== 'OKP' ||
+            identity.publicJwk?.crv !== 'Ed25519' || typeof identity.publicJwk.x !== 'string' || identity.publicJwk.d !== undefined ||
+            identity.privateKey?.type !== 'private' ||
             identity.privateKey.extractable !== false || identity.id !== await wire.thumbprint(identity.publicJwk)) throw Error('Invalid Desk installation');
         const probe = new TextEncoder().encode('PDE Desk installation possession v3');
         const signature = await cryptoObject.subtle.sign('Ed25519', identity.privateKey, probe);

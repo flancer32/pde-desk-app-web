@@ -7,6 +7,6 @@ export async function createDeskApplication({wire, createDesk, adapters, default
     const installation = storage ?? await openInstallation({wire});
     const desk = createDesk({wire, identity: installation.identity, adapters, defaultExposition,
         state: installation.state, save: state => installation.save(state), allowArguments});
-    const bridge = installOfficeBridge({desk, windowObject, trustedOfficeOrigins, approveAttachment});
+    const bridge = installOfficeBridge({desk, identity:installation.identity, windowObject, trustedOfficeOrigins, approveAttachment});
     return Object.freeze({desk, close() {bridge.close(); installation.close?.();}});
 }

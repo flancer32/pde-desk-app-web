@@ -17,9 +17,11 @@ function render() {
     publicKey.value = JSON.stringify(application.desk.publicJwk);
 }
 const sensitive = () => window.parent === window;
-const approveAttachment = async ({office, desk, origin}) => {
+const approveAttachment = async ({office, desk, origin, publicJwk, continuity}) => {
     // Embedded confirmation is restricted by the deployment's frame-ancestors allowlist.
-    return window.confirm(`Attach this Desk as ${desk} to Office ${office} at ${origin}?`);
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(publicJwk.x)));
+    const fingerprint = [...digest.slice(0, 8)].map(byte => byte.toString(16).padStart(2, '0')).join(':');
+    return window.confirm(`Attach this Desk as ${desk} to Office ${office} at ${origin}?\nOffice key: ${fingerprint}\nKey continuity: ${continuity}`);
 };
 async function start() {
     title.textContent = presentation?.branding?.title ?? 'PDE Desk';
