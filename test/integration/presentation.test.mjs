@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDeskRouter} from '../../web/router.mjs';
-import {createPresentationReceiver, isPresentationEnvelope} from '../../web/presentation.mjs';
+import {connectPresentationWindow, createPresentationReceiver, isPresentationEnvelope} from '../../web/presentation.mjs';
 
 function fakeWindow() {
     const location = {pathname:'/connect', origin:'https://desk.example', search:'', hash:''};
@@ -86,4 +86,66 @@ test('Desk Presentation rejects wrong channel, origin, source, document and dupl
     assert.equal(sent.length,readyCount,'wrong document token receives no response');
     assert.deepEqual(router.state,{route:'/connect',revision:0});
     receiver.close(); router.close();
+});
+
+test('Desk accepts a new channel only after explicit local reset and preserves its document and router', async () => {
+    const env = fakeWindow(), parent = {}, sent = [], listeners = new Map();
+    const windowObject = {...env.windowObject, parent,
+        addEventListener:(name, fn)=>listeners.set(name, fn), removeEventListener:name=>listeners.delete(name)};
+    const router = createDeskRouter(/** @type {any} */ ({...env, windowObject})); router.start();
+    const binding = connectPresentationWindow({windowObject, router, deskId:'desk-installation',
+        trustedOfficeOrigins:['https://office.example'],
+        cryptoObject:/** @type {any} */ ({getRandomValues(bytes){bytes.fill(6);return bytes;}})});
+    const deliver = (channel, request) => listeners.get('message')?.({source:parent,origin:'https://office.example',
+        data:JSON.stringify({kind:'presentation.discover',pv:1,channel,request})});
+    const firstChannel='C'.repeat(42)+'A', secondChannel='D'.repeat(42)+'A';
+    parent.postMessage = (bytes, origin) => {assert.equal(origin,'https://office.example');sent.push(JSON.parse(bytes));};
+    deliver(firstChannel,'R'.repeat(42)+'A');
+    assert.equal(sent.at(-1).kind,'presentation.ready');
+    const document = sent.at(-1).document;
+    listeners.get('message')({source:parent,origin:'https://office.example',data:JSON.stringify({kind:'presentation.navigate',
+        pv:1,channel:firstChannel,document,request:'U'.repeat(42)+'A',sequence:1,expectedRevision:0,route:'/monitor'})});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(router.state,{route:'/monitor',revision:1});
+
+    deliver(secondChannel,'S'.repeat(42)+'A');
+    assert.equal(sent.at(-1).channel,firstChannel,'active channel cannot be replaced by arbitrary discovery');
+    assert.equal(binding.renewChannel(),true);
+    assert.equal(binding.renewChannel(),true,'a repeated local reset is idempotent while renewal is armed');
+    deliver(firstChannel,'T'.repeat(42)+'A');
+    assert.equal(sent.at(-1).channel,firstChannel,'renewal requires a fresh Office channel nonce');
+    deliver(secondChannel,'T'.repeat(42)+'A');
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(sent.at(-1).channel,secondChannel);
+    assert.equal(sent.at(-1).kind,'presentation.ready');
+    assert.equal(sent.at(-1).document,document,'document token survives channel renewal');
+    assert.deepEqual(router.state,{route:'/monitor',revision:1},'route and revision survive channel renewal');
+    listeners.get('message')({source:parent,origin:'https://office.example',data:JSON.stringify({kind:'presentation.navigate',
+        pv:1,channel:secondChannel,document,request:'V'.repeat(42)+'A',sequence:1,expectedRevision:1,route:'/settings'})});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(sent.at(-2).kind,'presentation.result');
+    assert.equal(sent.at(-2).status,'applied','sequence restarts on the deliberately renewed channel');
+    assert.deepEqual(router.state,{route:'/settings',revision:2});
+    binding.close(); router.close();
+});
+
+test('standalone Desk presentation composition installs no parent protocol listener', () => {
+    let listeners=0;
+    const windowObject={parent:null,addEventListener(){listeners++;},removeEventListener(){}};
+    windowObject.parent=windowObject;
+    const binding=connectPresentationWindow({windowObject,router:{},deskId:'desk-installation',trustedOfficeOrigins:['http://localhost:3000']});
+    assert.equal(binding.documentToken,null);
+    assert.equal(listeners,0);
+    assert.equal(binding.renewChannel(),false);
+    binding.close();
+});
+
+test('Desk presentation boundaries reject HTTP loopback and opaque origins', () => {
+    const peer={}, router={state:{route:'/about',revision:0},subscribe:()=>()=>{},apply:async()=>({status:'applied'})};
+    const base={channel:'C'.repeat(42)+'A',peerWindow:peer,documentToken:'D'.repeat(42)+'A',deskId:'desk',router,send(){}};
+    assert.throws(()=>createPresentationReceiver({...base,peerOrigin:'http://127.0.0.1:3000'}));
+    assert.throws(()=>createPresentationReceiver({...base,peerOrigin:'null'}));
+    const self={};
+    assert.throws(()=>connectPresentationWindow({windowObject:{parent:self,addEventListener(){},removeEventListener(){}},
+        router,deskId:'desk',trustedOfficeOrigins:['http://localhost:3000']}));
 });

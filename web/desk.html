@@ -11,6 +11,8 @@
 <section data-route-view="/dashboard"><h2>Dashboard</h2><p>Installation: <output id="installation"></output></p><label>Desk public key <textarea id="public-key" readonly></textarea></label><p>Office attachment and Gate trust are independent. Compare keys through a trusted setup channel.</p></section>
 <section data-route-view="/connect"><h2>Connect</h2><p>Approve Office attachment when requested by your configured Office. Open Settings directly to approve a Gate key.</p></section>
 <section data-route-view="/settings"><h2>Settings</h2><label>Gate public JWK <textarea id="gate-key"></textarea></label><button id="trust-gate">Approve Gate trust</button>
-<label>Consumer Access context JSON <textarea id="policy-context"></textarea></label><label>Allowed Operation codes <input id="policy-codes" value="call"></label><button id="policy">Save local Policy</button></section>
+<label>Consumer Access context JSON <textarea id="policy-context"></textarea></label><label>Allowed Operation codes <input id="policy-codes" value="call"></label><button id="policy">Save local Policy</button>
+<p>To renew the Office presentation channel, reset it here, then choose Renew in Office. This resets presentation counters only.</p>
+<button id="renew-presentation">Reset Office presentation channel</button></section>
 <section data-route-view="/monitor"><h2>Local configuration</h2><button id="refresh">Refresh local state</button><pre id="state"></pre><p>No Invocation Payload history is retained.</p></section>
 </main></body></html>

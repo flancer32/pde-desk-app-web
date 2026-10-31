@@ -4,6 +4,13 @@ const maxBytes = 4096;
 const routesText = DESK_ROUTES.join(',');
 const token = value => typeof value === 'string' && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value);
 const integer = value => Number.isSafeInteger(value) && value >= 0;
+const httpsOrigin = value => {
+    if (typeof value !== 'string') return false;
+    try {
+        const url = new URL(value);
+        return url.protocol === 'https:' && url.origin === value && !url.username && !url.password;
+    } catch {return false;}
+};
 
 export function isPresentationEnvelope(data) {
     if (data && typeof data === 'object' && typeof data.kind === 'string') return data.kind.startsWith('presentation.');
@@ -71,7 +78,7 @@ const randomToken = cryptoObject => {
 // Desk-side v1 receiver. It owns no Trust, Grant, Session, or Resource capability.
 export function createPresentationReceiver({channel, peerOrigin, peerWindow, documentToken, router, send,
     deskId, changed = () => {}, cryptoObject = crypto}) {
-    if (!token(channel) || !peerOrigin || !peerWindow || !token(documentToken) ||
+    if (!token(channel) || !httpsOrigin(peerOrigin) || !peerWindow || !token(documentToken) ||
         typeof deskId !== 'string' || !deskId || !router || typeof send !== 'function')
         throw Error('Invalid Presentation receiver dependencies');
     let closed = false, discovered = false, highestSequence = 0, lastCommand = null, applyingPresentation = false;
@@ -180,10 +187,14 @@ export const presentationMessageRoutes = routesText;
 /** Listen for direct Office-to-Desk presentation discovery on the pinned parent boundary. */
 export function connectPresentationWindow({windowObject = globalThis.window, router, deskId,
     trustedOfficeOrigins = [], cryptoObject = globalThis.crypto, changed = () => {}}) {
-    if (!windowObject?.addEventListener || !windowObject.parent || windowObject.parent === windowObject ||
-        !router || typeof deskId !== 'string') throw Error('Invalid Desk Presentation window');
+    if (!windowObject?.addEventListener || !windowObject.parent || !router || typeof deskId !== 'string')
+        throw Error('Invalid Desk Presentation window');
+    if (windowObject.parent === windowObject) return Object.freeze({documentToken:null, close() {}, renewChannel() {return false;}});
+    if (!Array.isArray(trustedOfficeOrigins) || trustedOfficeOrigins.some(origin => !httpsOrigin(origin)))
+        throw Error('Invalid Desk Presentation origins');
     const documentToken = randomToken(cryptoObject), peerWindow = windowObject.parent;
-    let receiver = null, pinnedOrigin = null, pinnedChannel = null, closed = false;
+    let receiver = null, pinnedOrigin = null, pinnedChannel = null, closed = false, everBound = false,
+        renewalArmed = false, resetSequence = null, previousChannel = null;
     const listener = event => {
         if (closed || event.source !== peerWindow || !trustedOfficeOrigins.includes(event.origin) ||
             typeof event.data !== 'string' || new TextEncoder().encode(event.data).byteLength > maxBytes) return;
@@ -196,17 +207,33 @@ export function connectPresentationWindow({windowObject = globalThis.window, rou
             receiver.accept(event);
             return;
         }
+        if (everBound && !renewalArmed) return;
         if (!exact(message, 'channel,kind,pv,request') || message.kind !== 'presentation.discover' || !token(message.request)) return;
-        if (!receiver) {
-            pinnedOrigin = event.origin; pinnedChannel = message.channel;
-            receiver = createPresentationReceiver({channel:pinnedChannel, peerOrigin:pinnedOrigin, peerWindow,
-                documentToken, deskId, router, cryptoObject, changed,
-                send:(bytes, targetOrigin) => peerWindow.postMessage(bytes, targetOrigin)});
-        }
-        receiver.accept(event);
+        if (renewalArmed && message.channel === previousChannel) return;
+        pinnedOrigin = event.origin; pinnedChannel = message.channel;
+        receiver = createPresentationReceiver({channel:pinnedChannel, peerOrigin:pinnedOrigin, peerWindow,
+            documentToken, deskId, router, cryptoObject, changed,
+            send:(bytes, targetOrigin) => peerWindow.postMessage(bytes, targetOrigin)});
+        const currentReceiver = receiver;
+        const pendingReset = renewalArmed ? resetSequence : null;
+        everBound = true; renewalArmed = false; resetSequence = null; previousChannel = null;
+        if (pendingReset) void pendingReset.then(() => {
+            if (!closed && receiver === currentReceiver) currentReceiver.accept(event);
+        });
+        else currentReceiver.accept(event);
     };
     windowObject.addEventListener('message', listener);
-    return Object.freeze({documentToken, close() {
+    return Object.freeze({documentToken, renewChannel() {
+        if (closed || windowObject.parent !== peerWindow) return false;
+        // Keep the binding invalidated by the first reset until its fresh channel arrives.
+        if (renewalArmed) return true;
+        previousChannel = pinnedChannel;
+        receiver?.close(); receiver = null; pinnedOrigin = null; pinnedChannel = null;
+        renewalArmed = true;
+        resetSequence = router.resetPresentationSequence?.() ?? Promise.resolve();
+        try {changed(Object.freeze({type:'channel-reset', document:documentToken}));} catch {}
+        return true;
+    }, close() {
         if (closed) return;
         closed = true; windowObject.removeEventListener('message', listener); receiver?.close(); receiver = null;
     }});

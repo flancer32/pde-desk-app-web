@@ -9,6 +9,7 @@ export declare function createDeskRouter(options?:Readonly<{
     start():RouteSnapshot;
     navigate(route:DeskRoute):Promise<Readonly<{status:string; code?:string; route:DeskRoute|null; revision:number}>>;
     apply(route:string, options:Readonly<{expectedRevision:number; sequence:number}>):Promise<Readonly<{status:string; code?:string; route:DeskRoute|null; revision:number}>>;
+    resetPresentationSequence():Promise<void>;
     subscribe(listener:(snapshot:RouteSnapshot, source:string)=>void):()=>boolean;
     readonly state:RouteSnapshot;
     close():void;

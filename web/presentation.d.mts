@@ -22,5 +22,5 @@ export declare function connectPresentationWindow(options:Readonly<{
     trustedOfficeOrigins?:readonly string[];
     cryptoObject?:Crypto;
     changed?:(event:Readonly<Record<string,unknown> & {type:string}>)=>void;
-}>):Readonly<{documentToken:string;close():void}>;
+}>):Readonly<{documentToken:string|null;renewChannel():boolean;close():void}>;
 export declare const presentationMessageRoutes:string;

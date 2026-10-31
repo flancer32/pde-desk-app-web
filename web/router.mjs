@@ -95,7 +95,11 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         });
     }
 
-    return Object.freeze({start, navigate, apply,
+    function resetPresentationSequence() {
+        return enqueue(() => {lastSequence = 0;});
+    }
+
+    return Object.freeze({start, navigate, apply, resetPresentationSequence,
         subscribe(listener) {if (typeof listener !== 'function') throw Error('Listener must be a function'); listeners.add(listener); return () => listeners.delete(listener);},
         get state() {return snapshot();},
         close() {if (closed) return; closed = true; windowObject.removeEventListener('popstate', onPopState);

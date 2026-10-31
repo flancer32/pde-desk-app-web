@@ -38,10 +38,23 @@ async function start() {
         approveAttachment, announceAvailability:false});
     render();
     status.textContent = 'Desk is available. Attachments, Gate trust and local Policies are configured independently.';
-    presentationWindow = connectPresentationWindow({router, deskId:application.desk.deskId,
-        trustedOfficeOrigins:config.trustedOfficeOrigins, changed:event => {
-            if (event.type === 'ready') status.textContent = 'Presentation discovered. Attachment and Gate connection remain independent.';
-        }});
+    try {
+        presentationWindow = connectPresentationWindow({router, deskId:application.desk.deskId,
+            trustedOfficeOrigins:config.trustedOfficeOrigins, changed:event => {
+                if (event.type === 'ready') status.textContent = 'Presentation discovered. Attachment and Gate connection remain independent.';
+            }});
+    } catch {
+        // Invalid/legacy HTTP embedding configuration disables only presentation;
+        // it must not prevent standalone or local Desk administration startup.
+        presentationWindow = Object.freeze({documentToken:null,renewChannel:()=>false,close() {}});
+        status.textContent = 'Desk is available. Presentation is unavailable because its configured Office origin is not HTTPS.';
+    }
+    const renewPresentation = document.getElementById('renew-presentation');
+    renewPresentation.disabled = window.parent === window || !presentationWindow.documentToken || !config.trustedOfficeOrigins.length;
+    renewPresentation.onclick = () => {
+        if (!presentationWindow.renewChannel()) return;
+        status.textContent = 'Presentation channel reset. Choose Renew in Office to rediscover; Desk services and installation remain running.';
+    };
     application.announceAvailability();
     document.getElementById('trust-gate').onclick = async () => {
         try {
