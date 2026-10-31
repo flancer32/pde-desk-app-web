@@ -2,6 +2,7 @@ import Container from '@teqfw/di';
 import {adapters, defaultExposition, presentation} from './resource-application.mjs';
 import config from './desk-config.mjs';
 import {createDeskRouter} from './router.mjs';
+import {connectPresentationWindow} from './presentation.mjs';
 
 const status = document.getElementById('status');
 const stateView = document.getElementById('state');
@@ -9,6 +10,8 @@ const details = document.getElementById('installation');
 const publicKey = document.getElementById('public-key');
 const title = document.getElementById('title');
 let application;
+let router;
+let presentationWindow;
 function render() {
     if (!application) return;
     const state = application.desk.snapshot();
@@ -25,16 +28,21 @@ const approveAttachment = async ({office, desk, origin, publicJwk, continuity}) 
 };
 async function start() {
     title.textContent = presentation?.branding?.title ?? 'PDE Desk';
+    router = createDeskRouter({changed: ({route}) => {
+        for (const view of document.querySelectorAll('[data-route-view]')) view.hidden = view.dataset.routeView !== route;
+    }});
+    router.start();
     const container = new Container({namespaces: [{prefix:'Pde_Desk_Web_', target:new URL('../src/', import.meta.url).href, defaultExt:'.mjs'}]});
     const composition = await container.get('Pde_Desk_Web_Application$');
     application = await composition.start({adapters, defaultExposition, trustedOfficeOrigins: config.trustedOfficeOrigins,
-        approveAttachment});
+        approveAttachment, announceAvailability:false});
     render();
     status.textContent = 'Desk is available. Attachments, Gate trust and local Policies are configured independently.';
-    const router = createDeskRouter({changed: ({route}) => {
-        for (const view of document.querySelectorAll('[data-route-view]')) view.hidden = view.dataset.routeView !== route;
-    }});
-    await router.start();
+    presentationWindow = connectPresentationWindow({router, deskId:application.desk.deskId,
+        trustedOfficeOrigins:config.trustedOfficeOrigins, changed:event => {
+            if (event.type === 'ready') status.textContent = 'Presentation discovered. Attachment and Gate connection remain independent.';
+        }});
+    application.announceAvailability();
     document.getElementById('trust-gate').onclick = async () => {
         try {
             if (!sensitive()) throw Error('Open the Desk directly to approve Gate trust');
@@ -52,6 +60,6 @@ async function start() {
         } catch (error) {status.textContent = error.message;}
     };
     document.getElementById('refresh').onclick = render;
-    window.addEventListener('pagehide', () => {application.close(); router.close();}, {once: true});
+    window.addEventListener('pagehide', () => {presentationWindow.close(); application.close(); router.close();}, {once: true});
 }
 void start().catch(() => {status.textContent = 'Desk initialization failed. Storage and signing must be available.';});

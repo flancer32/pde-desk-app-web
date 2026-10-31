@@ -1,0 +1,10 @@
+{
+  "unitTests": {
+    "exclusions": [
+      {"path": "src/Assets.mjs", "reason": "Node-only asset delivery composition; public delivery integration owns its assembled behavior."},
+      {"path": "src/DevelopmentHost.mjs", "reason": "Node-only development host composition; public delivery integration owns the assembled server behavior."},
+      {"path": "src/ProductionHost.mjs", "reason": "Node-only production host composition; public delivery integration owns the assembled server behavior."},
+      {"path": "src/Start.mjs", "reason": "Node-only process and delivery composition entrypoint; public delivery integration owns assembled behavior."}
+    ]
+  }
+}

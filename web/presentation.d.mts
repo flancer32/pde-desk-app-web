@@ -5,6 +5,7 @@ export declare function createPresentationReceiver(options:Readonly<{
     peerOrigin:string;
     peerWindow:Window;
     documentToken:string;
+    deskId:string;
     router:ReturnType<typeof import('./router.mjs').createDeskRouter>;
     send:(bytes:string,targetOrigin:string)=>void;
     changed?:(event:Readonly<Record<string,unknown> & {type:string}>)=>void;
@@ -12,6 +13,14 @@ export declare function createPresentationReceiver(options:Readonly<{
 }>):Readonly<{
     accept(event:MessageEvent):boolean;
     close():void;
-    readonly state:Readonly<{document:string;negotiated:boolean;highestSequence:number}>;
+    readonly state:Readonly<{document:string;discovered:boolean;highestSequence:number}>;
 }>;
+export declare function connectPresentationWindow(options:Readonly<{
+    windowObject?:Window;
+    router:ReturnType<typeof import('./router.mjs').createDeskRouter>;
+    deskId:string;
+    trustedOfficeOrigins?:readonly string[];
+    cryptoObject?:Crypto;
+    changed?:(event:Readonly<Record<string,unknown> & {type:string}>)=>void;
+}>):Readonly<{documentToken:string;close():void}>;
 export declare const presentationMessageRoutes:string;

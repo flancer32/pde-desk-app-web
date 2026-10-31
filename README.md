@@ -12,7 +12,7 @@ const host = await startDevelopment({trustedOfficeOrigins: ['http://127.0.0.1:30
 // host.origin is the loopback HTTP address; await host.close() stops delivery.
 ```
 
-`./production-host` retains strict HTTPS public origin and trusted ancestor configuration. `./assets` exposes the closed browser asset map, `./router` and `./presentation` expose local routing/presentation capabilities. Presentation v1 is not currently interoperable with the Office implementation (F14); it is not an Invocation preflight. No cross-component runtime imports, old Mount machinery or compatibility facades are provided.
+`./production-host` retains strict HTTPS public origin and trusted ancestor configuration. `./assets` exposes the closed browser asset map, `./router` and `./presentation` expose local routing/presentation capabilities. The browser composition answers direct Office discovery and supports the closed Standard Desk Presentation Protocol v1 envelopes, including `deskId`, all five standard routes, navigation results and active-route observations. Presentation is independent of attachment and Gate connectivity and is not an Invocation preflight. No cross-component runtime imports, old Mount machinery or compatibility facades are provided.
 
 Use coordinated sibling checkouts for current private development and matching `package-lock.json`; public imports remain package-facing. Run `npm test`, `npm run typecheck` and `teqfw-platform .`; ESM checks select DI components and report intentional Node composition exceptions separately.
 

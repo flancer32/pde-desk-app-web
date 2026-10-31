@@ -81,28 +81,6 @@
           }
         ]
       }
-    },
-    "platform": {
-      "unitTests": {
-        "exclusions": [
-          {
-            "path": "src/Assets.mjs",
-            "reason": "Node-only application composition entrypoint using native server/file capabilities; the public delivery integration test owns assembled behavior."
-          },
-          {
-            "path": "src/DevelopmentHost.mjs",
-            "reason": "Node-only application composition entrypoint using native server/file capabilities; the public delivery integration test owns assembled behavior."
-          },
-          {
-            "path": "src/ProductionHost.mjs",
-            "reason": "Node-only application composition entrypoint using native server/file capabilities; the public delivery integration test owns assembled behavior."
-          },
-          {
-            "path": "src/Start.mjs",
-            "reason": "Node-only application composition entrypoint using native server/file capabilities; the public delivery integration test owns assembled behavior."
-          }
-        ]
-      }
     }
   },
   "dependencies": {

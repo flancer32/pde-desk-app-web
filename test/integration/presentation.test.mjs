@@ -11,17 +11,18 @@ function fakeWindow() {
     documentObject:{addEventListener:(name,fn)=>documentListeners.set(name,fn),removeEventListener:name=>documentListeners.delete(name)}};
 }
 
-test('Desk Presentation v1 negotiates and applies navigation in sequence without authority effects', async () => {
+test('Desk Presentation v1 discovers and applies navigation in sequence without authority effects', async () => {
     const env = fakeWindow(), peer = {}, sent = [], events = [];
-    const channel = 'C'.repeat(43), document = 'D'.repeat(42)+'A', discoverRequest = 'R'.repeat(42)+'A', navigateRequest = 'N'.repeat(42)+'A';
+    const channel = 'C'.repeat(42)+'A', document = 'D'.repeat(42)+'A', discoverRequest = 'R'.repeat(42)+'A', navigateRequest = 'N'.repeat(42)+'A';
     const router = createDeskRouter(/** @type {any} */ (env)); router.start();
     const receiver = createPresentationReceiver({channel, peerOrigin:'https://office.example',
-        peerWindow:/** @type {any} */ (peer), documentToken:document, router, send:(bytes, origin)=>{assert.equal(origin,'https://office.example');sent.push(JSON.parse(bytes));},
+        peerWindow:/** @type {any} */ (peer), documentToken:document, deskId:'desk-installation', router,
+        send:(bytes, origin)=>{assert.equal(origin,'https://office.example');sent.push(JSON.parse(bytes));},
         changed:event=>events.push(event), cryptoObject:/** @type {any} */ ({getRandomValues(bytes){bytes.fill(5);return bytes;}})});
     const deliver = message => receiver.accept(/** @type {any} */ ({source:peer,origin:'https://office.example',data:JSON.stringify(message)}));
-    deliver({kind:'presentation.discover',pv:1,channel,request:discoverRequest,versions:[1]});
+    deliver({kind:'presentation.discover',pv:1,channel,request:discoverRequest});
     assert.deepEqual(sent[0], {kind:'presentation.ready',pv:1,channel,request:discoverRequest,
-        document,versions:[1],version:1,status:'ready',routes:['/connect','/monitor','/settings','/dashboard','/about'],route:'/connect',revision:0});
+        document,deskId:'desk-installation',status:'ready',routes:['/connect','/monitor','/settings','/dashboard','/about'],route:'/connect',revision:0});
     deliver({kind:'presentation.navigate',pv:1,channel,document,request:navigateRequest,
         sequence:1,expectedRevision:0,route:'/monitor'});
     await new Promise(resolve=>setImmediate(resolve));
@@ -39,13 +40,13 @@ test('Desk Presentation v1 negotiates and applies navigation in sequence without
 });
 
 test('History failure produces a correlated transition-failed result and receiver remains usable', async () => {
-    const env = fakeWindow(), peer = {}, sent = [], channel = 'C'.repeat(43), document = 'D'.repeat(42)+'A';
+    const env = fakeWindow(), peer = {}, sent = [], channel = 'C'.repeat(42)+'A', document = 'D'.repeat(42)+'A';
     const router = createDeskRouter(/** @type {any} */ (env)); router.start();
     const receiver = createPresentationReceiver({channel, peerOrigin:'https://office.example',
-        peerWindow:/** @type {any} */ (peer), documentToken:document, router,
+        peerWindow:/** @type {any} */ (peer), documentToken:document, deskId:'desk-installation', router,
         send:bytes=>sent.push(JSON.parse(bytes))});
     receiver.accept(/** @type {any} */ ({source:peer,origin:'https://office.example',data:JSON.stringify({
-        kind:'presentation.discover',pv:1,channel,request:'R'.repeat(42)+'A',versions:[1]})}));
+        kind:'presentation.discover',pv:1,channel,request:'R'.repeat(42)+'A'})}));
     const deliver = (sequence, revision, route) => receiver.accept(/** @type {any} */ ({source:peer,origin:'https://office.example',
         data:JSON.stringify({kind:'presentation.navigate',pv:1,channel,document,
             request:'N'.repeat(42)+(sequence === 1 ? 'A' : 'E'),sequence,expectedRevision:revision,route})}));
@@ -67,10 +68,10 @@ test('History failure produces a correlated transition-failed result and receive
 
 test('Desk Presentation rejects wrong channel, origin, source, document and duplicate fields without replies', () => {
     const env = fakeWindow(), peer = {}, sent = [], router = createDeskRouter(/** @type {any} */ (env)); router.start();
-    const channel = 'C'.repeat(43), document = 'D'.repeat(42)+'A', request = 'R'.repeat(42)+'A';
+    const channel = 'C'.repeat(42)+'A', document = 'D'.repeat(42)+'A', request = 'R'.repeat(42)+'A';
     const receiver = createPresentationReceiver({channel,peerOrigin:'https://office.example',peerWindow:/** @type {any} */ (peer),
-        documentToken:document,router,send:bytes=>sent.push(bytes)});
-    const discover = JSON.stringify({kind:'presentation.discover',pv:1,channel,request,versions:[1]});
+        documentToken:document,deskId:'desk-installation',router,send:bytes=>sent.push(bytes)});
+    const discover = JSON.stringify({kind:'presentation.discover',pv:1,channel,request});
     assert.equal(isPresentationEnvelope({kind:'presentation.malformed'}),true,
         'structured-clone Presentation traffic is isolated from the Wire validator');
     receiver.accept(/** @type {any} */ ({source:{},origin:'https://office.example',data:discover}));
@@ -78,5 +79,11 @@ test('Desk Presentation rejects wrong channel, origin, source, document and dupl
     receiver.accept(/** @type {any} */ ({source:peer,origin:'https://office.example',data:discover.replace('"pv":1','"pv":1,"pv":1')}));
     receiver.accept(/** @type {any} */ ({source:peer,origin:'https://office.example',data:JSON.stringify({...JSON.parse(discover),channel:'X'.repeat(43)})}));
     assert.equal(sent.length,0);
+    receiver.accept(/** @type {any} */ ({source:peer,origin:'https://office.example',data:discover}));
+    const readyCount = sent.length;
+    receiver.accept(/** @type {any} */ ({source:peer,origin:'https://office.example',data:JSON.stringify({kind:'presentation.navigate',
+        pv:1,channel,document:'E'.repeat(42)+'A',request:'N'.repeat(42)+'A',sequence:1,expectedRevision:0,route:'/monitor'})}));
+    assert.equal(sent.length,readyCount,'wrong document token receives no response');
+    assert.deepEqual(router.state,{route:'/connect',revision:0});
     receiver.close(); router.close();
 });

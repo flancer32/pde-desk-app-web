@@ -1,6 +1,6 @@
 /** Attachments authenticate both browser installations before opening the Core channel. */
 export function installOfficeBridge({desk, identity, windowObject = window, trustedOfficeOrigins = [], approveAttachment,
-    crypto = globalThis.crypto, proofTimeoutMs = 15000}) {
+    crypto = globalThis.crypto, proofTimeoutMs = 15000, announceAvailability = true}) {
     if (typeof approveAttachment !== 'function' || !identity?.privateKey || identity.publicJwk?.kty !== 'OKP' ||
         identity.publicJwk?.crv !== 'Ed25519' || typeof identity.publicJwk.x !== 'string' || identity.publicJwk.d !== undefined)
         throw Error('Person approval and persistent Desk signing identity required');
@@ -123,8 +123,11 @@ export function installOfficeBridge({desk, identity, windowObject = window, trus
         void accept(event);
     };
     windowObject.addEventListener('message', listener);
-    if (windowObject.parent !== windowObject) for (const origin of trustedOfficeOrigins)
-        windowObject.parent.postMessage?.({type:'pde.desk.available'}, origin);
+    const announce = () => {
+        if (windowObject.parent !== windowObject) for (const origin of trustedOfficeOrigins)
+            windowObject.parent.postMessage?.({type:'pde.desk.available'}, origin);
+    };
+    if (announceAvailability) announce();
     return {close() {
         closed = true; windowObject.removeEventListener('message', listener);
         for (const {port, delivery} of bindings.values()) {desk.closeCommunication(delivery); port.close();}
@@ -134,5 +137,5 @@ export function installOfficeBridge({desk, identity, windowObject = window, trus
             attempt.port.close();
         }
         attempts.clear();
-    }};
+    }, announceAvailability:announce};
 }

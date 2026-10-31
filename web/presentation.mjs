@@ -70,20 +70,22 @@ const randomToken = cryptoObject => {
 
 // Desk-side v1 receiver. It owns no Trust, Grant, Session, or Resource capability.
 export function createPresentationReceiver({channel, peerOrigin, peerWindow, documentToken, router, send,
-    changed = () => {}, cryptoObject = crypto}) {
-    if (typeof channel !== 'string' || !peerOrigin || !peerWindow || !token(documentToken) ||
-        !router || typeof send !== 'function') throw Error('Invalid Presentation receiver dependencies');
-    let closed = false, negotiated = false, highestSequence = 0, lastCommand = null, applyingPresentation = false;
+    deskId, changed = () => {}, cryptoObject = crypto}) {
+    if (!token(channel) || !peerOrigin || !peerWindow || !token(documentToken) ||
+        typeof deskId !== 'string' || !deskId || !router || typeof send !== 'function')
+        throw Error('Invalid Presentation receiver dependencies');
+    let closed = false, discovered = false, highestSequence = 0, lastCommand = null, applyingPresentation = false;
     const seenRequests = new Set();
     let deferredState = null;
     const report = (type, detail = {}) => {try {/** @type {Function} */ (changed)(Object.freeze({type, ...detail}));} catch {}};
     const state = () => router.state;
     const transmit = message => {
         if (closed) return;
-        send(JSON.stringify({kind:message.kind, pv:1, channel, ...message}), peerOrigin);
+        try {send(JSON.stringify({kind:message.kind, pv:1, channel, ...message}), peerOrigin);}
+        catch {report('unavailable', {reason:'send-failed'});}
     };
     const emitState = snapshot => {
-        if (!negotiated || closed) return;
+        if (!discovered || closed) return;
         transmit({kind:'presentation.state', document:documentToken, route:snapshot.route, revision:snapshot.revision});
     };
     const unsubscribe = router.subscribe((snapshot, source) => {
@@ -91,21 +93,14 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
         else emitState(snapshot);
     });
 
-    function ready(request, versions) {
-        if (!token(request) || !Array.isArray(versions) || versions.length < 1 || versions.length > 8 ||
-            seenRequests.has(request) ||
-            versions.some((version, index) => !Number.isSafeInteger(version) || version < 1 || index && version <= versions[index - 1])) return;
+    function ready(request) {
+        if (!token(request) || seenRequests.has(request)) return;
         seenRequests.add(request);
-        const supported = versions.filter(version => version === 1);
         const active = state();
-        const common = supported.at(-1) ?? null;
-        negotiated = common !== null;
-        transmit({kind:'presentation.ready', request, document:documentToken, versions:[1], version:common,
-            status:common === null ? 'unsupported' : 'ready',
-            routes:common === null ? [] : [...DESK_ROUTES],
-            route:common === null ? null : active.route,
-            revision:common === null ? 0 : active.revision});
-        report('ready', {version:common, document:documentToken});
+        discovered = true;
+        transmit({kind:'presentation.ready', request, document:documentToken, deskId, status:'ready',
+            routes:[...DESK_ROUTES], route:active.route, revision:active.revision});
+        report('ready', {deskId, document:documentToken});
     }
 
     function result(request, sequence, status, code, snapshot) {
@@ -165,19 +160,54 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
         if (!message || typeof message.kind !== 'string' || !message.kind.startsWith('presentation.')) return false;
         if (message.pv !== 1 || message.channel !== channel) return true;
         if (message.kind === 'presentation.discover') {
-            if (!exact(message, 'channel,kind,pv,request,versions')) return true;
-            ready(message.request, message.versions);
+            if (!exact(message, 'channel,kind,pv,request')) return true;
+            ready(message.request);
         } else if (message.kind === 'presentation.navigate') {
             if (!exact(message, 'channel,document,expectedRevision,kind,pv,request,route,sequence')) return true;
             if (!token(message.document) || message.document !== documentToken) return true;
-            if (!negotiated) return true;
+            if (!discovered) return true;
             void navigate(message);
         }
         return true;
     }
 
     function close() {if (closed) return; closed = true; unsubscribe(); deferredState = null; lastCommand = null; report('unavailable');}
-    return Object.freeze({accept, close, get state() {return Object.freeze({document:documentToken, negotiated, highestSequence});}});
+    return Object.freeze({accept, close, get state() {return Object.freeze({document:documentToken, discovered, highestSequence});}});
 }
 
 export const presentationMessageRoutes = routesText;
+
+/** Listen for direct Office-to-Desk presentation discovery on the pinned parent boundary. */
+export function connectPresentationWindow({windowObject = globalThis.window, router, deskId,
+    trustedOfficeOrigins = [], cryptoObject = globalThis.crypto, changed = () => {}}) {
+    if (!windowObject?.addEventListener || !windowObject.parent || windowObject.parent === windowObject ||
+        !router || typeof deskId !== 'string') throw Error('Invalid Desk Presentation window');
+    const documentToken = randomToken(cryptoObject), peerWindow = windowObject.parent;
+    let receiver = null, pinnedOrigin = null, pinnedChannel = null, closed = false;
+    const listener = event => {
+        if (closed || event.source !== peerWindow || !trustedOfficeOrigins.includes(event.origin) ||
+            typeof event.data !== 'string' || new TextEncoder().encode(event.data).byteLength > maxBytes) return;
+        let message;
+        try {message = JSON.parse(event.data);} catch {return;}
+        if (!message || Array.isArray(message) || typeof message !== 'object' ||
+            message.pv !== 1 || !token(message.channel)) return;
+        if (receiver) {
+            if (event.origin !== pinnedOrigin || message.channel !== pinnedChannel) return;
+            receiver.accept(event);
+            return;
+        }
+        if (!exact(message, 'channel,kind,pv,request') || message.kind !== 'presentation.discover' || !token(message.request)) return;
+        if (!receiver) {
+            pinnedOrigin = event.origin; pinnedChannel = message.channel;
+            receiver = createPresentationReceiver({channel:pinnedChannel, peerOrigin:pinnedOrigin, peerWindow,
+                documentToken, deskId, router, cryptoObject, changed,
+                send:(bytes, targetOrigin) => peerWindow.postMessage(bytes, targetOrigin)});
+        }
+        receiver.accept(event);
+    };
+    windowObject.addEventListener('message', listener);
+    return Object.freeze({documentToken, close() {
+        if (closed) return;
+        closed = true; windowObject.removeEventListener('message', listener); receiver?.close(); receiver = null;
+    }});
+}
