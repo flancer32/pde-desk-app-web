@@ -5,7 +5,7 @@
  * @param {Function} deps.findPackageJSON
  * @param {typeof import('node:path')} deps.path
  * @param {Function} deps.fileURLToPath
- * @returns {object} */
+ * @returns {Pde_Desk_Web_Assets} */
 export default function Assets({readFile,findPackageJSON,path,fileURLToPath}) {
 const ownRoot = path.dirname(fileURLToPath(import.meta.url));
 /** @param {string} name @returns {string} */
@@ -21,7 +21,7 @@ function staticSources(sourceFactory) {
     ];
 }
 /** Public Node-only asset delivery. Cross-component runtime internals are never imported. */
-/** @returns {object} */
+/** @returns {Pde_Desk_Web_AssetUrlInventory} */
 function assetUrls() {
     return new Map([
         ['/', new URL('../web/desk.html', import.meta.url)],

@@ -10,6 +10,15 @@ declare global {type Pde_Desk_Web_PackageInfo = import('./src/PackageInfo.mjs').
 export {createDeskApplication} from './web/Application.mjs';
 
 declare global {
+    interface Pde_Desk_Web_AssetUrlInventory extends Iterable<[string,URL]> {
+        has(path:string):boolean;
+        set(path:string,url:URL):this;
+    }
+    interface Pde_Desk_Web_Assets {
+        assetUrls():Pde_Desk_Web_AssetUrlInventory;
+        deliveryAssets(applicationAssets?:Map<string,URL>):Promise<Map<string,{body:Uint8Array|string;type?:string}>>;
+        staticSources(sourceFactory:{create(data:object):unknown}):unknown[];
+    }
     type Pde_Desk_Web_WireModule = typeof import('@flancer32/pde-wire');
     type Pde_Desk_Web_DeskModule = typeof import('@flancer32/pde-desk-core');
     type Pde_Desk_Web_ApplicationModule = typeof import('./web/Application.mjs');

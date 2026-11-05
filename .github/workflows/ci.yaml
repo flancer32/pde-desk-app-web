@@ -1,0 +1,37 @@
+name: Package CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - name: Install the sibling package graph
+        env:
+          GH_PAT: ${{ secrets.PDE_PACKAGES_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ -n "$GH_PAT" ]] || { echo 'Set PDE_PACKAGES_READ_TOKEN with read access to sibling repositories.' >&2; exit 1; }
+          git config --global url.https://github.com/.insteadOf ssh://git@github.com/
+          AUTH="$(printf 'x-access-token:%s' "$GH_PAT" | base64 -w0)"
+          echo "::add-mask::$AUTH"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $AUTH"
+          npm install --ignore-scripts --install-links=true --package-lock=true
+      - name: Test package
+        run: npm test
+      - name: Typecheck package
+        run: npm run typecheck

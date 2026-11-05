@@ -1,7 +1,4 @@
-import {DESK_ROUTES} from './router.mjs';
-
 const maxBytes = 4096;
-const routesText = DESK_ROUTES.join(',');
 const token = value => typeof value === 'string' && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value);
 const integer = value => Number.isSafeInteger(value) && value >= 0;
 const httpsOrigin = value => {
@@ -77,10 +74,10 @@ const randomToken = cryptoObject => {
 };
 
 // Desk-side v1 receiver. It owns no Trust, Grant, Session, or Resource capability.
-export function createPresentationReceiver({channel, peerOrigin, peerWindow, documentToken, router, send,
+export function createPresentationReceiver({channel, peerOrigin, peerWindow, documentToken, router, routes, send,
     deskId, bindingId, changed = () => {}, cryptoObject = crypto}) {
     if (!token(channel) || !httpsOrigin(peerOrigin) || !peerWindow || !token(documentToken) ||
-        typeof deskId !== 'string' || !deskId || !router || typeof send !== 'function')
+        typeof deskId !== 'string' || !deskId || !router || !Array.isArray(routes) || typeof send !== 'function')
         throw Error('Invalid Presentation receiver dependencies');
     let closed = false, discovered = false, highestSequence = 0, lastCommand = null, applyingPresentation = false;
     const seenRequests = new Set();
@@ -107,7 +104,7 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
         const active = state();
         discovered = true;
         transmit({kind:'presentation.ready', request, document:documentToken, deskId, status:'ready',
-            routes:[...DESK_ROUTES], route:active.route, revision:active.revision});
+            routes:[...routes], route:active.route, revision:active.revision});
         report('ready', {deskId, document:documentToken});
     }
 
@@ -138,7 +135,7 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
         lastCommand = command;
         command.promise = (async () => {
             let response;
-            if (!DESK_ROUTES.includes(route)) response = result(request, sequence, 'rejected', 'invalid-route', state());
+            if (!routes.includes(route)) response = result(request, sequence, 'rejected', 'invalid-route', state());
             else if (expectedRevision !== state().revision) response = result(request, sequence, 'rejected', 'stale-state', state());
             else {
                 applyingPresentation = true;
@@ -183,15 +180,13 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
     return Object.freeze({accept, close, get state() {return Object.freeze({document:documentToken, discovered, highestSequence});}});
 }
 
-export const presentationMessageRoutes = routesText;
-
 /** Listen for direct Office-to-Desk presentation discovery on the pinned parent boundary. */
 export function connectPresentationWindow({windowObject = globalThis.window, router, deskId,
-    trustedOfficeOrigins = [], cryptoObject = globalThis.crypto, changed = () => {}}) {
+    routes, trustedOfficeOrigins = [], cryptoObject = globalThis.crypto, changed = () => {}}) {
     if (!windowObject?.addEventListener || !windowObject.parent || !router || typeof deskId !== 'string')
         throw Error('Invalid Desk Presentation window');
     if (windowObject.parent === windowObject) return Object.freeze({documentToken:null, close() {}, renewChannel() {return false;}});
-    if (typeof router.invalidatePresentationBinding !== 'function' || typeof router.beginPresentationBinding !== 'function' ||
+    if (!Array.isArray(routes) || typeof router.invalidatePresentationBinding !== 'function' || typeof router.beginPresentationBinding !== 'function' ||
         !Array.isArray(trustedOfficeOrigins) || trustedOfficeOrigins.some(origin => !httpsOrigin(origin)))
         throw Error('Invalid Desk Presentation origins');
     const documentToken = randomToken(cryptoObject), peerWindow = windowObject.parent;
@@ -214,7 +209,7 @@ export function connectPresentationWindow({windowObject = globalThis.window, rou
         pinnedOrigin = event.origin; pinnedChannel = message.channel;
         const binding = router.beginPresentationBinding();
         receiver = createPresentationReceiver({channel:pinnedChannel, peerOrigin:pinnedOrigin, peerWindow,
-            documentToken, deskId, router, bindingId:binding.bindingId, cryptoObject, changed,
+            documentToken, deskId, router, routes, bindingId:binding.bindingId, cryptoObject, changed,
             send:(bytes, targetOrigin) => peerWindow.postMessage(bytes, targetOrigin)});
         const currentReceiver = receiver;
         everBound = true; renewalArmed = false; previousChannel = null;

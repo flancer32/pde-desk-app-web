@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDeskRouter} from '../../web/router.mjs';
-import {connectPresentationWindow, createPresentationReceiver, isPresentationEnvelope} from '../../web/presentation.mjs';
+import {DESK_ROUTES, createDeskRouter} from '../../web/router.mjs';
+import {connectPresentationWindow as connectWindow, createPresentationReceiver as createReceiver, isPresentationEnvelope} from '../../web/presentation.mjs';
+const connectPresentationWindow = options => connectWindow({...options, routes:DESK_ROUTES});
+const createPresentationReceiver = options => createReceiver({...options, routes:DESK_ROUTES});
 
 function fakeWindow() {
     const location = {pathname:'/connect', origin:'https://desk.example', search:'', hash:''};

@@ -1,8 +1,6 @@
 import Container from '@teqfw/di';
 import {adapters, defaultExposition, presentation} from './resource-application.mjs';
 import config from './desk-config.mjs';
-import {createDeskRouter} from './router.mjs';
-import {connectPresentationWindow} from './presentation.mjs';
 
 const status = document.getElementById('status');
 const stateView = document.getElementById('state');
@@ -28,23 +26,28 @@ const approveAttachment = async ({office, desk, origin, publicJwk, continuity}) 
 };
 async function start() {
     title.textContent = presentation?.branding?.title ?? 'PDE Desk';
-    router = createDeskRouter({changed: ({route}) => {
-        for (const view of document.querySelectorAll('[data-route-view]')) view.hidden = view.dataset.routeView !== route;
-    }});
-    router.start();
     const container = new Container({namespaces: [
         {prefix:'Pde_Desk_Web_', target:new URL('/src/', import.meta.url).href, defaultExt:'.mjs'},
         {prefix:'Pde_Desk_Web_Browser_', target:new URL('/', import.meta.url).href, defaultExt:'.mjs'},
         {prefix:'Pde_Desk_Core_', target:new URL('/core/src/', import.meta.url).href, defaultExt:'.mjs'},
         {prefix:'Pde_Wire_', target:new URL('/wire/src/', import.meta.url).href, defaultExt:'.mjs'},
     ]});
+    const [createDeskRouter, connectPresentationWindow, routes] = await Promise.all([
+        container.get('Pde_Desk_Web_Browser_Router__createDeskRouter'),
+        container.get('Pde_Desk_Web_Browser_Presentation__connectPresentationWindow'),
+        container.get('Pde_Desk_Web_Browser_Router__DESK_ROUTES'),
+    ]);
+    router = createDeskRouter({changed: ({route}) => {
+        for (const view of document.querySelectorAll('[data-route-view]')) view.hidden = view.dataset.routeView !== route;
+    }});
+    router.start();
     const composition = await container.get('Pde_Desk_Web_Application$');
     application = await composition.start({adapters, defaultExposition, trustedOfficeOrigins: config.trustedOfficeOrigins,
         approveAttachment, announceAvailability:false});
     render();
     status.textContent = 'Desk is available. Attachments, Gate trust and local Policies are configured independently.';
     try {
-        presentationWindow = connectPresentationWindow({router, deskId:application.desk.deskId,
+        presentationWindow = connectPresentationWindow({router, routes, deskId:application.desk.deskId,
             trustedOfficeOrigins:config.trustedOfficeOrigins, changed:event => {
                 if (event.type === 'ready') status.textContent = 'Presentation discovered. Attachment and Gate connection remain independent.';
             }});
