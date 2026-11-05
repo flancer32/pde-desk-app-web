@@ -56,19 +56,21 @@
     "scripts/start.mjs"
   ],
   "scripts": {
-    "test": "node --test test/unit/*.test.mjs test/integration/*.test.mjs",
+    "test": "npm run check:imports && node --test test/unit/*.test.mjs test/integration/*.test.mjs",
     "typecheck": "tsc -p jsconfig.json --noEmit",
     "check:context": "adsm-ctx validate",
     "check:platform": "teqfw-platform .",
     "check:esm": "teqfw-esm-validator src/Application.mjs && teqfw-esm-validator src/PackageInfo.mjs",
     "pack:check": "npm pack --dry-run --ignore-scripts",
     "start": "node scripts/start.mjs",
-    "verify:fast": "node --test test/integration/attachment.test.mjs"
+    "verify:fast": "node --test test/integration/attachment.test.mjs",
+    "check:imports": "node scripts/check-imports.mjs"
   },
   "devDependencies": {
     "@teqfw/di": "latest",
     "@types/node": "latest",
-    "typescript": "latest"
+    "typescript": "latest",
+    "acorn": "^8.14.0"
   },
   "teqfw": {
     "fw": {

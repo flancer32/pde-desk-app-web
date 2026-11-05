@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import Assets from '../../src/Assets.mjs';
+test('asset provider rejects unapproved Resource paths and serves approved ones', async()=>{
+ const provider=Assets({readFile:async()=>Buffer.from('ok')});
+ await assert.rejects(provider.deliveryAssets(new Map([['/secret',new URL('file:///secret')]])),/Unsupported Resource asset/);
+ const assets=await provider.deliveryAssets(new Map([['/resource/Test.mjs',new URL('file:///test')]]));
+ assert.equal(assets.get('/resource/Test.mjs').body.toString(),'ok');
+ assert.match(assets.get('/').type,/text\/html/);
+});

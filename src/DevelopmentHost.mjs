@@ -1,9 +1,10 @@
-import http from 'node:http';
-import {createHash} from 'node:crypto';
-import {deliveryAssets} from './Assets.mjs';
+// @ts-check
+/** @namespace Pde_Desk_Web_DevelopmentHost @description Loopback Desk development host. */
+/** @param {any} deps */
+export default function DevelopmentHost({http,createHash,assetProvider}) {
 /** Explicit loopback development delivery; production HTTPS policy remains separate.
  * @param {{host?:string, port?:number, applicationAssets?:Map<string,URL>, trustedOfficeOrigins?:string[], assets?:Map<string,any>, application?:string, publicOrigin?:string}} [options] */
-export async function startDevelopment({host = '127.0.0.1', port = 0, applicationAssets = new Map(),
+async function startDevelopment({host = '127.0.0.1', port = 0, applicationAssets = new Map(),
     trustedOfficeOrigins = [], assets: suppliedAssets} = {}) {
     if (!['127.0.0.1','127.0.0.2','::1'].includes(host) || !Number.isInteger(port) || port < 0 || port > 65535)
         throw Error('Development delivery requires loopback host and a valid port');
@@ -11,7 +12,7 @@ export async function startDevelopment({host = '127.0.0.1', port = 0, applicatio
         try {const u = new URL(value);return u.origin !== value || !(['http:','https:'].includes(u.protocol)) ||
             !['localhost','127.0.0.1','127.0.0.2','[::1]'].includes(u.hostname);} catch {return true;}
     })) throw Error('Development Office origins must be explicit loopback origins');
-    const assets = suppliedAssets ?? await deliveryAssets(applicationAssets);
+    const assets = suppliedAssets ?? await assetProvider.deliveryAssets(applicationAssets);
     assets.set('/desk-config.mjs',{body:'export default '+JSON.stringify({trustedOfficeOrigins}),type:'text/javascript; charset=utf-8'});
     const map = Buffer.from(assets.get('/').body).toString().match(/<script type="importmap">([^<]+)<\/script>/)?.[1];
     if (!map) throw Error('Missing browser import map');
@@ -33,3 +34,7 @@ export async function startDevelopment({host = '127.0.0.1', port = 0, applicatio
     origin = `http://${host.includes(':') ? '['+host+']' : host}:${address.port}`;
     return {origin,async close() {server.closeAllConnections();await new Promise((resolve,reject)=>server.close(error=>error ? reject(error):resolve(undefined)));}};
 }
+
+return {startDevelopment};
+}
+export const __deps__ = Object.freeze({default:Object.freeze({http:'node:http__default',createHash:'node:crypto__createHash',assetProvider:'Pde_Desk_Web_Assets$'})});

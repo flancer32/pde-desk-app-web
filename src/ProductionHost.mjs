@@ -1,7 +1,8 @@
-// Shared PDE v3 browser delivery. It owns no Office, Gate, installation key or Consumer Access state.
-import http from 'node:http';
-import {createHash} from 'node:crypto';
-export async function startProduction({application = 'pde-desk-web', release = 'unpackaged',
+// @ts-check
+/** @namespace Pde_Desk_Web_ProductionHost @description Desk production delivery host. */
+/** @param {any} deps */
+export default function ProductionHost({http,createHash,assetProvider}) {
+async function startProduction({application = 'pde-desk-web', release = 'unpackaged',
     host = '127.0.0.2', port = 4060, publicOrigin, trustedOfficeOrigins = [],
     applicationAssets = new Map(), assets: suppliedAssets = undefined}) {
     const origin = new URL(publicOrigin);
@@ -11,7 +12,7 @@ export async function startProduction({application = 'pde-desk-web', release = '
         trustedOfficeOrigins.some(value => {try {const parsed = new URL(value); return parsed.origin !== value || parsed.protocol !== 'https:' || parsed.username || parsed.password;}
             catch {return true;}})) throw Error('Expected an explicit allowlist of exact HTTPS Office origins');
     if (!/^[a-z][a-z0-9-]+$/.test(application) || !/^(?:unpackaged|[a-f0-9]{40}-[1-9][0-9]*-[1-9][0-9]*)$/.test(release)) throw Error('Invalid application/release identity');
-    const assets = suppliedAssets ?? await (await import('./Assets.mjs')).deliveryAssets(applicationAssets);
+    const assets = suppliedAssets ?? await assetProvider.deliveryAssets(applicationAssets);
     assets.set('/desk-config.mjs', {body:'export default ' + JSON.stringify({trustedOfficeOrigins}), type:'text/javascript; charset=utf-8'});
     const html = Buffer.from(assets.get('/').body).toString();
     const map = html.match(/<script type="importmap">([^<]+)<\/script>/)?.[1];
@@ -50,3 +51,7 @@ export async function startProduction({application = 'pde-desk-web', release = '
         finally {clearTimeout(force);}
     }};
 }
+
+return {startProduction};
+}
+export const __deps__ = Object.freeze({default:Object.freeze({http:'node:http__default',createHash:'node:crypto__createHash',assetProvider:'Pde_Desk_Web_Assets$'})});

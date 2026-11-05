@@ -7,13 +7,15 @@ Browser composition injects public Wire/Core factories, adapters and runtime sto
 Public Node delivery:
 
 ```js
-import {startDevelopment} from '@flancer32/pde-desk-web/development-host';
-const host = await startDevelopment({trustedOfficeOrigins: ['http://127.0.0.1:3000']});
+import Container from '@teqfw/di';
+const container = new Container({namespaces:[{prefix:'Pde_Desk_Web_', target:new URL('.', import.meta.resolve('@flancer32/pde-desk-web/development-host')).href, defaultExt:'.mjs'}]});
+const development = await container.get('Pde_Desk_Web_DevelopmentHost$');
+const host = await development.startDevelopment({trustedOfficeOrigins: ['http://127.0.0.1:3000']});
 // host.origin is the loopback HTTP address; await host.close() stops delivery.
 ```
 
 `./production-host` retains strict HTTPS public origin and trusted ancestor configuration. `./assets` exposes the closed browser asset map, `./router` and `./presentation` expose local routing/presentation capabilities. The browser composition answers direct Office discovery and supports the closed Standard Desk Presentation Protocol v1 envelopes, including `deskId`, all five standard routes, navigation results and active-route observations. Presentation is independent of attachment and Gate connectivity and is not an Invocation preflight. No cross-component runtime imports, old Mount machinery or compatibility facades are provided.
 
-Use coordinated sibling checkouts for current private development and matching `package-lock.json`; public imports remain package-facing. Run `npm test`, `npm run typecheck` and `teqfw-platform .`; ESM checks select DI components and report intentional Node composition exceptions separately.
+Install current declared npm and GitHub dependencies with `npm install`; lockfiles are not retained. Run `npm test`, `npm run typecheck` and `teqfw-platform .`; `npm run check:imports` rejects static imports, re-exports and runtime dynamic imports throughout `src/`.
 
-Authored implementation stays under `src/` and browser runtime `web/`. `src/{Assets,DevelopmentHost,ProductionHost,Start}.mjs` are intentional Node-only composition entrypoints using static native imports; ESM component checks target `Application` and `PackageInfo`, while delivery integration verifies those composition paths. The platform metadata declares these exact non-DI composition exclusions.
+Authored implementation stays under `src/` and browser runtime `web/`. `src/{Assets,DevelopmentHost,ProductionHost,Start}.mjs` are Node-only DI components; delivery integration verifies their composition paths.

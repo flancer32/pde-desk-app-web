@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {startDevelopment} from '../../src/DevelopmentHost.mjs';
+import Container from '@teqfw/di';
+const container = new Container({namespaces:[{prefix:'Pde_Desk_Web_',target:new URL('../../src/',import.meta.url).href,defaultExt:'.mjs'}]});
+const {startDevelopment} = await container.get('Pde_Desk_Web_DevelopmentHost$');
 test('public development host starts the closed Browser app graph and restricts delivery',async()=>{
     const host=await startDevelopment({trustedOfficeOrigins:['http://127.0.0.1:3000']});
     try {

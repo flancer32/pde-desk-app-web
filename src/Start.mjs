@@ -1,7 +1,8 @@
-import {readFile} from 'node:fs/promises';
-import {createHash} from 'node:crypto';
-import {startProduction} from './ProductionHost.mjs';
-export async function startDelivery({application, root, applicationAssets = new Map(), defaultPort = 4060}) {
+// @ts-check
+/** @namespace Pde_Desk_Web_Start @description Starts Desk delivery. */
+/** @param {any} deps */
+export default function Start({readFile,createHash,production}) {
+async function startDelivery({application, root, applicationAssets = new Map(), defaultPort = 4060}) {
     let release = 'unpackaged', assets;
     try {
         const manifest = JSON.parse(await readFile(new URL('release.json', root), 'utf8'));
@@ -18,7 +19,7 @@ export async function startDelivery({application, root, applicationAssets = new 
         if (!assets.has('/')) throw Error('Missing packaged browser entry');
     } catch (error) {if (error.code !== 'ENOENT') throw error;}
     const trustedOfficeOrigins = process.env.TRUSTED_OFFICE_ORIGINS ? JSON.parse(process.env.TRUSTED_OFFICE_ORIGINS) : [];
-    const delivery = await startProduction({application, release, applicationAssets, assets, trustedOfficeOrigins,
+    const delivery = await production.startProduction({application, release, applicationAssets, assets, trustedOfficeOrigins,
         host: process.env.DELIVERY_HOST ?? '127.0.0.2', port: Number(process.env.DELIVERY_PORT ?? defaultPort),
         publicOrigin: process.env.DELIVERY_ORIGIN});
     console.log(`${application} delivery ${release}: ${delivery.origin}`);
@@ -27,3 +28,7 @@ export async function startDelivery({application, root, applicationAssets = new 
     });
     return delivery;
 }
+
+return {startDelivery};
+}
+export const __deps__ = Object.freeze({default:Object.freeze({readFile:'node:fs/promises__readFile',createHash:'node:crypto__createHash',production:'Pde_Desk_Web_ProductionHost$'})});

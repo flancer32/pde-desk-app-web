@@ -4,7 +4,7 @@
 - Template Version: `20260605`
 - Changed: `20261105`
 
-Node 24+, npm, installed adsm-ctx, teqfw-platform and teqfw-esm-validator. Explicit npm ci/bootstrap may fetch locked Git dependencies. Ordinary verification uses offline package installation from artifacts and installed dependency tarballs. No sibling checkout or GitHub request is required after installation.
+Node 24+, npm, installed adsm-ctx, teqfw-platform and teqfw-esm-validator. npm install resolves current declared npm and GitHub dependencies without a retained lockfile. Installed dependencies support ordinary offline verification.
 
 Browser code uses only qualified platform capabilities; Node delivery uses npm start for production; npm run start:dev isolates test Office arguments. .env remains ignored and secret-free; packed artifacts exclude ctx/, .agents/ and tests. Real deployment/browser field behavior and clock drift require separate qualification.
 

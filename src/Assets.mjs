@@ -1,6 +1,9 @@
-import {readFile} from 'node:fs/promises';
+// @ts-check
+/** @namespace Pde_Desk_Web_Assets @description Supplies Desk delivery assets. */
+/** @param {{readFile:typeof import('node:fs/promises').readFile}} deps */
+export default function Assets({readFile}) {
 /** Public Node-only asset delivery. Cross-component runtime internals are never imported. */
-export function assetUrls() {
+function assetUrls() {
     return new Map([
         ['/', new URL('../web/desk.html', import.meta.url)],
         ...['desk.mjs','application.mjs','attachment.mjs','storage.mjs','router.mjs','presentation.mjs',
@@ -18,7 +21,7 @@ export function assetUrls() {
         ['/teqfw-di.mjs', new URL('../dist/esm.js', import.meta.resolve('@teqfw/di'))],
     ]);
 }
-export async function deliveryAssets(applicationAssets = new Map()) {
+async function deliveryAssets(applicationAssets = new Map()) {
     const urls = assetUrls();
     for (const [path, file] of applicationAssets) {
         if (!['/resource-application.mjs','/resource.mjs','/definition.mjs','/avatar.webp'].includes(path) && !/^\/resource\/[A-Za-z]+\.mjs$/.test(path)) throw Error('Unsupported Resource asset');
@@ -29,3 +32,7 @@ export async function deliveryAssets(applicationAssets = new Map()) {
         path.endsWith('.css') ? 'text/css; charset=utf-8' : path.endsWith('.webp') ? 'image/webp' : 'text/javascript; charset=utf-8'});
     return assets;
 }
+
+return {assetUrls,deliveryAssets};
+}
+export const __deps__ = Object.freeze({default:Object.freeze({readFile:'node:fs/promises__readFile'})});

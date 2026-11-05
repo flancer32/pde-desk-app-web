@@ -42,7 +42,7 @@ export async function openInstallation({wire, indexedDB = globalThis.indexedDB, 
             await new Promise((resolve, reject) => {
                 const transaction = db.transaction('installation', 'readwrite');
                 transaction.objectStore('installation').put({identity, state}, 'current');
-                transaction.oncomplete = () => resolve();
+                transaction.oncomplete = () => resolve(undefined);
                 transaction.onabort = () => reject(Error('Desk state commit failed'));
             });
         }, close() {db.close();}};

@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import DevelopmentHost from '../../src/DevelopmentHost.mjs';
+test('development host rejects non-loopback before loading assets',async()=>{
+ let touched=false;
+ const host=DevelopmentHost({http:{},createHash(){},assetProvider:{deliveryAssets(){touched=true;}}});
+ await assert.rejects(host.startDevelopment({host:'0.0.0.0'}),/loopback/);
+ assert.equal(touched,false);
+});
