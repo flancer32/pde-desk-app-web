@@ -46,7 +46,8 @@
     "@teqfw/di": "latest",
     "@types/node": "latest",
     "typescript": "latest",
-    "acorn": "^8.14.0"
+    "acorn": "^8.14.0",
+    "@flancer32/skill-teqfw-esm-validator": "^0.15.2"
   },
   "teqfw": {
     "fw": {
