@@ -1,6 +1,6 @@
 {
   "schema": "adsm-context",
-  "version": "0.5.0",
+  "version": "0.7",
   "capabilities": [
     "verification-layer"
   ],

@@ -1,7 +1,8 @@
 # Package Boundaries
 
 - Path: `ctx/docs/architecture/integration.md`
-- Changed: `20261031`
+- Template Version: `20260605`
+- Changed: `20261105`
 
 Browser paths depend on public `pde-desk-core`, `pde-wire` and TeqFW DI. There is no Office Runtime dependency. Node-only asset delivery is exposed through `./assets`, `./production-host`, `./development-host` and `./start`. Gate/Resource hosts consume those public surfaces without browser-runtime internals. Development host accepts only explicit loopback origins; production retains exact HTTPS configuration and ancestor restrictions. Resource-owned assets enter through a closed public asset map. Current private development uses coordinated `file:../` checkouts; imports remain public package names.
 
@@ -12,3 +13,7 @@ For the target no-copy attachment, Desk Web is the F7 evidence producer and Offi
 The existing F7 browser exchange uses a transferred MessagePort: Office sends `pde.attach` with `office`, `desk` (route), `deskId`, `label`, `communication`, `nonceOffice` and Office `publicJwk`; Desk replies `pde.attach.challenge` carrying that tuple, fresh `nonceDesk`, its `publicJwk` and `proof`. Each Ed25519 proof signs the UTF-8 JSON encoding of `['pde.office-desk.attach.v1', role, office, desk, deskId, communication, nonceOffice, nonceDesk]`, with role `desk` or `office`. After review, Office returns `pde.attach.proof` with the tuple, its public JWK and role-specific proof. Desk validates and replies `pde.attached` with the matching tuple only after its commit; `pde.attach.refused`, close or timeout is not confirmation. Nonces and communication are fresh for an attempt. Office must bind every response to the exact current port and frame generation, validate the full tuple and candidate key, and show the Wire public-key thumbprint for Person review. No private key crosses the boundary. This describes existing frame shapes and the target Office review; no Presentation v1 fields are added.
 
 `pde.channel.close` only closes the matching channel/attempt; it does not invoke Core `detach` or revoke trust. Desk Core offers local authenticated administration primitives, but this browser package currently exposes no public remote Office-to-Desk revocation/confirmation interaction. A Person wishing to revoke surviving Desk-side trust needs a Desk-owned authenticated administration capability; until available, report that dependency, not a successful remote removal. Office local removal can proceed offline.
+
+## Integration Change Boundary
+
+Record new architectural integrations explicitly before implementation and preserve the public contract and responsibility boundaries described above. Surface conflicts with [product scope](../product/overview.md) rather than silently expanding it.

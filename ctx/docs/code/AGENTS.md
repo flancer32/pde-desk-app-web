@@ -1,8 +1,8 @@
 # Code Documentation
 
 - Path: `ctx/docs/code/AGENTS.md`
-- Template Version: `20260702`
-- Changed: `20261021`
+- Template Version: `20260708`
+- Changed: `20261105`
 
 ## Purpose
 
@@ -13,6 +13,7 @@ Documents at this level map architecture into implementation constraints, source
 ## Level Map
 
 - `AGENTS.md` — level definition for `ctx/docs/code/`.
+- `documentation-profile.json` — project documentation profile.
 - `overview.md` — product code boundary, code responsibilities, and code invariants.
 - `testing.md` — test strategy, required checks, and validation expectations.
 

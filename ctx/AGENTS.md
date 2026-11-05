@@ -17,9 +17,9 @@ Keep generic ADSM methodology outside the project context.
 - `agent/` — project-local agent and tool materials.
 - `assets/` — visual, generated, and auxiliary documentation assets.
 - `docs/` — authoritative project documentation and constraints.
+- `adsm.json` — context metadata and versioning.
 - `AGENTS.md` — context boundary and navigation rules.
 - `README.md` — introductory context information.
-- `adsm.json` — context metadata and versioning.
 
 ## Level Boundary
 

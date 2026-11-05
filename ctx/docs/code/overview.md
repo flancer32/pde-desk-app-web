@@ -1,7 +1,8 @@
 # Source and Public Consumption
 
 - Path: `ctx/docs/code/overview.md`
-- Changed: `20261031`
+- Template Version: `20260605`
+- Changed: `20261105`
 
 Browser startup, application composition, IndexedDB storage, attachment transport, router and local Presentation implementation live in the Web runtime. `src/Application.mjs` is the DI composition component; `PackageInfo` reports the current npm identity. Node-only asset/delivery/start modules implement public composition boundaries and never enter the browser import graph. Public asset URLs are independent of repository layout. F7 attachment transport verifies a fresh, role-separated Ed25519 transcript before durable binding and Core channel activation; it preserves Office-key continuity and checks captured revisions before publishing state. `web/presentation.mjs` binds the direct HTTPS parent Window to the router for closed v1 discovery/navigation/state messages. Its local Reset Office presentation channel control explicitly ends the binding and arms discovery on one fresh channel; the Desk document token and router/Core remain in place, the current route is preserved, and binding sequence/revision restart at 1/0. Queued old-binding navigation is invalidated before it can commit. Standalone Desk installs no parent protocol listener. Implementation details and the evidence boundary are in [testing](testing.md).
 
