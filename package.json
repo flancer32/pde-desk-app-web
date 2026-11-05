@@ -66,9 +66,9 @@
     "verify:fast": "node --test test/integration/attachment.test.mjs"
   },
   "devDependencies": {
-    "@teqfw/di": ">=2.11.0 <3.0.0",
-    "@types/node": ">=24.19.2 <25.0.0",
-    "typescript": ">=5.9.3 <6.0.0"
+    "@teqfw/di": "latest",
+    "@types/node": "latest",
+    "typescript": "latest"
   },
   "teqfw": {
     "fw": {
@@ -87,6 +87,6 @@
     "@flancer32/pde-desk-api": "github:flancer32/pde-desk-api",
     "@flancer32/pde-desk-core": "github:flancer32/pde-desk-core",
     "@flancer32/pde-wire": "github:flancer32/pde-wire",
-    "@teqfw/di": ">=2.11.0 <3.0.0"
+    "@teqfw/di": "latest"
   }
 }

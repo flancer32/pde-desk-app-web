@@ -6,3 +6,5 @@
 /**/output*.zip
 /**/tmp/
 /var/
+
+/package-lock.json
