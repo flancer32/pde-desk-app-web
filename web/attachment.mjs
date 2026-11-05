@@ -139,3 +139,4 @@ export function installOfficeBridge({desk, identity, windowObject = window, trus
         attempts.clear();
     }, announceAvailability:announce};
 }
+export const __deps__ = Object.freeze({installOfficeBridge:Object.freeze({})});

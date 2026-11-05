@@ -119,3 +119,4 @@ export function createDeskRouter({windowObject = window, documentObject = docume
             documentObject.removeEventListener('click', onClick); listeners.clear();},
     });
 }
+export const __deps__ = Object.freeze({createDeskRouter:Object.freeze({})});

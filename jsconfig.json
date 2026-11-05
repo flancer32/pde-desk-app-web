@@ -14,7 +14,7 @@
   },
   "include": [
     "src",
-    "web/application.mjs",
+    "web/Application.mjs",
     "web/attachment.mjs",
     "web/storage.mjs",
     "types.d.ts"

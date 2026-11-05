@@ -1,8 +1,14 @@
 // @ts-check
 /** @namespace Pde_Desk_Web_Start @description Starts Desk delivery. */
-/** @param {any} deps */
+/** @param {object} deps
+ * @param {any} deps.readFile
+ * @param {any} deps.createHash
+ * @param {any} deps.production
+ * @returns {object} */
 export default function Start({readFile,createHash,production}) {
-async function startDelivery({application, root, applicationAssets = new Map(), defaultPort = 4060}) {
+/** @param {any} input @returns {Promise<any>} */
+async function startDelivery(input) {
+    const {application, root, applicationAssets = new Map(), defaultPort = 4060} = input;
     let release = 'unpackaged', assets;
     try {
         const manifest = JSON.parse(await readFile(new URL('release.json', root), 'utf8'));

@@ -19,31 +19,7 @@
   "types": "types.d.ts",
   "exports": {
     ".": {
-      "types": "./types.d.ts",
-      "import": "./web/application.mjs"
-    },
-    "./assets": {
-      "import": "./src/Assets.mjs"
-    },
-    "./production-host": {
-      "import": "./src/ProductionHost.mjs"
-    },
-    "./start": {
-      "import": "./src/Start.mjs"
-    },
-    "./router": {
-      "types": "./web/router.d.mts",
-      "import": "./web/router.mjs"
-    },
-    "./presentation": {
-      "types": "./web/presentation.d.mts",
-      "import": "./web/presentation.mjs"
-    },
-    "./attachment": {
-      "import": "./web/attachment.mjs"
-    },
-    "./development-host": {
-      "import": "./src/DevelopmentHost.mjs"
+      "types": "./types.d.ts"
     }
   },
   "files": [
@@ -56,11 +32,11 @@
     "scripts/start.mjs"
   ],
   "scripts": {
-    "test": "npm run check:imports && node --test test/unit/*.test.mjs test/integration/*.test.mjs",
+    "test": "npm run check:esm && npm run check:imports && node --test test/unit/*.test.mjs test/integration/*.test.mjs",
     "typecheck": "tsc -p jsconfig.json --noEmit",
     "check:context": "adsm-ctx validate",
     "check:platform": "teqfw-platform .",
-    "check:esm": "teqfw-esm-validator src/Application.mjs && teqfw-esm-validator src/PackageInfo.mjs",
+    "check:esm": "teqfw-esm-validator src --profile type-regular",
     "pack:check": "npm pack --dry-run --ignore-scripts",
     "start": "node scripts/start.mjs",
     "verify:fast": "node --test test/integration/attachment.test.mjs",
@@ -80,6 +56,11 @@
             "prefix": "Pde_Desk_Web_",
             "path": "./src",
             "ext": ".mjs"
+          },
+          {
+            "prefix": "Pde_Desk_Web_Browser_",
+            "path": "./web",
+            "ext": ".mjs"
           }
         ]
       }
@@ -89,6 +70,7 @@
     "@flancer32/pde-desk-api": "github:flancer32/pde-desk-api",
     "@flancer32/pde-desk-core": "github:flancer32/pde-desk-core",
     "@flancer32/pde-wire": "github:flancer32/pde-wire",
-    "@teqfw/di": "latest"
+    "@teqfw/di": "latest",
+    "@teqfw/web": "latest"
   }
 }

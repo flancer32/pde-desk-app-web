@@ -32,7 +32,12 @@ async function start() {
         for (const view of document.querySelectorAll('[data-route-view]')) view.hidden = view.dataset.routeView !== route;
     }});
     router.start();
-    const container = new Container({namespaces: [{prefix:'Pde_Desk_Web_', target:new URL('../src/', import.meta.url).href, defaultExt:'.mjs'}]});
+    const container = new Container({namespaces: [
+        {prefix:'Pde_Desk_Web_', target:new URL('/src/', import.meta.url).href, defaultExt:'.mjs'},
+        {prefix:'Pde_Desk_Web_Browser_', target:new URL('/', import.meta.url).href, defaultExt:'.mjs'},
+        {prefix:'Pde_Desk_Core_', target:new URL('/core/src/', import.meta.url).href, defaultExt:'.mjs'},
+        {prefix:'Pde_Wire_', target:new URL('/wire/src/', import.meta.url).href, defaultExt:'.mjs'},
+    ]});
     const composition = await container.get('Pde_Desk_Web_Application$');
     application = await composition.start({adapters, defaultExposition, trustedOfficeOrigins: config.trustedOfficeOrigins,
         approveAttachment, announceAvailability:false});

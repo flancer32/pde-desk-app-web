@@ -24,6 +24,7 @@ export function isPresentationEnvelope(data) {
     }
     return /"kind"\s*:\s*"presentation\./.test(data.slice(0, maxBytes));
 }
+export const __deps__ = Object.freeze({connectPresentationWindow:Object.freeze({})});
 
 function parse(data) {
     if (typeof data !== 'string' || new TextEncoder().encode(data).byteLength > maxBytes) return null;

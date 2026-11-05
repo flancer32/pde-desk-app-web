@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWire} from '@flancer32/pde-wire';
+import {createWire} from '../Runtime.mjs';
 import {installOfficeBridge} from '../../web/attachment.mjs';
 
 const wire = createWire({crypto:globalThis.crypto});
