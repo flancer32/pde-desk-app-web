@@ -13,5 +13,5 @@ export default function Application({createWire, createDesk, createDeskApplicati
 }
 export const __deps__ = Object.freeze({default: Object.freeze({
     createWire: 'Pde_Wire_Wire__createWire', createDesk: 'Pde_Desk_Core_Desk__createDesk',
-    createDeskApplication:'Pde_Desk_Web_Browser_Application__createDeskApplication',
+    createDeskApplication:'Pde_Desk_Web_Browser_Application__createDeskApplication$$',
 })});
