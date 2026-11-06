@@ -1,4 +1,5 @@
 export const DESK_ROUTES = Object.freeze(['/connect', '/monitor', '/settings', '/dashboard', '/about']);
+export const deskRoutes = DESK_ROUTES;
 
 const routeAt = pathname => DESK_ROUTES.includes(pathname) ? pathname : null;
 
