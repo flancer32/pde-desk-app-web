@@ -1,6 +1,6 @@
 /** Attachments authenticate both browser installations before opening the Core channel. */
 export function installOfficeBridge({desk, identity, windowObject = window, trustedOfficeOrigins = [], approveAttachment,
-    crypto = globalThis.crypto, proofTimeoutMs = 15000, announceAvailability = true}) {
+    crypto = globalThis.crypto, proofTimeoutMs = 150000, announceAvailability = true}) {
     if (typeof approveAttachment !== 'function' || !identity?.privateKey || identity.publicJwk?.kty !== 'OKP' ||
         identity.publicJwk?.crv !== 'Ed25519' || typeof identity.publicJwk.x !== 'string' || identity.publicJwk.d !== undefined)
         throw Error('Person approval and persistent Desk signing identity required');
