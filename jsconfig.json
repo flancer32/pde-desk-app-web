@@ -1,22 +1,26 @@
 {
   "compilerOptions": {
     "checkJs": true,
+    "forceConsistentCasingInFileNames": true,
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "noEmit": true,
     "skipLibCheck": true,
+    "strict": true,
     "target": "ESNext",
     "types": [
       "node"
-    ],
-    "strict": false,
-    "maxNodeModuleJsDepth": 0
+    ]
   },
   "include": [
+    "bin",
     "src",
+    "test",
+    "types.d.ts",
+    "node_modules/@flancer32",
+    "node_modules/@teqfw",
     "web/Application.mjs",
     "web/attachment.mjs",
-    "web/storage.mjs",
-    "types.d.ts"
+    "web/storage.mjs"
   ]
 }
