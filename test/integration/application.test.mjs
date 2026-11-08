@@ -12,8 +12,8 @@ test('DI resolves browser application composition and creates a Desk Core runtim
     container.enableTestMode();
     const identity = {deskId:'desk-test', privateKey:{}, publicJwk:{kty:'OKP', crv:'Ed25519', x:'public'}};
     let attachedDesk;
-    container.register('Pde_Desk_Web_Browser_Storage__openInstallation', async()=>({identity, state:null, save:async()=>{}, close(){}}));
-    container.register('Pde_Desk_Web_Browser_Attachment__installOfficeBridge', ({desk})=>{
+    container.register('Pde_Desk_Web_Browser_storage__openInstallation', async()=>({identity, state:null, save:async()=>{}, close(){}}));
+    container.register('Pde_Desk_Web_Browser_attachment__installOfficeBridge', ({desk})=>{
         attachedDesk = desk;
         return {announceAvailability(){}, close(){}};
     });

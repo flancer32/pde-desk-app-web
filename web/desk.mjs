@@ -10,6 +10,15 @@ const title = document.getElementById('title');
 let application;
 let router;
 let presentationWindow;
+let startupStage = 'loading browser components';
+function reportInitializationFailure(stage, error) {
+    const name = error instanceof Error && /^[A-Za-z][A-Za-z0-9]*Error$/.test(error.name) ? error.name : 'Error';
+    const message = (error instanceof Error ? error.message : String(error))
+        .replace(/(authorization|access[_ -]?token|password|secret|private[_ -]?key|credential|jwk)\s*[:=]\s*[^\s,;]+/gi, '$1=[redacted]')
+        .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '[redacted]')
+        .slice(0, 300);
+    console.error(`[PDE Desk] Browser initialization failed during ${stage}: ${name}: ${message}`);
+}
 function render() {
     if (!application) return;
     const state = application.desk.snapshot();
@@ -32,30 +41,32 @@ async function start() {
         {prefix:'Pde_Desk_Core_', target:new URL('/core/src/', import.meta.url).href, defaultExt:'.mjs'},
         {prefix:'Pde_Wire_', target:new URL('/wire/src/', import.meta.url).href, defaultExt:'.mjs'},
     ]});
-    const [createDeskRouter, connectPresentationWindow, routes] = await Promise.all([
-        container.get('Pde_Desk_Web_Browser_Router__createDeskRouter'),
-        container.get('Pde_Desk_Web_Browser_Presentation__connectPresentationWindow'),
-        container.get('Pde_Desk_Web_Browser_Router__DESK_ROUTES'),
-    ]);
+    const createDeskRouter = await container.get('Pde_Desk_Web_Browser_router__createDeskRouter');
+    const connectPresentationWindow = await container.get('Pde_Desk_Web_Browser_presentation__connectPresentationWindow');
+    const routes = await container.get('Pde_Desk_Web_Browser_router__deskRoutes');
+    startupStage = 'starting Desk router';
     router = createDeskRouter({changed: ({route}) => {
         for (const view of document.querySelectorAll('[data-route-view]')) view.hidden = view.dataset.routeView !== route;
     }});
     router.start();
+    startupStage = 'initializing Desk installation and attachment listener';
     const composition = await container.get('Pde_Desk_Web_Application$');
     application = await composition.start({adapters, defaultExposition, trustedOfficeOrigins: config.trustedOfficeOrigins,
         approveAttachment, announceAvailability:false});
     render();
     status.textContent = 'Desk is available. Attachments, Gate trust and local Policies are configured independently.';
+    startupStage = 'registering Presentation listener';
     try {
         presentationWindow = connectPresentationWindow({router, routes, deskId:application.desk.deskId,
             trustedOfficeOrigins:config.trustedOfficeOrigins, changed:event => {
                 if (event.type === 'ready') status.textContent = 'Presentation discovered. Attachment and Gate connection remain independent.';
             }});
-    } catch {
+    } catch (error) {
         // Invalid/legacy HTTP embedding configuration disables only presentation;
         // it must not prevent standalone or local Desk administration startup.
         presentationWindow = Object.freeze({documentToken:null,renewChannel:()=>false,close() {}});
-        status.textContent = 'Desk is available. Presentation is unavailable because its configured Office origin is not HTTPS.';
+        status.textContent = 'Desk is available. Presentation is unavailable. See the browser Console for details.';
+        reportInitializationFailure(startupStage, error);
     }
     const renewPresentation = document.getElementById('renew-presentation');
     renewPresentation.disabled = window.parent === window || !presentationWindow.documentToken || !config.trustedOfficeOrigins.length;
@@ -83,4 +94,7 @@ async function start() {
     document.getElementById('refresh').onclick = render;
     window.addEventListener('pagehide', () => {presentationWindow.close(); application.close(); router.close();}, {once: true});
 }
-void start().catch(() => {status.textContent = 'Desk initialization failed. Storage and signing must be available.';});
+void start().catch(error => {
+    reportInitializationFailure(startupStage, error);
+    status.textContent = 'Desk initialization failed. See the browser Console for details.';
+});

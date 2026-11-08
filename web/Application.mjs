@@ -12,6 +12,6 @@ export function createDeskApplication({openInstallation, installOfficeBridge}) {
     };
 }
 export const __deps__ = Object.freeze({createDeskApplication:Object.freeze({
-    openInstallation:'Pde_Desk_Web_Browser_Storage__openInstallation',
-    installOfficeBridge:'Pde_Desk_Web_Browser_Attachment__installOfficeBridge',
+    openInstallation:'Pde_Desk_Web_Browser_storage__openInstallation',
+    installOfficeBridge:'Pde_Desk_Web_Browser_attachment__installOfficeBridge',
 })});
