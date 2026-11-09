@@ -8,21 +8,21 @@ const transcript = (value, role) => new TextEncoder().encode(JSON.stringify(['pd
     value.desk, value.deskId, value.communication, value.nonceOffice, value.nonceDesk]));
 
 function setup({identity, officePublicJwk, approve = async () => true, prior = null}) {
-    let listener;
-    const parent = {}, events = [], deliveries = [], sent = [];
+    const listeners=new Map(),parent = {}, events = [], deliveries = [], sent = [];
     const officeId='11111111-1111-4111-8111-111111111111';
-    const attachments = prior ? [prior] : [];
-    const windowObject = {parent, addEventListener(_, fn) {listener=fn;}, removeEventListener(){}};
-    const desk = {deskId:'11111111-1111-4111-8111-222222222222', snapshot:()=>({attachments}),
+    const attachments = prior ? [prior] : [], gates=[],gateOrigins=[],trustCalls=[];
+    const windowObject = {parent,location:{origin:'https://desk.test'},addEventListener(type,fn) {listeners.set(type,fn);}, removeEventListener(type,fn){if(listeners.get(type)===fn)listeners.delete(type);}};
+    const desk = {deskId:'11111111-1111-4111-8111-222222222222', snapshot:()=>({attachments,gates,gateOrigins}),
         async attach(input) {events.push(input); attachments.push(input);},
         async bindOfficeKey(office, publicJwk) {events.push({bindOfficeKey:office,publicJwk}); attachments[0].officePublicJwk=publicJwk; return attachments[0].relationshipRevision ?? 0;},
+        async trustGate(publicJwk,options) {const gate=await wire.thumbprint(publicJwk);trustCalls.push({publicJwk,options});gates.push({gate});gateOrigins.push({origin:options.origin,gate});return gate;},
         openCommunication(d) {deliveries.push(d);}, closeCommunication(){},
         async receive(compact) {if(compact==='bad') throw Error('invalid'); return 'signed-result';}};
-    const bridge=installOfficeBridge({desk,identity,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve});
+    const bridge=installOfficeBridge({desk,identity,wire,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve});
     const port={postMessage(m){sent.push(m);},start(){},close(){}};
     const event={source:parent,origin:'https://office.test',ports:[port],data:{type:'pde.attach',office:officeId,desk:'echo',deskId:'11111111-1111-4111-8111-222222222222',
         label:'Echo',communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:officePublicJwk}};
-    return {bridge,desk,identity,events,deliveries,sent,port,event,receive(value){listener(value);}};
+    return {bridge,desk,identity,events,deliveries,sent,port,event,trustCalls,receive(value){listeners.get('message')?.(value);}};
 }
 
 async function approveChallenge(subject, officeIdentity, edit = value => value) {
@@ -59,6 +59,77 @@ test('Person-approved, mutually authenticated attachment binds Office key before
     assert.equal(subject.sent.at(-1).error,'Desk request rejected');
     await subject.port.onmessage({data:{id:'two',content:'signed-request'}});
     assert.equal(subject.sent.at(-1).content,'signed-result'); bridge.close();
+});
+
+test('Desk arms one Office launch and sends its identity only over the exact-origin transferred port',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
+        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk});
+    await approveChallenge(subject,office);
+    const randomToken=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+        .replaceAll('+','-').replaceAll('/','_').replace(/=+$/,''),launch=randomToken(),nonce=randomToken(),
+        account='99999999-9999-4999-8999-999999999999';
+    subject.port.onmessage({data:{type:'pde.desk.admin.launch',v:1,launch,expiresAt:Date.now()+60000,account}});
+    assert.deepEqual(subject.sent.at(-1),{type:'pde.desk.admin.armed',v:1,launch});
+    const viewMessages=[],viewPort={postMessage(value){viewMessages.push(value);},start(){},close(){}};
+    subject.receive({source:{},origin:'https://attacker.test',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
+    assert.equal(viewMessages.length,0);
+    subject.receive({source:{},origin:'https://desk.test',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
+    for (let i=0;i<100 && !viewMessages.length;i++) await new Promise(resolve=>setTimeout(resolve,2));
+    assert.equal(viewMessages[0]?.type,'pde.desk.view.ready');
+    const ready=viewMessages[0],key=await crypto.subtle.importKey('jwk',ready.publicJwk,'Ed25519',false,['verify']);
+    assert.equal(await crypto.subtle.verify('Ed25519',key,Uint8Array.from(atob(ready.proof.replaceAll('-','+').replaceAll('_','/').padEnd(88,'=')),c=>c.charCodeAt(0)),
+        new TextEncoder().encode(JSON.stringify(['pde.desk.view.v1',launch,nonce,ready.deskId,'OKP','Ed25519',ready.publicJwk.x]))),true);
+    assert.equal(subject.sent.at(-1).type,'pde.desk.admin.ready');
+    subject.bridge.close();
+});
+
+test('Desk verifies relayed Gate origin and proof, then atomically pins that origin on approval',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk});
+    await approveChallenge(subject,office);
+    const randomToken=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+        .replaceAll('+','-').replaceAll('/','_').replace(/=+$/,''),launch=randomToken(),account='99999999-9999-4999-8999-999999999999';
+    subject.port.onmessage({data:{type:'pde.desk.admin.launch',v:1,launch,expiresAt:Date.now()+60000,account}});
+    const messages=[],viewPort={postMessage(value){messages.push(value);},start(){},close(){}};
+    subject.receive({source:{},origin:'https://desk.test',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce:randomToken()}});
+    for (let i=0;i<100&&!messages.some(item=>item.type==='pde.desk.view.ready');i++) await new Promise(resolve=>setTimeout(resolve,2));
+    const request=randomToken();
+    viewPort.onmessage({data:{type:'pde.desk.trust.begin',v:1,request}});
+    const requested=subject.sent.at(-1);
+    assert.equal(requested.type,'pde.desk.admin.evidence.request');
+    const gate=await wire.createIdentity(),gateOrigin='https://gate.test',nonce=randomToken(),issuedAt=Date.now(),expiresAt=issuedAt+30000,
+        attempt=requested.attempt,officeId=subject.event.data.office,deskId=subject.desk.deskId,
+        identity={id:gate.id,publicJwk:{kty:'OKP',crv:'Ed25519',x:gate.publicJwk.x}},
+        proof={purpose:'desk-trust-v1',challengeId:crypto.randomUUID(),origin:gateOrigin,gate:gate.id,account,officeId,deskId,attempt,nonce,
+            issuedAt,expiresAt,publicJwk:identity.publicJwk};
+    proof.signature=Buffer.from(await crypto.subtle.sign('Ed25519',gate.privateKey,new TextEncoder().encode(JSON.stringify([
+        'pde.gate.desk-trust.v1',proof.challengeId,gateOrigin,gate.id,account,officeId,deskId,attempt,nonce,issuedAt,expiresAt])))).toString('base64url');
+    subject.port.onmessage({data:{type:'pde.desk.admin.evidence',v:1,request,gateOrigin,identity,proof}});
+    for (let i=0;i<100&&!messages.some(item=>item.type==='pde.desk.trust.candidate');i++) await new Promise(resolve=>setTimeout(resolve,2));
+    assert.equal(messages.at(-1).gateOrigin,gateOrigin);
+    viewPort.onmessage({data:{type:'pde.desk.trust.approve',v:1,request,gateId:gate.id,fingerprint:gate.id}});
+    viewPort.onmessage({data:{type:'pde.desk.trust.approve',v:1,request,gateId:gate.id,fingerprint:gate.id}});
+    for (let i=0;i<100&&!subject.trustCalls.length;i++) await new Promise(resolve=>setTimeout(resolve,2));
+    assert.equal(subject.trustCalls[0].options.origin,gateOrigin);
+    assert.equal(subject.trustCalls[0].options.expectedAttachment.office,officeId);
+    assert.equal(subject.trustCalls[0].options.expectedAttachment.desk,'echo');
+    assert.equal(subject.trustCalls.length,1,'replayed approve must not write the trust twice');
+    assert.equal(messages.at(-1).status,'trusted');
+    const secondRequest=randomToken();
+    viewPort.onmessage({data:{type:'pde.desk.trust.begin',v:1,request:secondRequest}});
+    const secondAttempt=subject.sent.at(-1).attempt,secondNonce=randomToken(),secondIssued=Date.now(),secondExpires=secondIssued+30000,
+        secondProof={purpose:'desk-trust-v1',challengeId:crypto.randomUUID(),origin:gateOrigin,gate:gate.id,account,officeId,deskId,
+            attempt:secondAttempt,nonce:secondNonce,issuedAt:secondIssued,expiresAt:secondExpires,publicJwk:identity.publicJwk};
+    secondProof.signature=Buffer.from(await crypto.subtle.sign('Ed25519',gate.privateKey,new TextEncoder().encode(JSON.stringify([
+        'pde.gate.desk-trust.v1',secondProof.challengeId,gateOrigin,gate.id,account,officeId,deskId,secondAttempt,secondNonce,
+        secondIssued,secondExpires])))).toString('base64url');
+    subject.port.onmessage({data:{type:'pde.desk.admin.evidence',v:1,request:secondRequest,gateOrigin,identity,proof:secondProof}});
+    for (let i=0;i<100&&!messages.some(item=>item.request===secondRequest && item.type==='pde.desk.trust.result');i++)
+        await new Promise(resolve=>setTimeout(resolve,2));
+    assert.deepEqual(messages.filter(item=>item.request===secondRequest).map(item=>item.type),
+        ['pde.desk.trust.candidate','pde.desk.trust.result']);
+    assert.equal(messages.at(-1).status,'trusted','matching trust is shown without requiring another approval');
+    assert.equal(subject.trustCalls.length,1);
+    subject.bridge.close();
 });
 
 test('wrong or replayed Office proof and a changed pinned key grant no channel authority',async()=>{

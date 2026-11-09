@@ -25,7 +25,7 @@ function staticSources(sourceFactory) {
 function assetUrls() {
     return new Map([
         ['/', new URL('../web/desk.html', import.meta.url)],
-        ...['desk.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs','presentation.mjs',
+        ...['desk-entry.mjs','desk.mjs','trust-view.mjs','gate-trust.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs','presentation.mjs',
             'desk-config.mjs','resource-application.mjs','desk.css'].map(name => /** @type {[string,URL]} */ (['/' + name, new URL('../web/' + name, import.meta.url)])),
         ['/src/Application.mjs', new URL('../src/Application.mjs', import.meta.url)],
         ['/web/Application.mjs', new URL('../web/Application.mjs', import.meta.url)],

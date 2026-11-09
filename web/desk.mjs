@@ -22,7 +22,7 @@ function reportInitializationFailure(stage, error) {
 function render() {
     if (!application) return;
     const state = application.desk.snapshot();
-    stateView.textContent = JSON.stringify({attachments: state.attachments, accesses: state.accesses}, null, 2);
+    stateView.textContent = JSON.stringify({attachments: state.attachments,gates:state.gates,gateOrigins:state.gateOrigins ?? [],accesses:state.accesses}, null, 2);
     details.textContent = application.desk.deskId;
     publicKey.value = JSON.stringify(application.desk.publicJwk);
 }
