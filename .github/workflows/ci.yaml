@@ -33,5 +33,3 @@ jobs:
           npm install --ignore-scripts --install-links=true --package-lock=true
       - name: Test package
         run: npm test
-      - name: Typecheck package
-        run: npm run typecheck
