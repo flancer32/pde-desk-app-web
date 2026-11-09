@@ -8,7 +8,7 @@
 export default function Start({readFile,createHash,production}) {
 /** @param {any} input @returns {Promise<any>} */
 async function startDelivery(input) {
-    const {application, root, applicationAssets = new Map(), defaultPort = 4060} = input;
+    const {application, root, applicationAssets = new Map(), host = '127.0.0.2', port = 4060, publicOrigin, trustedOfficeOrigins = []} = input;
     let release = 'unpackaged', assets;
     try {
         const manifest = JSON.parse(await readFile(new URL('release.json', root), 'utf8'));
@@ -24,14 +24,8 @@ async function startDelivery(input) {
         }
         if (!assets.has('/')) throw Error('Missing packaged browser entry');
     } catch (error) {if (error.code !== 'ENOENT') throw error;}
-    const trustedOfficeOrigins = process.env.TRUSTED_OFFICE_ORIGINS ? JSON.parse(process.env.TRUSTED_OFFICE_ORIGINS) : [];
     const delivery = await production.startProduction({application, release, applicationAssets, assets, trustedOfficeOrigins,
-        host: process.env.DELIVERY_HOST ?? '127.0.0.2', port: Number(process.env.DELIVERY_PORT ?? defaultPort),
-        publicOrigin: process.env.DELIVERY_ORIGIN});
-    console.log(`${application} delivery ${release}: ${delivery.origin}`);
-    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
-        delivery.close().catch(error => {console.error(error); process.exitCode = 1;});
-    });
+        host, port, publicOrigin});
     return delivery;
 }
 

@@ -28,17 +28,16 @@
     "types.d.ts",
     "LICENSE",
     "README.md",
-    "CHANGELOG.md",
-    "scripts/start.mjs"
+    "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "npm run check:esm && npm run check:imports && node --test test/unit/*.test.mjs test/integration/*.test.mjs",
+    "test": "npm run check:esm && npm run check:imports && node --test test/unit/*.test.mjs test/unit/Cli/Command/*.test.mjs test/integration/*.test.mjs",
     "typecheck": "tsc -p jsconfig.json --noEmit",
     "check:context": "adsm-ctx validate",
     "check:platform": "teqfw-platform .",
     "check:esm": "teqfw-esm-validator src --profile type-regular",
     "pack:check": "npm pack --dry-run --ignore-scripts",
-    "start": "node scripts/start.mjs",
+    "start": "teq desk-web:start",
     "verify:fast": "node --test test/integration/attachment.test.mjs",
     "check:imports": "node scripts/check-imports.mjs"
   },
@@ -64,6 +63,17 @@
             "ext": ".mjs"
           }
         ]
+      },
+      "cli": {
+        "commands": [
+          {
+            "id": "desk-web:start",
+            "summary": "Start Desk Web delivery.",
+            "arguments": [],
+            "options": [],
+            "component": "Pde_Desk_Web_Cli_Command_Start$"
+          }
+        ]
       }
     }
   },
@@ -72,6 +82,8 @@
     "@flancer32/pde-desk-core": "github:flancer32/pde-desk-core",
     "@flancer32/pde-wire": "github:flancer32/pde-wire",
     "@teqfw/di": "latest",
-    "@teqfw/web": "latest"
+    "@teqfw/web": "latest",
+    "@teqfw/cli": "latest",
+    "@teqfw/cfg": "latest"
   }
 }

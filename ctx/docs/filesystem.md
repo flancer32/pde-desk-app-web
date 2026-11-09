@@ -2,9 +2,9 @@
 
 - Path: `ctx/docs/filesystem.md`
 - Template Version: `20260707`
-- Changed: `20261105`
+- Changed: `20261109`
 
-`src/` contains DI composition and Node delivery modules; `web/` contains the browser application, transport and presentation. `types.d.ts` and declarations under `web/` describe public contracts. `package.json` declares exports and dependencies; `.npmrc` disables retained lockfiles. `test/` owns local verification, `scripts/` supplies startup and `ctx/` is private package context. `README.md` is the consumer entry; LICENSE and CHANGELOG.md record distribution provenance.
+`src/` contains DI composition and Node delivery modules; `web/` contains the browser application, transport and presentation. `types.d.ts` and declarations under `web/` describe public contracts. `package.json` declares exports and dependencies; `.npmrc` disables retained lockfiles. `test/` owns local verification, `scripts/` supplies development checks and `ctx/` is private package context. `README.md` is the consumer entry; LICENSE and CHANGELOG.md record distribution provenance.
 
 ## Boundary
 

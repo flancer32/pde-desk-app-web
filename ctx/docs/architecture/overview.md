@@ -2,9 +2,9 @@
 
 - Path: `ctx/docs/architecture/overview.md`
 - Template Version: `20260702`
-- Changed: `20261105`
+- Changed: `20261109`
 
-Web owns IndexedDB installation custody and atomic state persistence, parent-window/origin validation and MessageChannel transport. Portable Desk Core owns PDE decisions. `src/Application.mjs` resolves public Wire/Core/application capabilities through TeqFW DI; browser startup selects it once. Application-selected Resource adapters receive no keys or transport internals. Runtime and presentation remain internally separate without separate npm packages.
+Web owns IndexedDB installation custody and atomic state persistence, parent-window/origin validation and MessageChannel transport. Portable Desk Core owns PDE decisions. `src/Application.mjs` resolves public Wire/Core/application capabilities through TeqFW DI; browser startup selects it once. Application-selected Resource adapters receive no keys or transport internals. Runtime and presentation remain internally separate without separate npm packages. The TeqFW CLI hosts Node delivery and its lifecycle; browser composition remains an independent runtime.
 
 `pde.desk.available` advertises initial document availability to configured parent origins during attachment setup. `pde.attach` transfers a live MessagePort. F7 mutual Ed25519 key-possession proof is implemented: after Person approval, Desk signs a fresh domain-separated transcript bound to both Office/Desk identifiers, the communication identifier and both nonces; Office verifies against the expected Desk key and signs the same tuple under the Office role; Desk verifies against the approved or pinned Office key before attachment state and the Core communication are activated. An existing pinned-key mismatch is rejected before approval. Legacy relationships without a stored key require fresh approval and proof before key binding. Attachment revisions prevent publishing proof results against replaced state. Exact-origin revocation closes only the matching channel tuple; replacement, reload and Desk close invalidate old channels. These package-level checks do not establish deployment-wide browser custody or a complete live PDE vertical. Operational frames preserve original JWS strings. There is no per-Invocation readiness, retry or Gate inquiry.
 
