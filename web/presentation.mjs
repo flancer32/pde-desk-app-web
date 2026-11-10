@@ -208,7 +208,9 @@ export function connectPresentationWindow({windowObject = globalThis.window, rou
         throw Error('Invalid Desk Presentation origins');
     const documentToken = randomToken(cryptoObject), peerWindow = windowObject.parent;
     /** @type {any} */ let receiver = null;
-    /** @type {string|null} */ let pinnedOrigin = null,pinnedChannel = null,previousChannel = null;
+    /** @type {string|null} */ let pinnedOrigin = null;
+    /** @type {string|null} */ let pinnedChannel = null;
+    /** @type {string|null} */ let previousChannel = null;
     let closed = false, everBound = false, renewalArmed = false;
     const listener = (/** @type {MessageEvent} */ event) => {
         if (closed || event.source !== peerWindow || !trustedOfficeOrigins.includes(event.origin) ||

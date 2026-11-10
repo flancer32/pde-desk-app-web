@@ -69,7 +69,7 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         const target = /** @type {HTMLAnchorElement|null} */ (/** @type {Element|null} */ (event.target)?.closest('a[data-desk-route]') ?? null);
         if (!target || target.origin !== windowObject.location.origin || target.hash || target.search) return;
         const destination = target.dataset.deskRoute;
-        if (!DESK_ROUTES.includes(destination) || target.pathname !== destination) return;
+        if (typeof destination !== 'string' || !DESK_ROUTES.includes(destination) || target.pathname !== destination) return;
         event.preventDefault();
         void navigate(destination);
     };
