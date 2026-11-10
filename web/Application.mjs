@@ -1,28 +1,33 @@
 /** Browser composition owns persistence and channel capabilities; Core owns all PDE decisions. */
+/** @param {any} deps */
 export function createDeskApplication({openInstallation, installOfficeBridge}) {
     /** Acquire the installation lock before reading or creating its IndexedDB record. @param {any} lockManager @returns {Promise<any>} */
     async function acquireOwner(lockManager) {
         if (!lockManager || typeof lockManager.request!=='function') throw Error('Desk installation ownership unavailable');
-        let settle,rejectAcquired,releaseHeld;
+        /** @type {(value:boolean)=>void} */ let settle=()=>{};
+        /** @type {(reason:unknown)=>void} */ let rejectAcquired=()=>{};
+        /** @type {()=>void} */ let releaseHeld=()=>{};
         const acquired=new Promise((resolve,reject)=>{settle=resolve;rejectAcquired=reject;});
-        const request=lockManager.request('pde-desk-v3:installation',{mode:'exclusive',ifAvailable:true},async lock=>{
+        const request=lockManager.request('pde-desk-v3:installation',{mode:'exclusive',ifAvailable:true},async (/** @type {any} */ lock)=>{
             if (!lock) {settle(false);return;}
-            const held=new Promise(resolve=>{releaseHeld=resolve;});settle(true);await held;
+            /** @type {Promise<void>} */ const held=new Promise(resolve=>{releaseHeld=()=>resolve();});settle(true);await held;
         });
         request.catch(rejectAcquired);
         if (!await acquired) {await request;throw Error('Desk installation is already open in another owner');}
         let released=false;
         return Object.freeze({release(){if(!released){released=true;releaseHeld();}return request;}});
     }
+    /** @param {any} options */
     return async function create({wire, createDesk, adapters, defaultExposition = [], allowArguments,
         storage, windowObject = window, lockManager=windowObject.navigator?.locks, trustedOfficeOrigins = [], approveAttachment,
         announceAvailability = true}) {
         const owner=await acquireOwner(lockManager);
-        let installation,bridge;
+        /** @type {any} */ let installation;
+        /** @type {any} */ let bridge;
         try {
             installation = storage ?? await openInstallation({wire});
             const desk = createDesk({wire})({identity: installation.identity, adapters, defaultExposition,
-                state: installation.state, save: state => installation.save(state), allowArguments});
+                state: installation.state, save: (/** @type {any} */ state) => installation.save(state), allowArguments});
             bridge = installOfficeBridge({desk, identity:installation.identity, wire, windowObject, trustedOfficeOrigins,
                 approveAttachment, announceAvailability});
             return Object.freeze({desk, announceAvailability:bridge.announceAvailability,

@@ -27,6 +27,7 @@ async function startDevelopment(options = {}) {
     await staticHandler.init({sources:assetProvider.staticSources(sourceFactory)});
     pipeline.addHandler({
         getRegistrationInfo:() => ({name:'Pde_Desk_Web_DevelopmentHost',stage:'PROCESS',before:['TeqFw_Web_Back_Handler_Static']}),
+        /** @param {any} context */
         async handle(context) {
             const {request,response}=context;
             response.setHeader('Cache-Control','no-store');
@@ -46,13 +47,13 @@ async function startDevelopment(options = {}) {
     });
     pipeline.addHandler(staticHandler);
     pipeline.lockHandlers();
-    let origin;
-    const server = http.createServer((request,response) => {void pipeline.handleRequest(request,response);});
+    let origin = '';
+    const server = http.createServer((/** @type {any} */ request,/** @type {any} */ response) => {void pipeline.handleRequest(request,response);});
     await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,host,()=>resolve(undefined));});
     const address = server.address();
     if (!address || typeof address === 'string') throw Error('TCP development address required');
     origin = `http://${host.includes(':') ? '['+host+']' : host}:${address.port}`;
-    return {origin,async close() {server.closeAllConnections();await new Promise((resolve,reject)=>server.close(error=>error ? reject(error):resolve(undefined)));}};
+    return {origin,async close() {server.closeAllConnections();await new Promise((resolve,reject)=>server.close((/** @type {NodeJS.ErrnoException|null} */ error)=>error ? reject(error):resolve(undefined)));}};
 }
 return {startDevelopment};
 }

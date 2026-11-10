@@ -1,6 +1,7 @@
 import {verifyGateDeskTrustEvidence} from './gate-trust.mjs';
 
 /** Attachments authenticate both browser installations before opening the Core channel. */
+/** @param {any} options */
 export function installOfficeBridge({desk, identity, wire, windowObject = window, trustedOfficeOrigins = [], approveAttachment,
     crypto = globalThis.crypto, proofTimeoutMs = 150000, announceAvailability = true}) {
     if (typeof approveAttachment !== 'function' || !identity?.privateKey || identity.publicJwk?.kty !== 'OKP' ||
@@ -8,27 +9,27 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         throw Error('Person approval and persistent Desk signing identity required');
     const bindings = new Map(), attempts = new Map(), launches = new Map();
     let closed = false, generation = 0;
-    const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-    const sameKey = (a, b) => a?.kty === 'OKP' && a?.crv === 'Ed25519' && typeof a.x === 'string' &&
+    /** @param {any} value */ const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+    /** @param {any} a @param {any} b */ const sameKey = (a, b) => a?.kty === 'OKP' && a?.crv === 'Ed25519' && typeof a.x === 'string' &&
         b?.kty === a.kty && b?.crv === a.crv && b?.x === a.x;
     const token = () => {
         const bytes=crypto.getRandomValues(new Uint8Array(32));
         return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
     };
-    const validToken = value => {
+    /** @param {any} value */ const validToken = value => {
         if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value)) return false;
         try {
             const bytes=Uint8Array.from(atob(value.replaceAll('-','+').replaceAll('_','/').padEnd(44,'=')),char=>char.charCodeAt(0));
             return bytes.length===32 && btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')===value;
         } catch {return false;}
     };
-    const transcriptFor = (value, role) => new TextEncoder().encode(JSON.stringify([
+    /** @param {any} value @param {string} role */ const transcriptFor = (value, role) => new TextEncoder().encode(JSON.stringify([
         'pde.office-desk.attach.v1', role, value.office, value.desk, value.deskId,
         value.communication, value.nonceOffice, value.nonceDesk,
     ]));
-    const exact = (value,fields) => value && Object.getPrototypeOf(value)===Object.prototype &&
+    /** @param {any} value @param {string} fields */ const exact = (value,fields) => value && Object.getPrototypeOf(value)===Object.prototype &&
         Object.keys(value).sort().join(',')===fields.split(',').sort().join(',');
-    const withinLimit = value => {
+    /** @param {any} value */ const withinLimit = value => {
         try {return new TextEncoder().encode(JSON.stringify(value)).byteLength<=65536;} catch {return false;}
     };
     /** @param {any} binding @param {any} m @returns {void} */
@@ -39,10 +40,10 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             officeUrl.protocol!=='https:' || officeUrl.origin!==binding.origin ||
             !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(m.account) ||
             !Number.isSafeInteger(m.expiresAt) || m.expiresAt<=Date.now() || m.expiresAt>Date.now()+60000) return;
-        const office=binding.delivery.office,attachment=desk.snapshot().attachments.find(item=>item.office===office);
+        const office=binding.delivery.office,attachment=desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===office);
         if (bindings.get(office)!==binding || !attachment || attachment.desk!==binding.delivery.desk) return;
         for (const [key,prior] of launches) if (prior.office===office) {prior.port?.close();clearTimeout(prior.timer);launches.delete(key);}
-        const entry={launch:m.launch,office,desk:binding.delivery.desk,deskId:binding.deskId,account:m.account,
+        /** @type {any} */ const entry={launch:m.launch,office,desk:binding.delivery.desk,deskId:binding.deskId,account:m.account,
             officeOrigin:binding.origin,expiresAt:m.expiresAt,binding,generation:binding.generation,attachment,used:false,requests:new Set()};
         launches.set(m.launch,entry);
         entry.timer=setTimeout(()=>{if(launches.get(entry.launch)===entry && !entry.used){entry.port?.close();launches.delete(entry.launch);}},
@@ -51,7 +52,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
     };
     /** @param {any} entry @param {string} request @param {string} code @returns {void} */
     const trustError=(entry,request,code)=>{try{entry.port?.postMessage({type:'pde.desk.trust.error',v:1,request,code});}catch{}};
-    /** @param {any} entry @param {any} value @returns {Promise<void>} */
+    /** @param {any} entry @param {MessageEvent} event @returns {Promise<void>} */
     const trustCommand=async (entry,event)=>{
         const value=event.data;
         if (event.ports?.length || !withinLimit(value)) {entry.port?.close();entry.port=null;return;}
@@ -61,7 +62,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         if (value?.type==='pde.desk.trust.begin' && exact(value,'request,type,v') && value.v===1 && validToken(value.request)) {
             if (entry.pending || entry.requests.has(value.request)) {trustError(entry,value.request,'changed');return;}
             entry.requests.add(value.request);
-            const attempt=token(), pending={request:value.request,attempt,expiresAt:Date.now()+30000};
+            const attempt=token();
+            /** @type {any} */ const pending={request:value.request,attempt,expiresAt:Date.now()+30000};
             entry.pending=pending;
             pending.timer=setTimeout(()=>{if(entry.pending===pending){entry.pending=null;trustError(entry,pending.request,'expired');}},30000);
             try {entry.binding.port.postMessage({type:'pde.desk.admin.evidence.request',v:1,request:pending.request,attempt,
@@ -76,8 +78,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         if (value?.type==='pde.desk.trust.inspect' && exact(value,'gateId,origin,request,type,v') && value.v===1 &&
             validToken(value.request) && typeof value.origin==='string' && typeof value.gateId==='string') {
             const state=desk.snapshot(),pending=entry.pending,
-                gate=state.gates.find(record=>record.gate===value.gateId),
-                mapped=state.gateOrigins?.some(record=>record.origin===value.origin && record.gate===value.gateId)===true;
+                gate=state.gates.find((/** @type {any} */ record)=>record.gate===value.gateId),
+                mapped=state.gateOrigins?.some((/** @type {any} */ record)=>record.origin===value.origin && record.gate===value.gateId)===true;
             port.postMessage({type:'pde.desk.trust.inspected',v:1,request:value.request,gateId:value.gateId,origin:value.origin,
                 status:pending?.approving?'unknown':gate && mapped?'trusted':'untrusted'});
             return;
@@ -100,7 +102,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 catch {trustError(entry,value.request,'unknown');}
             } catch (error) {
                 clearTimeout(pending.timer);entry.pending=null;entry.candidate=null;
-                trustError(entry,value.request,saved?'unknown':/save|storage/i.test(error?.message ?? '')?'storage':'changed');
+                trustError(entry,value.request,saved?'unknown':/save|storage/i.test(error instanceof Error ? error.message : '')?'storage':'changed');
             }
             return;
         }
@@ -110,7 +112,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
     const receiveAdmin=async(binding,value)=>{
         if (!value || typeof value.type!=='string') return;
         if (value.type==='pde.desk.admin.launch') return;
-        const entry=[...launches.values()].find(candidate=>candidate.binding===binding && candidate.pending?.request===value.request);
+        const entry=[...launches.values()].find((/** @type {any} */ candidate)=>candidate.binding===binding && candidate.pending?.request===value.request);
         if (value.type==='pde.desk.admin.evidence' && exact(value,'gateOrigin,identity,proof,request,type,v') && value.v===1 &&
             entry?.binding===binding && entry.pending?.request===value.request) {
             const pending=entry.pending;
@@ -120,7 +122,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                     expected:{origin:value.gateOrigin,officeId:entry.office,deskId:entry.deskId,account:entry.account,attempt:pending.attempt},wire,crypto});
                 if (entry.pending!==pending || launches.get(entry.launch)!==entry || bindings.get(entry.office)!==binding ||
                     pending.expiresAt<=Date.now()) throw Error('Desk trust candidate changed');
-                const state=desk.snapshot(),mapped=state.gateOrigins?.find(record=>record.origin===candidate.origin);
+                const state=desk.snapshot(),mapped=state.gateOrigins?.find((/** @type {any} */ record)=>record.origin===candidate.origin);
                 if (mapped && mapped.gate!==candidate.gateId) {
                     clearTimeout(pending.timer);entry.pending=null;entry.candidate=null;trustError(entry,pending.request,'changed');return;
                 }
@@ -129,7 +131,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 entry.candidate={request:pending.request,...candidate,expiresAt:pending.expiresAt};
                 entry.port.postMessage({type:'pde.desk.trust.candidate',v:1,request:pending.request,gateOrigin:candidate.origin,
                     gateId:candidate.gateId,fingerprint:candidate.fingerprint,identityUrl:candidate.identityUrl});
-                if (mapped && state.gates.some(record=>record.gate===candidate.gateId)) {
+                if (mapped && state.gates.some((/** @type {any} */ record)=>record.gate===candidate.gateId)) {
                     clearTimeout(pending.timer);entry.pending=null;entry.candidate=null;
                     entry.port.postMessage({type:'pde.desk.trust.result',v:1,request:pending.request,gateId:candidate.gateId,status:'trusted'});
                 }
@@ -142,7 +144,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         }
     };
     /** @param {any} event @returns {boolean} */
-    const acceptViewHello=event=>{
+    const acceptViewHello=(/** @type {MessageEvent} */ event)=>{
         const m=event.data, ownOrigin=windowObject.location?.origin;
         if (m?.type!=='pde.desk.view.hello') return false;
         if (closed || !ownOrigin || event.origin!==ownOrigin || event.source===windowObject.parent ||
@@ -153,7 +155,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             entry.binding.generation!==entry.generation || !entry.officeOrigin) {event.ports[0].close();return true;}
         entry.used=true;clearTimeout(entry.timer);entry.expiresAt=Number.MAX_SAFE_INTEGER;entry.source=event.source;entry.port=event.ports[0];
         const viewPort=entry.port;
-        viewPort.onmessage=received=>{void trustCommand(entry,received);};viewPort.onmessageerror=()=>{viewPort.close();entry.port=null;};viewPort.start?.();
+        viewPort.onmessage=(/** @type {MessageEvent} */ received)=>{void trustCommand(entry,received);};viewPort.onmessageerror=()=>{viewPort.close();entry.port=null;};viewPort.start?.();
         void (async()=>{
             try {
                 const publicJwk={kty:'OKP',crv:'Ed25519',x:identity.publicJwk.x};
@@ -167,21 +169,22 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         })();
         return true;
     };
+    /** @param {string} [office] */
     const dropLaunches=office=>{
         for (const [key,entry] of launches) if (!office || entry.office===office) {
             clearTimeout(entry.timer);clearTimeout(entry.pending?.timer);entry.port?.close();launches.delete(key);
         }
     };
     const windowListener=acceptViewHello;
-    const accept = async event => {
+    const accept = async (/** @type {MessageEvent} */ event) => {
         const m = event.data;
         if (closed || event.source !== windowObject.parent || !trustedOfficeOrigins.includes(event.origin) ||
             m?.type !== 'pde.attach' || !uuid(m.office) || !/^[a-z][a-z0-9_]{0,31}$/.test(m.desk) ||
             !uuid(m.deskId) || !uuid(m.communication) || !uuid(m.nonceOffice) || !event.ports?.[0]) return;
         const port = event.ports[0], initialState = desk.snapshot();
-        const prior = initialState.attachments.find(a => a.office === m.office);
+        const prior = initialState.attachments.find((/** @type {any} */ a) => a.office === m.office);
         const initialAttachmentRevision = initialState.attachmentRevision ?? 0;
-        const attempt = {port, office:m.office, desk:m.desk, deskId:m.deskId, communication:m.communication, cancelProof:null};
+        /** @type {any} */ const attempt = {port, office:m.office, desk:m.desk, deskId:m.deskId, communication:m.communication, cancelProof:null};
         if (attempts.get(m.office)?.committing) {port.close(); return;}
         attempts.set(m.office, attempt);
         const live = () => !closed && attempts.get(m.office) === attempt;
@@ -205,10 +208,10 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             if (!live()) throw Error('Attachment attempt replaced');
             const challenge = {...transcriptValue, type:'pde.attach.challenge', publicJwk:identity.publicJwk, proof};
             port.postMessage(challenge);
-            const frame = await new Promise((resolve, reject) => {
+            /** @type {any} */ const frame = await new Promise((resolve, reject) => {
                 const timer = setTimeout(() => reject(Error('Office attachment proof timed out')), proofTimeoutMs);
-                attempt.cancelProof = error => {clearTimeout(timer); reject(error);};
-                port.onmessage = received => {
+                attempt.cancelProof = (/** @type {Error} */ error) => {clearTimeout(timer); reject(error);};
+                port.onmessage = (/** @type {MessageEvent} */ received) => {
                     clearTimeout(timer); attempt.cancelProof = null;
                     resolve(received.data);
                 };
@@ -222,7 +225,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 frame.nonceDesk !== nonceDesk || !sameKey(frame.publicJwk, m.publicJwk) ||
                 !verified || !live())
                 throw Error('Office key possession proof failed');
-            const current = desk.snapshot().attachments.find(a => a.office === m.office);
+            const current = desk.snapshot().attachments.find((/** @type {any} */ a) => a.office === m.office);
             if (!!current !== !!prior || current && prior && (current.desk !== prior.desk ||
                 (current.relationshipRevision ?? 0) !== (prior.relationshipRevision ?? 0) ||
                 (!!current.officePublicJwk !== !!prior.officePublicJwk) ||
@@ -238,18 +241,18 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             else if (!current.officePublicJwk) expectedRelationshipRevision = await desk.bindOfficeKey(m.office,
                 m.publicJwk, prior.relationshipRevision ?? 0);
             if (!live()) throw Error('Attachment attempt replaced');
-            const committed = desk.snapshot().attachments.find(a => a.office === m.office);
+            const committed = desk.snapshot().attachments.find((/** @type {any} */ a) => a.office === m.office);
             if (!committed || committed.desk !== m.desk || !sameKey(committed.officePublicJwk, m.publicJwk) ||
                 (committed.relationshipRevision ?? 0) !== (expectedRelationshipRevision ?? 0))
                 throw Error('Office attachment changed before channel activation');
             const delivery = {office:m.office, desk:m.desk, communication:m.communication};
-        const binding = {port, delivery,deskId:m.deskId,origin:event.origin,generation:++generation};
+        /** @type {any} */ const binding = {port, delivery,deskId:m.deskId,origin:event.origin,generation:++generation};
             const previous = bindings.get(m.office);
             desk.openCommunication(delivery);
             bindings.set(m.office, binding);
         if (previous) {dropLaunches(m.office);desk.closeCommunication(previous.delivery); previous.port.close();}
             const ids = new Set();
-            port.onmessage = async received => {
+            port.onmessage = async (/** @type {MessageEvent} */ received) => {
                 const value = received.data;
                 if (typeof value?.type==='string' && value.type.startsWith('pde.desk.admin.')) {
                     if (value.type==='pde.desk.admin.launch') armLaunch(binding,value);
@@ -269,7 +272,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         } catch {refuse();}
         finally {if (attempts.get(m.office) === attempt) attempts.delete(m.office);}
     };
-    const listener = event => {
+    const listener = (/** @type {MessageEvent} */ event) => {
         const m = event.data;
         if (event.source === windowObject.parent && trustedOfficeOrigins.includes(event.origin) && m?.type === 'pde.channel.close') {
             const attempt = attempts.get(m.office);

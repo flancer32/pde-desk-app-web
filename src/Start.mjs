@@ -23,7 +23,10 @@ async function startDelivery(input) {
             assets.set(name === 'browser/index.html' ? '/' : '/' + name.slice(8), {body, type: name.endsWith('.html') ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8'});
         }
         if (!assets.has('/')) throw Error('Missing packaged browser entry');
-    } catch (error) {if (error.code !== 'ENOENT') throw error;}
+    } catch (error) {
+        const failure = /** @type {NodeJS.ErrnoException} */ (error);
+        if (failure.code !== 'ENOENT') throw error;
+    }
     const delivery = await production.startProduction({application, release, applicationAssets, assets, trustedOfficeOrigins,
         host, port, publicOrigin});
     return delivery;

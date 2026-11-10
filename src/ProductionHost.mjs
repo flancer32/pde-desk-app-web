@@ -28,9 +28,10 @@ async function startProduction(options = {}) {
     const hash = createHash('sha256').update(map).digest('base64');
     const identity = JSON.stringify({application,release});
     await staticHandler.init({sources:assetProvider.staticSources(sourceFactory)});
-    let internalOrigin;
+    let internalOrigin = '';
     pipeline.addHandler({
         getRegistrationInfo:() => ({name:'Pde_Desk_Web_ProductionHost',stage:'PROCESS',before:['TeqFw_Web_Back_Handler_Static']}),
+        /** @param {any} context */
         async handle(context) {
             const {request,response}=context;
             response.setHeader('Cache-Control','no-store');response.setHeader('X-Content-Type-Options','nosniff');response.setHeader('Referrer-Policy','origin');
@@ -52,13 +53,13 @@ async function startProduction(options = {}) {
     pipeline.addHandler(staticHandler);
     pipeline.lockHandlers();
     const server=http.createServer();
-    server.on('request',(request,response)=>{void pipeline.handleRequest(request,response);});
+    server.on('request',(/** @type {any} */ request,/** @type {any} */ response)=>{void pipeline.handleRequest(request,response);});
     await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,host,()=>resolve(undefined));});
     server.headersTimeout=10000;server.requestTimeout=10000;server.keepAliveTimeout=1000;
     const address=server.address();if(!address||typeof address==='string')throw Error('TCP address required');
     internalOrigin=`http://${host.includes(':')?'['+host+']':host}:${address.port}`;
     return {origin:internalOrigin,async close(){const force=setTimeout(()=>server.closeAllConnections(),5000);force.unref();
-        try{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve(undefined)));}finally{clearTimeout(force);}}};
+        try{await new Promise((resolve,reject)=>server.close((/** @type {NodeJS.ErrnoException|null} */ error)=>error?reject(error):resolve(undefined)));}finally{clearTimeout(force);}}};
 }
 return {startProduction};
 }

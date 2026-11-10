@@ -1,4 +1,5 @@
 /** IndexedDB custody belongs to Web; Desk Core receives plain state and a save capability. */
+/** @param {any} options */
 export async function openInstallation({wire, indexedDB = globalThis.indexedDB, cryptoObject = globalThis.crypto}) {
     if (!indexedDB) throw Error('Desk storage unavailable');
     const db = await new Promise((resolve, reject) => {
@@ -23,7 +24,7 @@ export async function openInstallation({wire, indexedDB = globalThis.indexedDB, 
                 const transaction = db.transaction('installation', 'readwrite');
                 const store = transaction.objectStore('installation');
                 const request = store.get('current');
-                let selected;
+                /** @type {any} */ let selected;
                 request.onsuccess = () => {selected = request.result ?? candidate; if (request.result === undefined) store.add(candidate, 'current');};
                 transaction.oncomplete = () => resolve(selected);
                 transaction.onabort = () => reject(Error('Desk installation commit failed'));
@@ -38,7 +39,7 @@ export async function openInstallation({wire, indexedDB = globalThis.indexedDB, 
         const signature = await cryptoObject.subtle.sign('Ed25519', identity.privateKey, probe);
         const publicKey = await cryptoObject.subtle.importKey('jwk', identity.publicJwk, 'Ed25519', false, ['verify']);
         if (!await cryptoObject.subtle.verify('Ed25519', publicKey, signature, probe)) throw Error('Desk installation key mismatch');
-        return {identity, state: record.state, async save(state) {
+        return {identity, state: record.state, async save(/** @type {any} */ state) {
             await new Promise((resolve, reject) => {
                 const transaction = db.transaction('installation', 'readwrite');
                 transaction.objectStore('installation').put({identity, state}, 'current');
