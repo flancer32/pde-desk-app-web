@@ -1,6 +1,9 @@
 const maxBytes = 4096;
+/** @param {any} value */
 const token = value => typeof value === 'string' && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value);
+/** @param {number} value */
 const integer = value => Number.isSafeInteger(value) && value >= 0;
+/** @param {any} value */
 const httpsOrigin = value => {
     if (typeof value !== 'string') return false;
     try {
@@ -9,6 +12,7 @@ const httpsOrigin = value => {
     } catch {return false;}
 };
 
+/** @param {any} data */
 export function isPresentationEnvelope(data) {
     if (data && typeof data === 'object' && typeof data.kind === 'string') return data.kind.startsWith('presentation.');
     if (typeof data !== 'string') return false;
@@ -23,6 +27,7 @@ export function isPresentationEnvelope(data) {
 }
 export const __deps__ = Object.freeze({connectPresentationWindow:Object.freeze({})});
 
+/** @param {any} data @returns {any|null} */
 function parse(data) {
     if (typeof data !== 'string' || new TextEncoder().encode(data).byteLength > maxBytes) return null;
     try {
@@ -30,7 +35,7 @@ function parse(data) {
         if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
         const fields = data.match(/^\s*\{([\s\S]*)\}\s*$/)?.[1];
         if (fields === undefined) return null;
-        const names = [];
+        /** @type {string[]} */ const names = [];
         let at = 0;
         while (at < fields.length) {
             while (/[\s,]/.test(fields[at] ?? '')) at++;
@@ -66,7 +71,9 @@ function parse(data) {
     } catch {return null;}
 }
 
+/** @param {any} message @param {string} fields */
 const exact = (message, fields) => message && Object.keys(message).sort().join(',') === fields.split(',').sort().join(',');
+/** @param {Crypto} cryptoObject */
 const randomToken = cryptoObject => {
     const bytes = new Uint8Array(32); cryptoObject.getRandomValues(bytes);
     let binary = ''; for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -74,30 +81,36 @@ const randomToken = cryptoObject => {
 };
 
 // Desk-side v1 receiver. It owns no Trust, Grant, Session, or Resource capability.
+/** @param {any} options */
 export function createPresentationReceiver({channel, peerOrigin, peerWindow, documentToken, router, routes, send,
     deskId, bindingId, changed = () => {}, cryptoObject = crypto}) {
     if (!token(channel) || !httpsOrigin(peerOrigin) || !peerWindow || !token(documentToken) ||
         typeof deskId !== 'string' || !deskId || !router || !Array.isArray(routes) || typeof send !== 'function')
         throw Error('Invalid Presentation receiver dependencies');
-    let closed = false, discovered = false, highestSequence = 0, lastCommand = null, applyingPresentation = false;
+    let closed = false, discovered = false, highestSequence = 0, applyingPresentation = false;
+    /** @type {any} */ let lastCommand=null;
     const seenRequests = new Set();
-    let deferredState = null;
+    /** @type {any} */ let deferredState = null;
+    /** @param {string} type @param {any} [detail] */
     const report = (type, detail = {}) => {try {/** @type {Function} */ (changed)(Object.freeze({type, ...detail}));} catch {}};
     const state = () => router.state;
+    /** @param {any} message */
     const transmit = message => {
         if (closed) return;
         try {send(JSON.stringify({kind:message.kind, pv:1, channel, ...message}), peerOrigin);}
         catch {report('unavailable', {reason:'send-failed'});}
     };
+    /** @param {any} snapshot */
     const emitState = snapshot => {
         if (!discovered || closed) return;
         transmit({kind:'presentation.state', document:documentToken, route:snapshot.route, revision:snapshot.revision});
     };
-    const unsubscribe = router.subscribe((snapshot, source) => {
+    const unsubscribe = router.subscribe((/** @type {any} */ snapshot,/** @type {string} */ source) => {
         if (source === 'presentation' && applyingPresentation) deferredState = snapshot;
         else emitState(snapshot);
     });
 
+    /** @param {string} request */
     function ready(request) {
         if (!token(request) || seenRequests.has(request)) return;
         seenRequests.add(request);
@@ -108,11 +121,13 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
         report('ready', {deskId, document:documentToken});
     }
 
+    /** @param {string} request @param {number} sequence @param {string} status @param {string} code @param {any} snapshot */
     function result(request, sequence, status, code, snapshot) {
         return {kind:'presentation.result', document:documentToken, request, sequence, status, code,
             route:snapshot.route, revision:snapshot.revision};
     }
 
+    /** @param {any} message */
     async function navigate(message) {
         const {request, sequence, expectedRevision, route} = message;
         if (!token(request) || !integer(sequence) || !integer(expectedRevision) || typeof route !== 'string' || route.length > 64 ||
@@ -131,7 +146,7 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
         }
         seenRequests.add(request);
         highestSequence = sequence;
-        const command = {identity, request, sequence, promise:null};
+        /** @type {any} */ const command = {identity, request, sequence, promise:null};
         lastCommand = command;
         command.promise = (async () => {
             let response;
@@ -159,6 +174,7 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
         if (deferredState) {const snapshot = deferredState; deferredState = null; emitState(snapshot);}
     }
 
+    /** @param {MessageEvent} event */
     function accept(event) {
         if (closed || event?.source !== peerWindow || event?.origin !== peerOrigin) return false;
         const message = parse(event.data);
@@ -181,6 +197,7 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
 }
 
 /** Listen for direct Office-to-Desk presentation discovery on the pinned parent boundary. */
+/** @param {any} options */
 export function connectPresentationWindow({windowObject = globalThis.window, router, deskId,
     routes, trustedOfficeOrigins = [], cryptoObject = globalThis.crypto, changed = () => {}}) {
     if (!windowObject?.addEventListener || !windowObject.parent || !router || typeof deskId !== 'string')
@@ -190,9 +207,10 @@ export function connectPresentationWindow({windowObject = globalThis.window, rou
         !Array.isArray(trustedOfficeOrigins) || trustedOfficeOrigins.some(origin => !httpsOrigin(origin)))
         throw Error('Invalid Desk Presentation origins');
     const documentToken = randomToken(cryptoObject), peerWindow = windowObject.parent;
-    let receiver = null, pinnedOrigin = null, pinnedChannel = null, closed = false, everBound = false,
-        renewalArmed = false, previousChannel = null;
-    const listener = event => {
+    /** @type {any} */ let receiver = null;
+    /** @type {string|null} */ let pinnedOrigin = null,pinnedChannel = null,previousChannel = null;
+    let closed = false, everBound = false, renewalArmed = false;
+    const listener = (/** @type {MessageEvent} */ event) => {
         if (closed || event.source !== peerWindow || !trustedOfficeOrigins.includes(event.origin) ||
             typeof event.data !== 'string' || new TextEncoder().encode(event.data).byteLength > maxBytes) return;
         const message = parse(event.data);
@@ -210,7 +228,7 @@ export function connectPresentationWindow({windowObject = globalThis.window, rou
         const binding = router.beginPresentationBinding();
         receiver = createPresentationReceiver({channel:pinnedChannel, peerOrigin:pinnedOrigin, peerWindow,
             documentToken, deskId, router, routes, bindingId:binding.bindingId, cryptoObject, changed,
-            send:(bytes, targetOrigin) => peerWindow.postMessage(bytes, targetOrigin)});
+            send:(/** @type {string} */ bytes,/** @type {string} */ targetOrigin) => peerWindow.postMessage(bytes, targetOrigin)});
         const currentReceiver = receiver;
         everBound = true; renewalArmed = false; previousChannel = null;
         void binding.ready.then(() => {
@@ -226,7 +244,7 @@ export function connectPresentationWindow({windowObject = globalThis.window, rou
         router.invalidatePresentationBinding();
         receiver?.close(); receiver = null; pinnedOrigin = null; pinnedChannel = null;
         renewalArmed = true;
-        try {changed(Object.freeze({type:'channel-reset', document:documentToken}));} catch {}
+        try {/** @type {Function} */ (changed)(Object.freeze({type:'channel-reset', document:documentToken}));} catch {}
         return true;
     }, close() {
         if (closed) return;

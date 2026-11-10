@@ -66,7 +66,7 @@ export function createDeskRouter({windowObject = window, documentObject = docume
     const onPopState = () => {void enqueue(() => commit(routeAt(windowObject.location.pathname), 'history', false));};
     const onClick = (/** @type {MouseEvent} */ event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        const target = event.target?.closest?.('a[data-desk-route]');
+        const target = /** @type {HTMLAnchorElement|null} */ (/** @type {Element|null} */ (event.target)?.closest('a[data-desk-route]') ?? null);
         if (!target || target.origin !== windowObject.location.origin || target.hash || target.search) return;
         const destination = target.dataset.deskRoute;
         if (!DESK_ROUTES.includes(destination) || target.pathname !== destination) return;
