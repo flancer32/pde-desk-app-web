@@ -1,7 +1,9 @@
 /** The launched tab is a view over its Desk iframe owner; it never opens local state. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+/** @param {any} value @param {string} fields */
 const exact = (value,fields) => value && typeof value === 'object' && !Array.isArray(value) &&
     Object.getPrototypeOf(value)===Object.prototype && Object.keys(value).sort().join(',') === fields.split(',').sort().join(',');
+/** @param {any} value */
 const withinLimit = value => {
     try {return new TextEncoder().encode(JSON.stringify(value)).byteLength<=65536;} catch {return false;}
 };
@@ -21,20 +23,34 @@ async function thumbprint(publicJwk,cryptoObject) {
 
 /** @param {{token:string;officeOrigin:string;frameIndex:number}} launch @returns {void} */
 export function startTrustView(launch) {
-    const main=document.querySelector('main'), view=document.getElementById('desk-trust-view'), status=document.getElementById('status');
-    for (const child of main.children) if (child!==view && child.id!=='status') child.hidden=true;
+    const main=document.querySelector('main');
+    const view=document.getElementById('desk-trust-view'), status=document.getElementById('status');
+    if (!main || !view || !status) throw Error('Desk trust view markup is incomplete');
+    for (const child of main.children) if (child!==view && child.id!=='status') /** @type {HTMLElement} */ (child).hidden=true;
     view.hidden=false;
     const origin=location.origin, opener=window.opener, cryptoObject=globalThis.crypto;
-    const begin=document.getElementById('trust-begin'), approve=document.getElementById('trust-approve'), cancel=document.getElementById('trust-cancel'),
-        inspect=document.getElementById('trust-inspect'), candidate=document.getElementById('trust-candidate'),
-        deskIdentityView=document.getElementById('desk-trust-identity');
-    let port,deskIdentity,deskFingerprint,officeMatched=false,pendingOfficeMatch=null,pendingRequest=null,pendingCandidate=null,
-        approvalUnknown=false,saving=false,approvalTimer,closed=false;
+    const begin=/** @type {HTMLButtonElement} */ (document.getElementById('trust-begin')),
+        approve=/** @type {HTMLButtonElement} */ (document.getElementById('trust-approve')),
+        cancel=/** @type {HTMLButtonElement} */ (document.getElementById('trust-cancel')),
+        inspect=/** @type {HTMLButtonElement} */ (document.getElementById('trust-inspect')),
+        candidate=/** @type {HTMLElement} */ (document.getElementById('trust-candidate')),
+        deskIdentityView=/** @type {HTMLElement} */ (document.getElementById('desk-trust-identity'));
+    if (!begin || !approve || !cancel || !inspect || !candidate || !deskIdentityView)
+        throw Error('Desk trust controls are incomplete');
+    /** @type {MessagePort|null} */ let port=null;
+    /** @type {string|null} */ let deskIdentity=null;
+    /** @type {string|null} */ let deskFingerprint=null;
+    /** @type {string|null} */ let pendingRequest=null;
+    /** @type {any|null} */ let pendingOfficeMatch=null;
+    /** @type {{gateId:string;origin:string;fingerprint:string}|null} */ let pendingCandidate=null;
+    /** @type {ReturnType<typeof setTimeout>|undefined} */ let approvalTimer;
+    let officeMatched=false,approvalUnknown=false,saving=false,closed=false;
+    /** @param {string} message */
     const show=(message)=>{status.textContent=message;};
     const close=()=>{closed=true;clearTimeout(timer);clearTimeout(approvalTimer);try{port?.close();}catch{}};
     const timer=setTimeout(()=>{show('Office or the Desk owner did not respond. Close this tab and retry from Office.');close();},60000);
     if (!opener || window===opener || origin==='null') {show('Open this Desk view from its Office in a separate tab.');close();return;}
-    const onWindowMessage=event=>{
+    const onWindowMessage=(/** @type {MessageEvent} */ event)=>{
         if (closed || event.source!==opener || event.origin!==launch.officeOrigin || !event.data || event.ports?.length) return;
         const message=event.data;
         if (exact(message,'launch,type,v') && message.type==='pde.desk.view.start' && message.v===1 && message.launch===launch.token) {
@@ -52,7 +68,7 @@ export function startTrustView(launch) {
             catch {show('The Desk owner frame is unavailable. Return to Office and retry.');close();}
         }
     };
-    /** @param {any} value @param {string} nonce @returns {Promise<void>} */
+    /** @param {MessageEvent} event @param {string} nonce @returns {Promise<void>} */
     async function receivePort(event,nonce) {
         const value=event.data;
         if (closed) return;
@@ -164,7 +180,7 @@ export function startTrustView(launch) {
         port.postMessage({type:'pde.desk.trust.inspect',v:1,request:pendingRequest,gateId:pendingCandidate.gateId,
             origin:pendingCandidate.origin});show('Checking the Desk owner state…');
     });
-    const onMatch=event=>{
+    const onMatch=(/** @type {MessageEvent} */ event)=>{
         if (closed || event.source!==opener || event.origin!==launch.officeOrigin || event.ports?.length) return;
         const message=event.data;
         if (!exact(message,'deskId,fingerprint,launch,type,v') || message.type!=='pde.desk.view.match' || message.v!==1 ||

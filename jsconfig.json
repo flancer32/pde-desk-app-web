@@ -33,6 +33,7 @@
     "node_modules/@teqfw/log/types.d.ts",
     "node_modules/@teqfw/web/src",
     "node_modules/@teqfw/web/types.d.ts",
+    "web",
     "web/Application.mjs",
     "web/attachment.mjs",
     "web/storage.mjs"

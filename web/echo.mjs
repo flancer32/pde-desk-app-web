@@ -1,5 +1,6 @@
 import {echoDefinition} from './echo-definition.mjs';
 // Desk-only local behavior. No network invocation or exported signing capability.
+/** @param {any} input */
 export function echo(input) {
     if (!input || ![Object.prototype, null].includes(Object.getPrototypeOf(input)) ||
         Object.keys(input).length !== 1 || !Object.hasOwn(input, 'text') || typeof input.text !== 'string')

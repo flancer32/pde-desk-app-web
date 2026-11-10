@@ -2,15 +2,22 @@ import Container from '@teqfw/di';
 import {adapters, defaultExposition, presentation} from './resource-application.mjs';
 import config from './desk-config.mjs';
 
-const status = document.getElementById('status');
-const stateView = document.getElementById('state');
-const details = document.getElementById('installation');
-const publicKey = document.getElementById('public-key');
-const title = document.getElementById('title');
-let application;
-let router;
-let presentationWindow;
+/** @param {string} id @returns {HTMLElement} */
+const requiredElement = id => {
+    const element = document.getElementById(id);
+    if (!element) throw Error(`Required Desk element #${id} is missing`);
+    return element;
+};
+const status = requiredElement('status');
+const stateView = requiredElement('state');
+const details = requiredElement('installation');
+const publicKey = /** @type {HTMLTextAreaElement} */ (requiredElement('public-key'));
+const title = requiredElement('title');
+/** @type {any} */ let application;
+/** @type {any} */ let router;
+/** @type {any} */ let presentationWindow;
 let startupStage = 'loading browser components';
+/** @param {string} stage @param {unknown} error */
 function reportInitializationFailure(stage, error) {
     const name = error instanceof Error && /^[A-Za-z][A-Za-z0-9]*Error$/.test(error.name) ? error.name : 'Error';
     const message = (error instanceof Error ? error.message : String(error))
@@ -27,6 +34,7 @@ function render() {
     publicKey.value = JSON.stringify(application.desk.publicJwk);
 }
 const sensitive = () => window.parent === window;
+/** @param {{office:string;desk:string;origin:string;publicJwk:JsonWebKey;continuity:string}} input */
 const approveAttachment = async ({office, desk, origin, publicJwk, continuity}) => {
     // Embedded confirmation is restricted by the deployment's frame-ancestors allowlist.
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(publicJwk.x)));
@@ -45,8 +53,11 @@ async function start() {
     const connectPresentationWindow = await container.get('Pde_Desk_Web_Browser_presentation__connectPresentationWindow');
     const routes = await container.get('Pde_Desk_Web_Browser_router__deskRoutes');
     startupStage = 'starting Desk router';
-    router = createDeskRouter({changed: ({route}) => {
-        for (const view of document.querySelectorAll('[data-route-view]')) view.hidden = view.dataset.routeView !== route;
+    router = createDeskRouter({changed: (/** @type {{route:string}} */ {route}) => {
+        for (const view of document.querySelectorAll('[data-route-view]')) {
+            const panel = /** @type {HTMLElement} */ (view);
+            panel.hidden = panel.dataset.routeView !== route;
+        }
     }});
     router.start();
     startupStage = 'initializing Desk installation and attachment listener';
@@ -58,7 +69,7 @@ async function start() {
     startupStage = 'registering Presentation listener';
     try {
         presentationWindow = connectPresentationWindow({router, routes, deskId:application.desk.deskId,
-            trustedOfficeOrigins:config.trustedOfficeOrigins, changed:event => {
+            trustedOfficeOrigins:config.trustedOfficeOrigins, changed:(/** @type {any} */ event) => {
                 if (event.type === 'ready') status.textContent = 'Presentation discovered. Attachment and Gate connection remain independent.';
             }});
     } catch (error) {
@@ -68,30 +79,30 @@ async function start() {
         status.textContent = 'Desk is available. Presentation is unavailable. See the browser Console for details.';
         reportInitializationFailure(startupStage, error);
     }
-    const renewPresentation = document.getElementById('renew-presentation');
+    const renewPresentation = /** @type {HTMLButtonElement} */ (requiredElement('renew-presentation'));
     renewPresentation.disabled = window.parent === window || !presentationWindow.documentToken || !config.trustedOfficeOrigins.length;
     renewPresentation.onclick = () => {
         if (!presentationWindow.renewChannel()) return;
         status.textContent = 'Presentation channel reset. Choose Renew in Office to rediscover; Desk services and installation remain running.';
     };
     application.announceAvailability();
-    document.getElementById('trust-gate').onclick = async () => {
+    requiredElement('trust-gate').onclick = async () => {
         try {
             if (!sensitive()) throw Error('Open the Desk directly to approve Gate trust');
-            const jwk = JSON.parse(document.getElementById('gate-key').value);
+            const jwk = JSON.parse((/** @type {HTMLTextAreaElement} */ (requiredElement('gate-key'))).value);
             if (!window.confirm('Approve this independently verified Gate public key?')) return;
             await application.desk.trustGate(jwk); status.textContent = 'Gate key approved locally.'; render();
-        } catch (error) {status.textContent = error.message;}
+        } catch (error) {status.textContent = /** @type {any} */ (error).message;}
     };
-    document.getElementById('policy').onclick = async () => {
+    requiredElement('policy').onclick = async () => {
         try {
             if (!sensitive()) throw Error('Open the Desk directly to change Policies');
-            const context = JSON.parse(document.getElementById('policy-context').value);
-            const codes = document.getElementById('policy-codes').value.split(',').map(x => x.trim()).filter(Boolean);
+            const context = JSON.parse((/** @type {HTMLTextAreaElement} */ (requiredElement('policy-context'))).value);
+            const codes = (/** @type {HTMLInputElement} */ (requiredElement('policy-codes'))).value.split(',').map(x => x.trim()).filter(Boolean);
             await application.desk.setPolicy(context, codes); render(); status.textContent = 'Desk Policy saved.';
-        } catch (error) {status.textContent = error.message;}
+        } catch (error) {status.textContent = /** @type {any} */ (error).message;}
     };
-    document.getElementById('refresh').onclick = render;
+    requiredElement('refresh').onclick = render;
     window.addEventListener('pagehide', () => {presentationWindow.close(); application.close(); router.close();}, {once: true});
 }
 void start().catch(error => {

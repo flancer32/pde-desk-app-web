@@ -1,10 +1,12 @@
 export const DESK_ROUTES = Object.freeze(['/connect', '/monitor', '/settings', '/dashboard', '/about']);
 export const deskRoutes = DESK_ROUTES;
 
+/** @param {string} pathname @returns {string|null} */
 const routeAt = pathname => DESK_ROUTES.includes(pathname) ? pathname : null;
 
 // One document-local route state. Commits only touch browser history and subscribers;
 // shared application services remain outside this module and its view lifecycle.
+/** @param {any} options */
 export function createDeskRouter({windowObject = window, documentObject = document, changed = () => {}} = {}) {
     if (!windowObject?.history || !windowObject?.location || !documentObject?.addEventListener || typeof changed !== 'function')
         throw Error('Invalid Desk router dependencies');
@@ -14,16 +16,19 @@ export function createDeskRouter({windowObject = window, documentObject = docume
     let queue = Promise.resolve();
 
     const snapshot = () => Object.freeze({route, revision});
+    /** @param {()=>any} operation */
     const enqueue = operation => {
         const result = queue.then(operation);
         queue = result.then(() => undefined, () => undefined);
         return result;
     };
+    /** @param {string} source */
     const publish = source => {
         const value = snapshot();
         try {/** @type {Function} */ (changed)(Object.freeze({...value, source}));} catch {}
         for (const listener of listeners) {try {listener(value, source);} catch {}}
     };
+    /** @param {string|null} next @param {string} source @param {boolean|string} writeHistory */
     const commit = (next, source, writeHistory) => {
         if (closed) return {status:'unavailable', code:'not-ready', ...snapshot()};
         if (next !== null && !DESK_ROUTES.includes(next)) return {status:'rejected', code:'invalid-route', ...snapshot()};
@@ -59,7 +64,7 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         return {status:'applied', code:'ok', ...snapshot()};
     };
     const onPopState = () => {void enqueue(() => commit(routeAt(windowObject.location.pathname), 'history', false));};
-    const onClick = event => {
+    const onClick = (/** @type {MouseEvent} */ event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const target = event.target?.closest?.('a[data-desk-route]');
         if (!target || target.origin !== windowObject.location.origin || target.hash || target.search) return;
@@ -83,10 +88,12 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         return snapshot();
     }
 
+    /** @param {string} destination */
     function navigate(destination) {
         return enqueue(() => commit(destination, 'local', 'push'));
     }
 
+    /** @param {string} destination @param {{expectedRevision:number;sequence:number;bindingId?:number}} options */
     function apply(destination, {expectedRevision, sequence, bindingId}) {
         return enqueue(() => {
             if (bindingId !== undefined && bindingId !== presentationGeneration)
@@ -114,6 +121,7 @@ export function createDeskRouter({windowObject = window, documentObject = docume
     }
 
     return Object.freeze({start, navigate, apply, invalidatePresentationBinding, beginPresentationBinding,
+        /** @param {(snapshot:any,source:string)=>void} listener */
         subscribe(listener) {if (typeof listener !== 'function') throw Error('Listener must be a function'); listeners.add(listener); return () => listeners.delete(listener);},
         get state() {return snapshot();},
         close() {if (closed) return; closed = true; windowObject.removeEventListener('popstate', onPopState);
