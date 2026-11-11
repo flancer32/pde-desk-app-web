@@ -2,7 +2,7 @@
 
 - Path: `ctx/docs/architecture/overview.md`
 - Template Version: `20260702`
-- Changed: `20261109`
+- Changed: `20261111`
 
 Web owns IndexedDB installation custody and atomic state persistence, parent-window/origin validation and MessageChannel transport. Portable Desk Core owns PDE decisions. `src/Application.mjs` resolves public Wire/Core/application capabilities through TeqFW DI; browser startup selects it once. Application-selected Resource adapters receive no keys or transport internals. Runtime and presentation remain internally separate without separate npm packages. The TeqFW CLI hosts Node delivery and its lifecycle; browser composition remains an independent runtime.
 
@@ -13,3 +13,9 @@ The Desk router supports five local paths: `/connect`, `/monitor`, `/settings`, 
 ## Architecture Boundary and Navigation
 
 Architecture realizes the [product scope](../product/overview.md) without redefining it. Read [integration](integration.md) for contracts and ownership and [decisions](decisions.md) for durable choices and tradeoffs; [environment](../environment/overview.md) and [code](../code/overview.md) refine execution and implementation. Human direction and agent refinement use these documented boundaries. Surface product gaps and architectural drift instead of inventing product meaning.
+
+## Desk lifecycle and current gap
+
+The target browser installation startup establishes the local application, installation identity and state, Core and available Resource adapters before Person-facing administration, attachment or Consumer activity. Desk readiness is distinct from HTTP delivery, Office connectivity, authorization and individual Resource availability. After initialization, Resource setup, Office attachment/reconnection, Gate trust, Default Exposition and Policies, and monitoring are independent; attachment needs no prior Resource configuration and Resource setup needs no Office connection. These activities do not implicitly restart or recreate the installation. Browser storage partitions can contain independent installations and Resource configurations.
+
+Rendering `/settings` is not initialization: `presentation.settings` is a Resource administration capability, not an initialization hook. Resource configuration failure must be reported in its Resource scope, not mistaken for failure of the complete Desk installation. Current `web/desk.mjs` instead calls an optional Resource `initialize` before `composition.start`; an exception aborts Desk startup. It also invokes `presentation.settings` during startup before availability is announced, regardless of the selected route, and a thrown error reaches the startup failure handler. These are implementation gaps against the target; their correction is not specified here. The [canonical lifecycle](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/components/desk.md#initialization-and-independent-activities) owns the common rule.
