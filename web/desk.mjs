@@ -17,6 +17,7 @@ const title = requiredElement('title');
 /** @type {any} */ let application;
 /** @type {any} */ let router;
 /** @type {any} */ let presentationWindow;
+let resourceSettingsMounted = false;
 let startupStage = 'loading browser components';
 /** @param {string} stage @param {unknown} error */
 function reportInitializationFailure(stage, error) {
@@ -33,6 +34,24 @@ function render() {
     stateView.textContent = JSON.stringify({attachments: state.attachments,gates:state.gates,gateOrigins:state.gateOrigins ?? [],accesses:state.accesses}, null, 2);
     details.textContent = application.desk.deskId;
     publicKey.value = JSON.stringify(application.desk.publicJwk);
+}
+function renderResourceSettings(route = router.state.route) {
+    if (!application || resourceSettingsMounted || route !== '/settings') return;
+    const container = requiredElement('resource-settings');
+    container.replaceChildren();
+    try {
+        presentation?.settings?.({container, document,
+            operations:adapters.flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) =>
+                ({code:operation.code, definition:operation.definition}))),
+            observations:{source:'unavailable', observedAt:'', window:'', certainty:'unavailable', entries:[]},
+            commands:[], commandResults:[]});
+        resourceSettingsMounted = true;
+    } catch (error) {
+        const message = document.createElement('p');
+        message.setAttribute('role', 'alert');
+        message.textContent = `Resource settings could not be displayed: ${error instanceof Error ? error.message : String(error)}`;
+        container.replaceChildren(message);
+    }
 }
 const sensitive = () => window.parent === window;
 /** @param {{office:string;desk:string;origin:string;publicJwk:JsonWebKey;continuity:string}} input */
@@ -59,21 +78,15 @@ async function start() {
             const panel = /** @type {HTMLElement} */ (view);
             panel.hidden = panel.dataset.routeView !== route;
         }
+        renderResourceSettings(route);
     }});
     router.start();
-    startupStage = 'restoring Resource configuration';
-    resourceApplication.initialize?.();
     startupStage = 'initializing Desk installation and attachment listener';
     const composition = await container.get('Pde_Desk_Web_Application$');
     application = await composition.start({adapters, defaultExposition, trustedOfficeOrigins: config.trustedOfficeOrigins,
         approveAttachment, announceAvailability:false});
     render();
-    startupStage = 'rendering Resource settings';
-    presentation?.settings?.({container:requiredElement('resource-settings'), document,
-        operations:adapters.flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) =>
-            ({code:operation.code, definition:operation.definition}))),
-        observations:{source:'unavailable', observedAt:'', window:'', certainty:'unavailable', entries:[]},
-        commands:[], commandResults:[]});
+    renderResourceSettings();
     status.textContent = 'Desk is available. Attachments, Gate trust and local Policies are configured independently.';
     startupStage = 'registering Presentation listener';
     try {
@@ -117,7 +130,5 @@ async function start() {
 void start().catch(error => {
     presentationWindow?.close(); application?.close(); router?.close();
     reportInitializationFailure(startupStage, error);
-    status.textContent = startupStage === 'restoring Resource configuration'
-        ? `Echo Resource configuration could not be restored: ${error instanceof Error ? error.message : String(error)}`
-        : 'Desk initialization failed. See the browser Console for details.';
+    status.textContent = 'Desk initialization failed. See the browser Console for details.';
 });
