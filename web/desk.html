@@ -7,10 +7,10 @@
 <a data-desk-route="/about" href="/about">About</a> <a data-desk-route="/dashboard" href="/dashboard">Dashboard</a>
 <a data-desk-route="/connect" href="/connect">Connect</a> <a data-desk-route="/settings" href="/settings">Settings</a>
 <a data-desk-route="/monitor" href="/monitor">Monitor</a></nav><p id="status" role="status">Opening browser installation…</p>
-<section data-route-view="/about"><h2>About</h2><p>This Desk exposes locally configured Resource Operations through your Office. Echo returns supplied text unchanged.</p></section>
+<section data-route-view="/about"><h2>About</h2><p>This Desk exposes locally configured Resource Operations through your Office.</p></section>
 <section data-route-view="/dashboard"><h2>Dashboard</h2><p>Installation: <output id="installation"></output></p><label>Desk public key <textarea id="public-key" readonly></textarea></label><p>Office attachment and Gate trust are independent. Compare keys through a trusted setup channel.</p></section>
 <section data-route-view="/connect"><h2>Connect</h2><p>Approve Office attachment when requested by your configured Office. Open Settings directly to approve a Gate key.</p></section>
-<section data-route-view="/settings"><h2>Settings</h2><label>Gate public JWK <textarea id="gate-key"></textarea></label><button id="trust-gate">Approve Gate trust</button>
+<section data-route-view="/settings"><h2>Settings</h2><div id="resource-settings"></div><label>Gate public JWK <textarea id="gate-key"></textarea></label><button id="trust-gate">Approve Gate trust</button>
 <label>Consumer Access context JSON <textarea id="policy-context"></textarea></label><label>Allowed Operation codes <input id="policy-codes" value="call"></label><button id="policy">Save local Policy</button>
 <p>To renew the Office presentation channel, reset it here, then choose Renew in Office. This resets presentation counters only.</p>
 <button id="renew-presentation">Reset Office presentation channel</button></section>

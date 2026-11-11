@@ -65,6 +65,12 @@ async function start() {
     application = await composition.start({adapters, defaultExposition, trustedOfficeOrigins: config.trustedOfficeOrigins,
         approveAttachment, announceAvailability:false});
     render();
+    startupStage = 'rendering Resource settings';
+    presentation?.settings?.({container:requiredElement('resource-settings'), document,
+        operations:adapters.flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) =>
+            ({code:operation.code, definition:operation.definition}))),
+        observations:{source:'unavailable', observedAt:'', window:'', certainty:'unavailable', entries:[]},
+        commands:[], commandResults:[]});
     status.textContent = 'Desk is available. Attachments, Gate trust and local Policies are configured independently.';
     startupStage = 'registering Presentation listener';
     try {

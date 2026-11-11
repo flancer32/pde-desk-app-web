@@ -2,9 +2,11 @@
 
 - Path: `ctx/docs/architecture/integration.md`
 - Template Version: `20260605`
-- Changed: `20261105`
+- Changed: `20261111`
 
 Browser paths use Desk Core, Wire and TeqFW DI; there is no Office Runtime dependency. Node delivery components resolve through their owning DI namespace, while genuine browser asset delivery has a separate loading boundary. Development host accepts only explicit loopback origins; production retains exact HTTPS configuration and ancestor restrictions. Resource-owned assets enter through a closed asset map. Coordinate consumers and tests with DI; do not retain public runtime component entrypoints for existing imports.
+
+Resource applications may provide `presentation.settings` using the public Resource Presentation context. Desk Web mounts that view within its `/settings` route in the owning browser runtime. Resource configuration, storage and execution remain application-owned and separate from Desk identity, authority and Policies; navigation adds no authorization. An embedded owner and a standalone tab may have partitioned storage, so no shared-storage assumption is made.
 
 ## Target standalone Gate trust
 
