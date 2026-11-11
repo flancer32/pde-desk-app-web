@@ -1,13 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import Container from '@teqfw/di';
-const container = new Container({namespaces:[
-    {prefix:'Pde_Desk_Web_',target:new URL('../../src/',import.meta.url).href,defaultExt:'.mjs'},
-    {prefix:'TeqFw_Web_Back_',target:new URL('../../node_modules/@teqfw/web/src/Back/',import.meta.url).href,defaultExt:'.mjs'},
-    {prefix:'TeqFw_Cfg_',target:new URL('../../node_modules/@teqfw/cfg/src/',import.meta.url).href,defaultExt:'.mjs'},
-    {prefix:'TeqFw_Log_',target:new URL('../../node_modules/@teqfw/log/src/',import.meta.url).href,defaultExt:'.mjs'},
-    {prefix:'TeqFw_Cli_',target:new URL('../../node_modules/@teqfw/cli/src/',import.meta.url).href,defaultExt:'.mjs'},
-]});
+import {createContainer} from '../Runtime.mjs';
+const container = createContainer();
 const {startDevelopment} = await container.get('Pde_Desk_Web_DevelopmentHost$');
 test('public development host starts the closed Browser app graph and restricts delivery',async()=>{
     const host=await startDevelopment({trustedOfficeOrigins:['http://127.0.0.1:3000']});

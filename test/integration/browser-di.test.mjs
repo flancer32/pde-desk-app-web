@@ -1,14 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import Container from '@teqfw/di';
+import {createContainer} from '../Runtime.mjs';
 
 test('production browser namespace resolves the actual Desk Web components', async()=>{
-    const container = new Container({namespaces:[
-        {prefix:'Pde_Desk_Web_', target:new URL('../../src/', import.meta.url).href, defaultExt:'.mjs'},
-        {prefix:'Pde_Desk_Web_Browser_', target:new URL('../../web/', import.meta.url).href, defaultExt:'.mjs'},
-        {prefix:'Pde_Desk_Core_', target:new URL('../../node_modules/@flancer32/pde-desk-core/src/', import.meta.url).href, defaultExt:'.mjs'},
-        {prefix:'Pde_Wire_', target:new URL('../../node_modules/@flancer32/pde-wire/src/', import.meta.url).href, defaultExt:'.mjs'},
-    ]});
+    const container = createContainer();
 
     const createDeskRouter = await container.get('Pde_Desk_Web_Browser_router__createDeskRouter');
     const connectPresentationWindow = await container.get('Pde_Desk_Web_Browser_presentation__connectPresentationWindow');
