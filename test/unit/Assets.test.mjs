@@ -9,4 +9,6 @@ test('asset provider rejects unapproved Resource paths and serves approved ones'
  const assets=await provider.deliveryAssets(new Map([['/resource/Test.mjs',new URL('file:///test')]]));
  assert.equal(assets.get('/resource/Test.mjs').body.toString(),'ok');
  assert.match(assets.get('/').type,/text\/html/);
+ assert.equal(assets.get('/owner-broker.mjs').body.toString(),'ok');
+ assert.equal(assets.get('/owner-broker-worker.mjs').type,'text/javascript; charset=utf-8');
 });

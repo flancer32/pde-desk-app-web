@@ -1,5 +1,6 @@
 import Container from '@teqfw/di';
 import * as resourceApplication from './resource-application.mjs';
+import {connectOwnerBroker} from './owner-broker.mjs';
 import config from './desk-config.mjs';
 const {adapters, defaultExposition, presentation} = resourceApplication;
 
@@ -19,6 +20,7 @@ const title = requiredElement('title');
 /** @type {any} */ let presentationWindow;
 let resourceSettingsMounted = false;
 let startupStage = 'loading browser components';
+const ownerBroker = connectOwnerBroker();
 /** @param {string} stage @param {unknown} error */
 function reportInitializationFailure(stage, error) {
     const name = error instanceof Error && /^[A-Za-z][A-Za-z0-9]*Error$/.test(error.name) ? error.name : 'Error';
@@ -85,6 +87,13 @@ async function start() {
     const composition = await container.get('Pde_Desk_Web_Application$');
     application = await composition.start({adapters, defaultExposition, trustedOfficeOrigins: config.trustedOfficeOrigins,
         approveAttachment, announceAvailability:false});
+    if (ownerBroker) {
+        try {
+            await ownerBroker.register(crypto.randomUUID());
+        } catch (error) {
+            reportInitializationFailure('registering SharedWorker owner discovery', error);
+        }
+    }
     render();
     renderResourceSettings();
     status.textContent = 'Desk is available. Attachments, Gate trust and local Policies are configured independently.';
@@ -125,14 +134,40 @@ async function start() {
         } catch (error) {status.textContent = /** @type {any} */ (error).message;}
     };
     requiredElement('refresh').onclick = render;
-    window.addEventListener('pagehide', () => {presentationWindow.close(); application.close(); router.close();}, {once: true});
+    window.addEventListener('pagehide', () => {presentationWindow.close(); ownerBroker?.close(); application.close(); router.close();}, {once: true});
 }
-void start().catch(error => {
+function showAlreadyRunning() {
+    status.textContent = 'This Desk is already running in another tab or PDE Office. A second instance was not started. Return to the existing application.';
+}
+async function connectToExistingOwner() {
+    if (!ownerBroker) { showAlreadyRunning(); return; }
+    const broker = ownerBroker;
+    try {
+        const discovered = await broker.discover();
+        if (!discovered?.runtimeId) { showAlreadyRunning(); return; }
+        status.textContent = 'Desk Runtime Owner found. Confirming a direct broker connection…';
+        const runtimeId = await broker.ping();
+        if (runtimeId !== discovered.runtimeId) { showAlreadyRunning(); return; }
+        status.textContent = `Connected to Desk Runtime Owner ${runtimeId.slice(0, 8)}. This document did not start another Desk Core.`;
+        broker.onState(message => {
+            if (message?.type === 'disconnected')
+                status.textContent = 'Desk Runtime Owner disconnected. This document remains a view and did not take ownership.';
+        });
+        window.addEventListener('pagehide', () => broker.close(), {once:true});
+    } catch {
+        showAlreadyRunning();
+    }
+}
+void start().catch(async error => {
     presentationWindow?.close(); application?.close(); router?.close();
     reportInitializationFailure(startupStage, error);
     const ownershipConflict = error instanceof Error &&
         /** @type {Error & {code?:string}} */ (error).code === 'DESK_ALREADY_RUNNING';
-    status.textContent = ownershipConflict
-        ? 'This Desk is already running in another tab or PDE Office. A second instance was not started. Return to the existing application.'
-        : 'Desk initialization failed. See the browser Console for details.';
+    if (ownershipConflict && ownerBroker) {
+        await connectToExistingOwner();
+    } else {
+        showAlreadyRunning();
+        if (!ownershipConflict) status.textContent = 'Desk initialization failed. See the browser Console for details.';
+        ownerBroker?.close();
+    }
 });
