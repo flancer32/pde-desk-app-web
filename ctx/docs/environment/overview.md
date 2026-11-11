@@ -2,7 +2,7 @@
 
 - Path: `ctx/docs/environment/overview.md`
 - Template Version: `20260605`
-- Changed: `20261109`
+- Changed: `20261111`
 
 Node 24+, npm, installed adsm-ctx, teqfw-platform and teqfw-esm-validator. npm install resolves current declared npm and GitHub dependencies without a retained lockfile. Installed dependencies support ordinary offline verification.
 
@@ -12,4 +12,4 @@ Production: CFG loads `PDE_DESK_WEB__ORIGIN` as an exact HTTPS origin, `PDE_DESK
 No server-side Office, Account or Gate key is accepted by the production entrypoint.
 Direct browser startup restores installation identity independently. Office iframe
 readiness uses actual MessageEvent origin/source; no referrer or saved Office configuration is required.
-Cross-site storage partitions and the one-document limit remain material restrictions.
+Cross-site storage partitions remain a material restriction: origin, browser profile and effective partition are distinct boundaries. The SharedWorker experiment supports multiple documents discovering one owner only where the broker is available and the partition is actually shared; general multi-Office communication is not implemented. The installation lock and identity are independent of Gate Account selection.
