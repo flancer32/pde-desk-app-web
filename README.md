@@ -1,6 +1,6 @@
 # PDE Desk Web
 
-Reusable current PDE v3 browser Desk application and runtime. The npm package is `@flancer32/pde-desk-web`; its Git history remains in `pde-desk-app-web`.
+Reusable current PDE v3 browser Desk application and runtime. The npm package is `@flancer32/pde-desk-app-web`; its Git history remains in `pde-desk-app-web`.
 
 Browser composition injects public Wire/Core factories, adapters and runtime storage into `createDeskApplication`. Office attachment uses an explicitly configured parent origin and Person confirmation, then verifies fresh mutual Ed25519 proofs bound to the exact Office/Desk/communication tuple before durable binding and Core communication activation. Focused package tests verify selected proof, continuity, replay, replacement and close paths; they do not qualify deployed browser custody or a complete live vertical. Gate trust is approved locally and independently from the attachment. Resource developers consume Desk API contracts and supply their own application/resource/definition assets.
 

@@ -2,9 +2,9 @@
 
 - Path: `ctx/docs/product/overview.md`
 - Template Version: `20260702`
-- Changed: `20261105`
+- Changed: `20261111`
 
-This repository owns npm package `@flancer32/pde-desk-web`, combining the former Web Runtime and App responsibilities. It supplies browser custody/storage, explicitly approved Office MessageChannels, shared routes/presentation capabilities, local administration and reusable delivery. Resource application authors contribute adapters and branding through public composition. Desk remains useful without a running Gate or Office.
+This repository owns npm package `@flancer32/pde-desk-app-web`, combining the former Web Runtime and App responsibilities. It supplies browser custody/storage, explicitly approved Office MessageChannels, shared routes/presentation capabilities, local administration and reusable delivery. Resource application authors contribute adapters and branding through public composition. Desk remains useful without a running Gate or Office.
 
 ## Product Lifecycle and Documentation Map
 
