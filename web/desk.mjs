@@ -112,6 +112,7 @@ async function start() {
     window.addEventListener('pagehide', () => {presentationWindow.close(); application.close(); router.close();}, {once: true});
 }
 void start().catch(error => {
+    presentationWindow?.close(); application?.close(); router?.close();
     reportInitializationFailure(startupStage, error);
     status.textContent = 'Desk initialization failed. See the browser Console for details.';
 });
