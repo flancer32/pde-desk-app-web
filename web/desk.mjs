@@ -130,5 +130,9 @@ async function start() {
 void start().catch(error => {
     presentationWindow?.close(); application?.close(); router?.close();
     reportInitializationFailure(startupStage, error);
-    status.textContent = 'Desk initialization failed. See the browser Console for details.';
+    const ownershipConflict = error instanceof Error &&
+        /** @type {Error & {code?:string}} */ (error).code === 'DESK_ALREADY_RUNNING';
+    status.textContent = ownershipConflict
+        ? 'This Desk is already running in another tab or PDE Office. A second instance was not started. Return to the existing application.'
+        : 'Desk initialization failed. See the browser Console for details.';
 });

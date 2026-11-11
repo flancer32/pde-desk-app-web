@@ -17,4 +17,4 @@ A dedicated Standalone Gate Trust View exists and communicates with the active R
 
 Only one Runtime Owner may run per Desk Installation and effective storage partition. A duplicate launch must not initialize another Core or replace the installation, and the existing Runtime must remain unaffected. The UI must distinguish duplicate ownership from ordinary initialization failures and explicitly explain that Desk is already running, for example: “This Desk is already running in another tab or PDE Office. A second instance was not started. Return to the existing application.” Additional UI Views may connect only through a verified mechanism; a general mechanism is not yet implemented. This requirement applies independently of the Resource.
 
-Currently the exclusive Web Lock prevents the duplicate owner, but the browser UI shows the generic initialization failure rather than the required specific explanation.
+The exclusive Web Lock prevents a duplicate owner before installation storage or Core is opened. A held lock produces a dedicated Already Running status; unavailable Web Locks and other startup failures retain the generic initialization failure.

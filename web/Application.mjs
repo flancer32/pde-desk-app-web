@@ -13,7 +13,10 @@ export function createDeskApplication({openInstallation, installOfficeBridge}) {
             /** @type {Promise<void>} */ const held=new Promise(resolve=>{releaseHeld=()=>resolve();});settle(true);await held;
         });
         request.catch(rejectAcquired);
-        if (!await acquired) {await request;throw Error('Desk installation is already open in another owner');}
+        if (!await acquired) {
+            await request;
+            throw Object.assign(Error('Desk installation is already open in another owner'), {code:'DESK_ALREADY_RUNNING'});
+        }
         let released=false;
         return Object.freeze({release(){if(!released){released=true;releaseHeld();}return request;}});
     }
