@@ -1,7 +1,7 @@
 # Web Package Boundary Verification
 
 - Path: `ctx/docs/verification/architecture/scaffold.md`
-- Changed: `20261109`
+- Changed: `20261111`
 
 Primary target: [browser composition](../../architecture/overview.md); secondary target: [integration](../../architecture/integration.md). Apply the selected package and paired checks described below after installing the project dependencies. Observations are bounded to the selected checks and runtime.
 
@@ -12,6 +12,10 @@ F14 focused verification covers the canonical closed v1 ready response including
 Target F7 producer checks cover candidate key and signed exact tuple, trusted parent/origin, Office-key continuity and approval, invalid or stale proof, cancellation, bounded approval timeout and commit-before-confirmation. A lost confirmation must not be represented as a Desk rollback. Verify channel close does not call `detach` or claim revocation. Pair with Office's candidate review and persistence checks; a smallest assembled browser check covers real frame/document origin and confirmation handling. These target cases do not claim current no-copy interoperability.
 
 For Node delivery, `test/integration/cli-start.test.mjs` launches the CLI with CFG settings, checks the served entry and trusted Office configuration, and verifies signal shutdown. This does not qualify browser behavior or deployed reverse-proxy configuration.
+
+## Target SharedWorker owner discovery
+
+Primary target: [experimental owner discovery](../../architecture/integration.md#experimental-owner-discovery). After implementation, use Chromium with Echo documents A and B at the same origin and verify by actual browser behavior that they share the effective storage partition and SharedWorker. A acquires the exclusive Web Lock, initializes one Core and registers; B discovers A and exchanges minimal non-sensitive owner information without opening the installation as an additional owner or initializing another Core. Close A and observe B report loss of availability, with no automatic takeover or Invocation replay. A later deliberate startup is subject to the existing lock and installation checks. Verify Echo2 at its different origin remains independent, and, if retained, exercise the Already Running fallback when the broker or a verified connection is unavailable. Record browser version, origins, partition observations, package revisions and outcomes. Shared origin or top-level site alone does not prove a shared partition, and simulated documents cannot establish Chromium SharedWorker, partition or document-lifetime behavior. This target does not qualify general Office attachment, administration or other browsers.
 
 ## Target standalone Gate trust
 
