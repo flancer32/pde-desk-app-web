@@ -1,6 +1,7 @@
 import Container from '@teqfw/di';
-import {adapters, defaultExposition, presentation} from './resource-application.mjs';
+import * as resourceApplication from './resource-application.mjs';
 import config from './desk-config.mjs';
+const {adapters, defaultExposition, presentation} = resourceApplication;
 
 /** @param {string} id @returns {HTMLElement} */
 const requiredElement = id => {
@@ -60,6 +61,8 @@ async function start() {
         }
     }});
     router.start();
+    startupStage = 'restoring Resource configuration';
+    resourceApplication.initialize?.();
     startupStage = 'initializing Desk installation and attachment listener';
     const composition = await container.get('Pde_Desk_Web_Application$');
     application = await composition.start({adapters, defaultExposition, trustedOfficeOrigins: config.trustedOfficeOrigins,
@@ -114,5 +117,7 @@ async function start() {
 void start().catch(error => {
     presentationWindow?.close(); application?.close(); router?.close();
     reportInitializationFailure(startupStage, error);
-    status.textContent = 'Desk initialization failed. See the browser Console for details.';
+    status.textContent = startupStage === 'restoring Resource configuration'
+        ? `Echo Resource configuration could not be restored: ${error instanceof Error ? error.message : String(error)}`
+        : 'Desk initialization failed. See the browser Console for details.';
 });
