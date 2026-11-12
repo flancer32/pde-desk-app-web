@@ -12,7 +12,6 @@ const requiredElement = id => {
     return element;
 };
 const status = requiredElement('status');
-const stateView = requiredElement('state');
 const details = requiredElement('installation');
 const publicKey = /** @type {HTMLTextAreaElement} */ (requiredElement('public-key'));
 const title = requiredElement('title');
@@ -36,10 +35,8 @@ function reportInitializationFailure(stage, error) {
         .slice(0, 300);
     console.error(`[PDE Desk] Browser initialization failed during ${stage}: ${name}: ${message}`);
 }
-function render() {
+function renderInstallationDiagnostics() {
     if (!application) return;
-    const state = application.desk.snapshot();
-    stateView.textContent = JSON.stringify({attachments: state.attachments,gates:state.gates,gateOrigins:state.gateOrigins ?? [],accesses:state.accesses}, null, 2);
     details.textContent = application.desk.deskId;
     publicKey.value = JSON.stringify(application.desk.publicJwk);
 }
@@ -113,7 +110,7 @@ async function start() {
             reportInitializationFailure('registering SharedWorker owner discovery', error);
         }
     }
-    render();
+    renderInstallationDiagnostics();
     applicationPresentation?.refreshDashboard?.();
     renderResourceSettings();
     status.textContent = 'Desk is available. Attachments, Gate trust and local Policies are configured independently.';
@@ -142,7 +139,7 @@ async function start() {
             if (!sensitive()) throw Error('Open the Desk directly to approve Gate trust');
             const jwk = JSON.parse((/** @type {HTMLTextAreaElement} */ (requiredElement('gate-key'))).value);
             if (!window.confirm('Approve this independently verified Gate public key?')) return;
-            await application.desk.trustGate(jwk); status.textContent = 'Gate key approved locally.'; render();
+            await application.desk.trustGate(jwk); status.textContent = 'Gate key approved locally.'; renderInstallationDiagnostics();
         } catch (error) {status.textContent = /** @type {any} */ (error).message;}
     };
     requiredElement('policy').onclick = async () => {
@@ -150,10 +147,9 @@ async function start() {
             if (!sensitive()) throw Error('Open the Desk directly to change Policies');
             const context = JSON.parse((/** @type {HTMLTextAreaElement} */ (requiredElement('policy-context'))).value);
             const codes = (/** @type {HTMLInputElement} */ (requiredElement('policy-codes'))).value.split(',').map(x => x.trim()).filter(Boolean);
-            await application.desk.setPolicy(context, codes); render(); status.textContent = 'Desk Policy saved.';
+            await application.desk.setPolicy(context, codes); renderInstallationDiagnostics(); status.textContent = 'Desk Policy saved.';
         } catch (error) {status.textContent = /** @type {any} */ (error).message;}
     };
-    requiredElement('refresh').onclick = render;
     window.addEventListener('pagehide', () => {presentationWindow.close(); ownerBroker?.close(); application.close(); router.close();}, {once: true});
 }
 function showAlreadyRunning() {
