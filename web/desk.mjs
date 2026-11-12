@@ -2,6 +2,7 @@ import Container from '@teqfw/di';
 import * as resourceApplication from './resource-application.mjs';
 import {connectOwnerBroker} from './owner-broker.mjs';
 import {createDashboardReader} from './dashboard.mjs';
+import {applyAdminAvailability, getAdminAvailability} from './admin-availability.mjs';
 import config from './desk-config.mjs';
 const {adapters, defaultExposition, presentation} = resourceApplication;
 
@@ -20,12 +21,25 @@ const title = requiredElement('title');
 /** @type {any} */ let presentationWindow;
 let resourceSettingsMounted = false;
 /** @type {any} */ let applicationPresentation;
+let adminActionsReady = false;
 let startupStage = 'loading browser components';
 /** @type {{status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable'}} */
 let dashboardLifecycle = {status:'initializing'};
 const ownerBroker = connectOwnerBroker();
 const readDashboard = createDashboardReader({getLifecycle:() => dashboardLifecycle,
     getApplication:() => application, getAdapters:() => adapters});
+function renderAdminAvailability() {
+    const standalone = sensitive();
+    applyAdminAvailability({
+        trust:/** @type {HTMLButtonElement} */ (requiredElement('trust-gate')),
+        policy:/** @type {HTMLButtonElement} */ (requiredElement('policy')),
+        reset:/** @type {HTMLButtonElement} */ (requiredElement('renew-presentation')),
+        trustReason:requiredElement('trust-gate-availability'),
+        policyReason:requiredElement('policy-availability'),
+        resetReason:requiredElement('renew-presentation-availability'),
+    }, getAdminAvailability({lifecycle:dashboardLifecycle.status, actionsReady:adminActionsReady, standalone,
+        presentationEligible:Boolean(!standalone && presentationWindow?.documentToken && config.trustedOfficeOrigins.length)}));
+}
 /** @param {string} stage @param {unknown} error */
 function reportInitializationFailure(stage, error) {
     const name = error instanceof Error && /^[A-Za-z][A-Za-z0-9]*Error$/.test(error.name) ? error.name : 'Error';
@@ -128,7 +142,6 @@ async function start() {
         reportInitializationFailure(startupStage, error);
     }
     const renewPresentation = /** @type {HTMLButtonElement} */ (requiredElement('renew-presentation'));
-    renewPresentation.disabled = window.parent === window || !presentationWindow.documentToken || !config.trustedOfficeOrigins.length;
     renewPresentation.onclick = () => {
         if (!presentationWindow.renewChannel()) return;
         status.textContent = 'Presentation channel reset. Choose Renew in Office to rediscover; Desk services and installation remain running.';
@@ -150,13 +163,17 @@ async function start() {
             await application.desk.setPolicy(context, codes); renderInstallationDiagnostics(); status.textContent = 'Desk Policy saved.';
         } catch (error) {status.textContent = /** @type {any} */ (error).message;}
     };
+    adminActionsReady = true;
+    renderAdminAvailability();
     window.addEventListener('pagehide', () => {presentationWindow.close(); ownerBroker?.close(); application.close(); router.close();}, {once: true});
 }
 function showAlreadyRunning() {
     status.textContent = 'This Desk is already running in another tab or PDE Office. A second instance was not started. Return to the existing application.';
+    renderAdminAvailability();
 }
 async function connectToExistingOwner() {
     dashboardLifecycle = {status:'another-runtime-owner'};
+    renderAdminAvailability();
     applicationPresentation?.refreshDashboard?.();
     if (!ownerBroker) { showAlreadyRunning(); return; }
     const broker = ownerBroker;
@@ -182,6 +199,7 @@ void start().catch(async error => {
     const ownershipConflict = error instanceof Error &&
         /** @type {Error & {code?:string}} */ (error).code === 'DESK_ALREADY_RUNNING';
     dashboardLifecycle = {status:ownershipConflict ? 'another-runtime-owner' : 'initialization-failed'};
+    renderAdminAvailability();
     applicationPresentation?.refreshDashboard?.();
     if (ownershipConflict && ownerBroker) {
         await connectToExistingOwner();

@@ -11,10 +11,10 @@
 <section data-route-view="/dashboard"><h2>Dashboard</h2><p>Installation: <output id="installation"></output></p><label>Desk public key <textarea id="public-key" readonly></textarea></label><p>Office attachment and Gate trust are independent. Compare keys through a trusted setup channel.</p></section>
 <section data-route-view="/connect"><h2>Connect</h2><p>Approve Office attachment when requested by your configured Office. Open Settings directly to approve a Gate key.</p></section>
 <section data-route-view="/monitor"><h2>Monitor</h2><p>Detailed monitoring is not provided by the generic Desk Web interface.</p></section>
-<section data-route-view="/settings"><h2>Settings</h2><div id="resource-settings"></div><label>Gate public JWK <textarea id="gate-key"></textarea></label><button id="trust-gate">Approve Gate trust</button>
-<label>Consumer Access context JSON <textarea id="policy-context"></textarea></label><label>Allowed Operation codes <input id="policy-codes" value="call"></label><button id="policy">Save local Policy</button>
+<section data-route-view="/settings"><h2>Settings</h2><div id="resource-settings"></div><label>Gate public JWK <textarea id="gate-key"></textarea></label><button id="trust-gate" type="button" disabled aria-describedby="trust-gate-availability">Approve Gate trust</button><p id="trust-gate-availability">Desk initialization has not completed.</p>
+<label>Consumer Access context JSON <textarea id="policy-context"></textarea></label><label>Allowed Operation codes <input id="policy-codes" value="call"></label><button id="policy" type="button" disabled aria-describedby="policy-availability">Save local Policy</button><p id="policy-availability">Desk initialization has not completed.</p>
 <p>To renew the Office presentation channel, reset it here, then choose Renew in Office. This resets presentation counters only.</p>
-<button id="renew-presentation">Reset Office presentation channel</button></section>
+<button id="renew-presentation" type="button" disabled aria-describedby="renew-presentation-availability">Reset Office presentation channel</button><p id="renew-presentation-availability">Desk initialization has not completed.</p></section>
 <section id="desk-trust-view" hidden aria-labelledby="desk-trust-heading"><h2 id="desk-trust-heading">Gate trust</h2>
 <p>Confirm the Gate origin and fingerprint for this Desk installation.</p>
 <p id="desk-trust-identity">Desk identity has not yet been verified.</p><p id="trust-candidate"></p>
