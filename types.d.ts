@@ -8,11 +8,25 @@ export interface DeskWebProductionHost {startProduction(options:any):Promise<any
 export interface DeskWebDevelopmentHost {startDevelopment(options:any):Promise<any>;}
 export interface DeskWebPresentation {
     branding?:{title?:string};
-    mount?:(input:{document:Document;container:HTMLElement;routeViews:Record<string,HTMLElement>})=>{
+    mount?:(input:{document:Document;container:HTMLElement;routeViews:Record<string,HTMLElement>;
+        dashboard:{read:()=>DeskWebDashboardReadModel}})=>{
         render:(input:{route:string})=>void;
+        refreshDashboard?:()=>void;
     };
     settings?:(input:{container:HTMLElement;document:Document;operations:unknown[];observations:unknown;
         commands:unknown[];commandResults:unknown[]})=>void;
+}
+export interface DeskWebDashboardReadModel {
+    status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable';
+    source:'browser-runtime'|'runtime-owner-local-snapshot';
+    observedAt:string;
+    installation?:{id:string;publicKey:{kty:string;crv:string;x:string}|null};
+    attachments?:ReadonlyArray<{office:string;desk:string;label:string;publicKey:{kty:string;crv:string;x:string}|null}>;
+    trustedGates?:ReadonlyArray<{id:string;publicKey:{kty:string;crv:string;x:string}|null}>;
+    policies?:{activeEntries:number;removedEntries:number;configuredOperationAssignments:number};
+    operationCatalogSource?:'application-adapters';
+    operations?:ReadonlyArray<{code:string;description:string;inputSchema:Record<string,unknown>;outputSchema:Record<string,unknown>|null}>;
+    observations?:{sessions:'unavailable';consumerAccess:'unavailable';invocations:'unavailable'};
 }
 declare global {type Pde_Desk_Web_PackageInfo = import('./src/PackageInfo.mjs').default; type Pde_Desk_Web_PackageInfo__Class = typeof import('./src/PackageInfo.mjs').default;}
 export {createDeskApplication} from './web/Application.mjs';

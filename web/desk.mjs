@@ -1,6 +1,7 @@
 import Container from '@teqfw/di';
 import * as resourceApplication from './resource-application.mjs';
 import {connectOwnerBroker} from './owner-broker.mjs';
+import {createDashboardReader} from './dashboard.mjs';
 import config from './desk-config.mjs';
 const {adapters, defaultExposition, presentation} = resourceApplication;
 
@@ -21,7 +22,11 @@ const title = requiredElement('title');
 let resourceSettingsMounted = false;
 /** @type {any} */ let applicationPresentation;
 let startupStage = 'loading browser components';
+/** @type {{status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable'}} */
+let dashboardLifecycle = {status:'initializing'};
 const ownerBroker = connectOwnerBroker();
+const readDashboard = createDashboardReader({getLifecycle:() => dashboardLifecycle,
+    getApplication:() => application, getAdapters:() => adapters});
 /** @param {string} stage @param {unknown} error */
 function reportInitializationFailure(stage, error) {
     const name = error instanceof Error && /^[A-Za-z][A-Za-z0-9]*Error$/.test(error.name) ? error.name : 'Error';
@@ -90,7 +95,7 @@ async function start() {
         const routeViews = Object.fromEntries([...document.querySelectorAll('[data-route-view]')]
             .map(view => /** @type {HTMLElement} */ (view))
             .map(view => [view.dataset.routeView, view]));
-        applicationPresentation = presentation.mount({document, container, routeViews});
+        applicationPresentation = presentation.mount({document, container, routeViews, dashboard:{read:readDashboard}});
         if (typeof applicationPresentation?.render !== 'function')
             throw Error('Resource presentation mount must return a route renderer');
         applicationPresentation.render({route:router.state.route});
@@ -99,6 +104,7 @@ async function start() {
     const composition = await container.get('Pde_Desk_Web_Application$');
     application = await composition.start({adapters, defaultExposition, trustedOfficeOrigins: config.trustedOfficeOrigins,
         approveAttachment, announceAvailability:false});
+    dashboardLifecycle = {status:'available'};
     if (ownerBroker) {
         try {
             await ownerBroker.register(crypto.randomUUID());
@@ -107,6 +113,7 @@ async function start() {
         }
     }
     render();
+    applicationPresentation?.refreshDashboard?.();
     renderResourceSettings();
     status.textContent = 'Desk is available. Attachments, Gate trust and local Policies are configured independently.';
     startupStage = 'registering Presentation listener';
@@ -152,6 +159,8 @@ function showAlreadyRunning() {
     status.textContent = 'This Desk is already running in another tab or PDE Office. A second instance was not started. Return to the existing application.';
 }
 async function connectToExistingOwner() {
+    dashboardLifecycle = {status:'another-runtime-owner'};
+    applicationPresentation?.refreshDashboard?.();
     if (!ownerBroker) { showAlreadyRunning(); return; }
     const broker = ownerBroker;
     try {
@@ -175,6 +184,8 @@ void start().catch(async error => {
     reportInitializationFailure(startupStage, error);
     const ownershipConflict = error instanceof Error &&
         /** @type {Error & {code?:string}} */ (error).code === 'DESK_ALREADY_RUNNING';
+    dashboardLifecycle = {status:ownershipConflict ? 'another-runtime-owner' : 'initialization-failed'};
+    applicationPresentation?.refreshDashboard?.();
     if (ownershipConflict && ownerBroker) {
         await connectToExistingOwner();
     } else {

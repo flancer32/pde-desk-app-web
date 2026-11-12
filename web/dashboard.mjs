@@ -1,0 +1,56 @@
+/** Create the bounded, read-only Dashboard view of the current Runtime Owner. */
+/** @param {{getLifecycle:()=>{status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable'};
+ * getApplication:()=>any;getAdapters:()=>any[];now?:()=>string}} deps */
+export function createDashboardReader({getLifecycle, getApplication, getAdapters, now = () => new Date().toISOString()}) {
+    /** @param {any} value @returns {any} */
+    const freezeTree = value => {
+        if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+            for (const child of Object.values(value)) freezeTree(child);
+            Object.freeze(value);
+        }
+        return value;
+    };
+    return () => {
+        const lifecycle = getLifecycle();
+        if (lifecycle.status !== 'available')
+            return Object.freeze({status:lifecycle.status, source:'browser-runtime', observedAt:now()});
+        const application = getApplication();
+        if (!application) return Object.freeze({status:'initializing', source:'browser-runtime', observedAt:now()});
+        try {
+            const state = application.desk.snapshot();
+            if (!Array.isArray(state.attachments) || !Array.isArray(state.gates) || !Array.isArray(state.accesses))
+                throw Error('Invalid local snapshot');
+            const publicKey = /** @param {any} key */ key => key && key.kty === 'OKP' && key.crv === 'Ed25519' && typeof key.x === 'string'
+                ? Object.freeze({kty:key.kty, crv:key.crv, x:key.x}) : null;
+            /** @type {any[]} */ const activePolicies = state.accesses.filter((/** @type {any} */ record) => record.removed === false);
+            const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
+                code:operation.code,
+                description:operation.definition.document.description,
+                inputSchema:structuredClone(operation.definition.document.inputSchema),
+                outputSchema:operation.definition.document.outputSchema ? structuredClone(operation.definition.document.outputSchema) : null,
+            })));
+            return freezeTree({
+                status:'available', source:'runtime-owner-local-snapshot', observedAt:now(),
+                installation:{id:application.desk.deskId, publicKey:publicKey(application.desk.publicJwk)},
+                attachments:state.attachments.map((/** @type {any} */ item) => ({
+                    office:item.office, desk:item.desk, label:item.label, publicKey:publicKey(item.officePublicJwk),
+                })),
+                trustedGates:state.gates.map((/** @type {any} */ item) => ({
+                    id:item.gate, publicKey:publicKey(item.publicJwk),
+                })),
+                policies:{
+                    activeEntries:activePolicies.length,
+                    removedEntries:state.accesses.length - activePolicies.length,
+                    configuredOperationAssignments:activePolicies.reduce((sum, record) => sum + record.policy.length, 0),
+                },
+                operationCatalogSource:'application-adapters',
+                operations,
+                observations:{
+                    sessions:'unavailable', consumerAccess:'unavailable', invocations:'unavailable',
+                },
+            });
+        } catch {
+            return Object.freeze({status:'unavailable', source:'browser-runtime', observedAt:now()});
+        }
+    };
+}

@@ -10,6 +10,8 @@
 
 `test/Runtime.mjs` is the shared Node.js DI test composition helper. `test/integration/application.test.mjs`, `browser-di.test.mjs` and `development.test.mjs` use its discovered namespace mappings to resolve installed package components, without sibling checkout paths. `test/unit/Assets.test.mjs` checks that the owner-broker client and SharedWorker are in the closed public asset inventory. Follow the [canonical TeqFW test composition convention](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/teqfw.md#testing-and-evolution). Browser runtime mappings are independently configured through served module URLs; these Node.js DI composition tests alone do not establish browser URL-resolution correctness.
 
+`test/integration/dashboard.test.mjs` verifies the bounded Dashboard read projection, its lifecycle availability states, omission of raw authorization/storage data, and unavailable live observations. It does not qualify the Echo-owned rendering or a deployed Office interaction.
+
 `npm run typecheck` is available separately for manual investigation and is not an ordinary CI gate. Its current diagnostics include project code and source contracts from installed dependencies; resolve them at their owning package boundaries.
 
 ## Verification Target Boundary
