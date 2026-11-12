@@ -47,19 +47,20 @@ function renderResourceSettings(route = router.state.route) {
     if (!application || resourceSettingsMounted || route !== '/settings') return;
     const container = requiredElement('resource-settings');
     container.replaceChildren();
+    resourceSettingsMounted = true;
     try {
         presentation?.settings?.({container, document,
             operations:adapters.flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) =>
                 ({code:operation.code, definition:operation.definition}))),
             observations:{source:'unavailable', observedAt:'', window:'', certainty:'unavailable', entries:[]},
             commands:[], commandResults:[]});
-        resourceSettingsMounted = true;
     } catch (error) {
         const message = document.createElement('p');
         message.setAttribute('role', 'alert');
         message.textContent = `Resource settings could not be displayed: ${error instanceof Error ? error.message : String(error)}`;
         container.replaceChildren(message);
     }
+    applicationPresentation?.settingsReady?.();
 }
 const sensitive = () => window.parent === window;
 /** @param {{office:string;desk:string;origin:string;publicJwk:JsonWebKey;continuity:string}} input */
