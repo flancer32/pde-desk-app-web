@@ -3,6 +3,7 @@ import * as resourceApplication from './resource-application.mjs';
 import {connectOwnerBroker} from './owner-broker.mjs';
 import {createDashboardReader} from './dashboard.mjs';
 import {applyAdminAvailability, getAdminAvailability} from './admin-availability.mjs';
+import {renderResourceSettingsMount} from './resource-settings-mount.mjs';
 import config from './desk-config.mjs';
 const {adapters, defaultExposition, presentation} = resourceApplication;
 
@@ -19,7 +20,7 @@ const title = requiredElement('title');
 /** @type {any} */ let application;
 /** @type {any} */ let router;
 /** @type {any} */ let presentationWindow;
-let resourceSettingsMounted = false;
+const resourceSettingsMountState = {mounted:false, mounting:false};
 /** @type {any} */ let applicationPresentation;
 let adminActionsReady = false;
 let startupStage = 'loading browser components';
@@ -55,23 +56,15 @@ function renderInstallationDiagnostics() {
     publicKey.value = JSON.stringify(application.desk.publicJwk);
 }
 function renderResourceSettings(route = router.state.route) {
-    if (!application || resourceSettingsMounted || route !== '/settings') return;
+    if (!application || resourceSettingsMountState.mounted || resourceSettingsMountState.mounting || route !== '/settings') return;
     const container = requiredElement('resource-settings');
-    container.replaceChildren();
-    resourceSettingsMounted = true;
-    try {
-        presentation?.settings?.({container, document,
+    renderResourceSettingsMount({state:resourceSettingsMountState, container, document, settings:presentation?.settings,
+        input:{
             operations:adapters.flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) =>
                 ({code:operation.code, definition:operation.definition}))),
             observations:{source:'unavailable', observedAt:'', window:'', certainty:'unavailable', entries:[]},
-            commands:[], commandResults:[]});
-    } catch (error) {
-        const message = document.createElement('p');
-        message.setAttribute('role', 'alert');
-        message.textContent = `Resource settings could not be displayed: ${error instanceof Error ? error.message : String(error)}`;
-        container.replaceChildren(message);
-    }
-    applicationPresentation?.settingsReady?.();
+            commands:[], commandResults:[]},
+        settingsReady:() => applicationPresentation?.settingsReady?.()});
 }
 const sensitive = () => window.parent === window;
 /** @param {{office:string;desk:string;origin:string;publicJwk:JsonWebKey;continuity:string}} input */
