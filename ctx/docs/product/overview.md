@@ -4,7 +4,7 @@
 - Template Version: `20260702`
 - Changed: `20261112`
 
-This repository owns npm package `@flancer32/pde-desk-app-web`, combining the former Web Runtime and App responsibilities. It supplies browser custody/storage, explicitly approved Office MessageChannels, shared routes/presentation capabilities, local administration and reusable delivery. Resource application authors own their presentation, navigation and branding, and compose adapters and reusable capabilities through public interfaces. Desk remains useful without a running Gate or Office.
+This repository owns npm package `@flancer32/pde-desk-app-web`, combining the former Web Runtime and App responsibilities. It supplies browser custody/storage, explicitly approved Office MessageChannels, routing and Presentation integration, safe administration capabilities and reusable delivery. A concrete Resource application owns its complete UI and UX, including shell, screen content, navigation, forms and branding, and composes adapters and reusable capabilities through public interfaces. Reusable Desk packages impose no Resource-specific UI or UX. Another application with entirely different Resource behavior and interface must be able to use this infrastructure without modifying it. Desk remains useful without a running Gate or Office.
 
 ## Product Lifecycle and Documentation Map
 
