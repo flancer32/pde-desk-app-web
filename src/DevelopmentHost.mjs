@@ -19,7 +19,8 @@ async function startDevelopment(options = {}) {
             !['localhost','127.0.0.1','127.0.0.2','[::1]'].includes(u.hostname);} catch {return true;}
     })) throw Error('Development Office origins must be explicit loopback origins');
     const assets = suppliedAssets ?? await assetProvider.deliveryAssets(applicationAssets);
-    const dynamic = new Map([...assets].filter(([path]) => path.startsWith('/resource') || ['/definition.mjs','/avatar.webp','/favicon.ico'].includes(path)));
+    const dynamic = new Map([...assets].filter(([path]) => path.startsWith('/resource') ||
+        ['/definition.mjs','/avatar.webp','/favicon.ico','/application.css','/application-mark.png'].includes(path)));
     const html = Buffer.from(assets.get('/').body);
     const map = html.toString().match(/<script type="importmap">([^<]+)<\/script>/)?.[1];
     if (!map) throw Error('Missing browser import map');

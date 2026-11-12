@@ -6,6 +6,14 @@ export interface DeskWebAssets {
 }
 export interface DeskWebProductionHost {startProduction(options:any):Promise<any>;}
 export interface DeskWebDevelopmentHost {startDevelopment(options:any):Promise<any>;}
+export interface DeskWebPresentation {
+    branding?:{title?:string};
+    mount?:(input:{document:Document;container:HTMLElement;routeViews:Record<string,HTMLElement>})=>{
+        render:(input:{route:string})=>void;
+    };
+    settings?:(input:{container:HTMLElement;document:Document;operations:unknown[];observations:unknown;
+        commands:unknown[];commandResults:unknown[]})=>void;
+}
 declare global {type Pde_Desk_Web_PackageInfo = import('./src/PackageInfo.mjs').default; type Pde_Desk_Web_PackageInfo__Class = typeof import('./src/PackageInfo.mjs').default;}
 export {createDeskApplication} from './web/Application.mjs';
 
@@ -23,4 +31,5 @@ declare global {
     type Pde_Desk_Web_DeskModule = typeof import('@flancer32/pde-desk-core');
     type Pde_Desk_Web_ApplicationModule = typeof import('./web/Application.mjs');
     type Pde_Desk_Web_ApplicationService = {start:(options:any)=>Promise<any>};
+    type Pde_Desk_Web_ResourcePresentation = DeskWebPresentation;
 }

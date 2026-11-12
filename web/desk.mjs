@@ -19,6 +19,7 @@ const title = requiredElement('title');
 /** @type {any} */ let router;
 /** @type {any} */ let presentationWindow;
 let resourceSettingsMounted = false;
+/** @type {any} */ let applicationPresentation;
 let startupStage = 'loading browser components';
 const ownerBroker = connectOwnerBroker();
 /** @param {string} stage @param {unknown} error */
@@ -76,13 +77,24 @@ async function start() {
     const routes = await container.get('Pde_Desk_Web_Browser_router__deskRoutes');
     startupStage = 'starting Desk router';
     router = createDeskRouter({changed: (/** @type {{route:string}} */ {route}) => {
-        for (const view of document.querySelectorAll('[data-route-view]')) {
+        if (applicationPresentation) applicationPresentation.render({route});
+        else for (const view of document.querySelectorAll('[data-route-view]')) {
             const panel = /** @type {HTMLElement} */ (view);
             panel.hidden = panel.dataset.routeView !== route;
         }
         renderResourceSettings(route);
     }});
     router.start();
+    if (typeof presentation?.mount === 'function') {
+        const container = requiredElement('desk-app');
+        const routeViews = Object.fromEntries([...document.querySelectorAll('[data-route-view]')]
+            .map(view => /** @type {HTMLElement} */ (view))
+            .map(view => [view.dataset.routeView, view]));
+        applicationPresentation = presentation.mount({document, container, routeViews});
+        if (typeof applicationPresentation?.render !== 'function')
+            throw Error('Resource presentation mount must return a route renderer');
+        applicationPresentation.render({route:router.state.route});
+    }
     startupStage = 'initializing Desk installation and attachment listener';
     const composition = await container.get('Pde_Desk_Web_Application$');
     application = await composition.start({adapters, defaultExposition, trustedOfficeOrigins: config.trustedOfficeOrigins,

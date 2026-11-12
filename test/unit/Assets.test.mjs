@@ -11,4 +11,10 @@ test('asset provider rejects unapproved Resource paths and serves approved ones'
  assert.match(assets.get('/').type,/text\/html/);
  assert.equal(assets.get('/owner-broker.mjs').body.toString(),'ok');
  assert.equal(assets.get('/owner-broker-worker.mjs').type,'text/javascript; charset=utf-8');
+ const branded=await provider.deliveryAssets(new Map([
+  ['/application.css',new URL('file:///application.css')],
+  ['/application-mark.png',new URL('file:///application-mark.png')],
+ ]));
+ assert.equal(branded.get('/application.css').type,'text/css; charset=utf-8');
+ assert.equal(branded.get('/application-mark.png').type,'image/png');
 });

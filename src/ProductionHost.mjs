@@ -21,7 +21,8 @@ async function startProduction(options = {}) {
             catch {return true;}})) throw Error('Expected an explicit allowlist of exact HTTPS Office origins');
     if (!/^[a-z][a-z0-9-]+$/.test(application) || !/^(?:unpackaged|[a-f0-9]{40}-[1-9][0-9]*-[1-9][0-9]*)$/.test(release)) throw Error('Invalid application/release identity');
     const assets = suppliedAssets ?? await assetProvider.deliveryAssets(applicationAssets);
-    const dynamic = new Map([...assets].filter(([path]) => path.startsWith('/resource') || ['/definition.mjs','/avatar.webp','/favicon.ico'].includes(path)));
+    const dynamic = new Map([...assets].filter(([path]) => path.startsWith('/resource') ||
+        ['/definition.mjs','/avatar.webp','/favicon.ico','/application.css','/application-mark.png'].includes(path)));
     const html = Buffer.from(assets.get('/').body);
     const map = html.toString().match(/<script type="importmap">([^<]+)<\/script>/)?.[1];
     if (!map) throw Error('Missing browser import map');
@@ -36,7 +37,7 @@ async function startProduction(options = {}) {
             const {request,response}=context;
             response.setHeader('Cache-Control','no-store');response.setHeader('X-Content-Type-Options','nosniff');response.setHeader('Referrer-Policy','origin');
             const frameAncestors = trustedOfficeOrigins.length ? trustedOfficeOrigins.join(' ') : "'none'";
-            response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' 'sha256-${hash}'; style-src 'self'; connect-src 'self'; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'none'`);
+            response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' 'sha256-${hash}'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'none'`);
             if (`http://${request.headers.host}` !== internalOrigin || !['GET','HEAD'].includes(request.method)) {
                 response.writeHead(403);response.end();context.completed=true;return;
             }

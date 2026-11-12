@@ -43,12 +43,14 @@ function assetUrls() {
 async function deliveryAssets(applicationAssets = new Map()) {
     const urls = assetUrls();
     for (const [path, file] of applicationAssets) {
-        if (!['/resource-application.mjs','/resource.mjs','/definition.mjs','/avatar.webp'].includes(path) && !/^\/resource\/[A-Za-z]+\.mjs$/.test(path)) throw Error('Unsupported Resource asset');
+        if (!['/resource-application.mjs','/resource.mjs','/definition.mjs','/avatar.webp',
+            '/application.css','/application-mark.png'].includes(path) && !/^\/resource\/[A-Za-z]+\.mjs$/.test(path)) throw Error('Unsupported Resource asset');
         urls.set(path, file);
     }
     const assets = new Map();
     for (const [path, file] of urls) assets.set(path, {body:await readFile(file), type:path === '/' ? 'text/html; charset=utf-8' :
-        path.endsWith('.css') ? 'text/css; charset=utf-8' : path.endsWith('.webp') ? 'image/webp' : 'text/javascript; charset=utf-8'});
+        path.endsWith('.css') ? 'text/css; charset=utf-8' : path.endsWith('.webp') ? 'image/webp' :
+            path.endsWith('.png') ? 'image/png' : 'text/javascript; charset=utf-8'});
     return assets;
 }
 
