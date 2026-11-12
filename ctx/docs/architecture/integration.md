@@ -2,7 +2,7 @@
 
 - Path: `ctx/docs/architecture/integration.md`
 - Template Version: `20260605`
-- Changed: `20261111`
+- Changed: `20261112`
 
 Browser paths use Desk Core, Wire and TeqFW DI; there is no Office Runtime dependency. Node delivery components resolve through their owning DI namespace, while genuine browser asset delivery has a separate loading boundary. Development host accepts only explicit loopback origins; production retains exact HTTPS configuration and ancestor restrictions. Resource-owned assets enter through a closed asset map. Coordinate consumers and tests with DI; do not retain public runtime component entrypoints for existing imports.
 
@@ -39,3 +39,9 @@ Record new architectural integrations explicitly before implementation and prese
 The first-party Office Account Runtime owns its embedded Desk iframe. Teardown closes Office communication and Presentation and removes the iframe; if it owns the Desk Runtime, its Core, adapters and live channels terminate and its Web Lock is released. Desk identity, persistent state, trust, Policies and relationships remain in the Desk origin’s effective storage partition. The returning Account creates a fresh document from its own attachment records. An independently hosted Desk owner is not terminated by another Office’s switch. SharedWorker remains discovery/ping/loss infrastructure only. `pde.channel.close` closes the matching Office communication, is best-effort and is not a remote acknowledgement or revocation. An operation already handed off may have an unknown result. Other views report owner loss without takeover or replay.
 
 The attachment bridge accepts an Office from its parent Window and exact configured origin, while Presentation v1 pins its parent and presentation channel. Closing an Office connector alone does not unpin a surviving Desk receiver; its current renewal needs explicit Desk-side reset. The first-party teardown instead removes that document. Any independently surviving owner or view must not expose a new Account context without its own authenticated relationship and valid presentation binding. Discovery alone cannot provide an Office channel or authorize cross-tab access. General view joining and simultaneous Office routing remain open. See the [Office lifecycle](https://github.com/flancer32/pde-office-app-web/blob/main/ctx/docs/architecture/overview.md#account-scoped-desk-document-lifecycle).
+
+## Application-owned presentation target
+
+Desk Web owns runtime composition, standard route mechanics, Office attachment, Presentation integration and safe access to owner-local state and administrative mechanisms. A Resource application owns its shell, route composition, wording, navigation and brand; reusable infrastructure must not impose Echo-specific presentation. Its extension boundary must support the five standard routes, same-document navigation and mount cleanup, bounded read-only owner-local summaries with provenance and availability, and safely composed existing administration controls retaining their authorization and approval checks. Private keys and arbitrary Core or storage access are not public UI capabilities. Resource settings remain application-owned.
+
+Today only branding title and `presentation.settings` are provided as application presentation hooks. The owner page itself reads snapshots and invokes selected administration methods; these are not a general public application UI contract. General state projection and administration to another UI View remain open and are not implied by this target. The first implementation can expose owner-document capabilities without changing Presentation v1, attachment or independent trust and Policy lifecycles. Any new cross-document authority or protocol requires human approval.
