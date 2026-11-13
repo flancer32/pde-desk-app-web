@@ -13,6 +13,14 @@ test('Desk startup and administration do not require legacy raw Monitor elements
     assert.doesNotMatch(html, /id="(?:state|refresh)"/);
     assert.match(html, /id="installation"/);
     assert.match(html, /id="public-key"/);
+    assert.match(html, /<main id="desk-loading"/);
+    assert.match(html, /id="desk-app" hidden/);
+    assert.match(html, /JavaScript is required to initialize this Desk/);
+    assert.match(html, /import\('\.\/desk-entry\.mjs'\)\.catch/);
+    assert.match(html, /Desk browser components could not be loaded/);
+    assert.match(html, /local Desk Runtime could not start/);
+    assert.match(html, /already owned by another tab or Office/);
+    assert.match(html, /Resource presentation could not start/);
 
     assert.doesNotMatch(startup, /requiredElement\('(state|refresh)'\)/);
     assert.doesNotMatch(startup, /stateView|state\.attachments|state\.gates|state\.accesses/);
@@ -34,6 +42,18 @@ test('generic Monitor route has a minimal informational view and no legacy contr
     assert.doesNotMatch(view, /<button|<textarea|<output|Core|snapshot|Invocation|Consumer Access|Policy/);
     assert.doesNotMatch(html, /id="(?:state|refresh)"/);
     assert.doesNotMatch(startup, /JSON\.stringify\(.*snapshot|stateView|state\.attachments|state\.gates|state\.accesses/);
+});
+
+test('Resource presentation failure is distinct and does not tear down an initialized Runtime', async() => {
+    const startup = await readFile(new URL('web/desk.mjs', root), 'utf8');
+    const presentationFailure = startup.match(/startupStage = 'starting Resource presentation';([\s\S]*?)\n    }\n}\n/)?.[1];
+
+    assert.ok(presentationFailure, 'presentation initialization has an isolated failure boundary');
+    assert.match(presentationFailure, /deskFailure:'presentation'/);
+    assert.doesNotMatch(presentationFailure, /application\??\.close\(/,
+        'the operational Desk Runtime is not closed when Resource presentation fails');
+    assert.match(startup, /pagehide',[\s\S]*?application\?\.close\(\)/,
+        'normal document teardown still closes the Runtime');
 });
 
 test('generic route rendering shows only the selected Monitor view', async() => {

@@ -2,8 +2,13 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PDE Desk</title><link rel="stylesheet" href="/desk.css">
 <script type="importmap">{"imports":{"@teqfw/di":"/di/esm.js"}}</script>
-<script type="module" src="/desk-entry.mjs"></script></head>
-<body><main id="desk-app"><h1 id="title">PDE Desk</h1><nav aria-label="Desk">
+</head>
+<body><main id="desk-loading" aria-labelledby="desk-loading-title">
+<h1 id="desk-loading-title">Preparing this Desk</h1>
+<p id="desk-loading-status" role="status" aria-live="polite">Initializing browser components and the local application…</p>
+<p id="desk-loading-failure" role="alert" tabindex="-1" hidden></p>
+<noscript><p>JavaScript is required to initialize this Desk. Enable JavaScript and reload the page.</p></noscript>
+</main><main id="desk-app" hidden><h1 id="title">PDE Desk</h1><nav aria-label="Desk">
 <a data-desk-route="/about" href="/about">About</a> <a data-desk-route="/dashboard" href="/dashboard">Dashboard</a>
 <a data-desk-route="/connect" href="/connect">Connect</a> <a data-desk-route="/settings" href="/settings">Settings</a>
 <a data-desk-route="/monitor" href="/monitor">Monitor</a></nav><p id="status" role="status">Opening browser installation…</p>
@@ -15,11 +20,44 @@
 <label>Consumer Access context JSON <textarea id="policy-context"></textarea></label><label>Allowed Operation codes <input id="policy-codes" value="call"></label><button id="policy" type="button" disabled aria-describedby="policy-availability">Save local Policy</button><p id="policy-availability">Desk initialization has not completed.</p>
 <p>To renew the Office presentation channel, reset it here, then choose Renew in Office. This resets presentation counters only.</p>
 <button id="renew-presentation" type="button" disabled aria-describedby="renew-presentation-availability">Reset Office presentation channel</button><p id="renew-presentation-availability">Desk initialization has not completed.</p></section>
-<section id="desk-trust-view" hidden aria-labelledby="desk-trust-heading"><h2 id="desk-trust-heading">Gate trust</h2>
+</main>
+<section id="desk-trust-view" hidden aria-labelledby="desk-trust-heading"><h1 id="desk-trust-heading">Gate trust</h1>
 <p>Confirm the Gate origin and fingerprint for this Desk installation.</p>
+<p id="trust-status" role="status" aria-live="polite">Opening Gate Trust View…</p>
 <p id="desk-trust-identity">Desk identity has not yet been verified.</p><p id="trust-candidate"></p>
 <button id="trust-begin" type="button" disabled>Get Gate identity</button>
 <button id="trust-approve" type="button" disabled>Approve Gate</button>
 <button id="trust-cancel" type="button" disabled>Cancel</button>
 <button id="trust-inspect" type="button" hidden>Check Desk trust state</button><p id="trust-result" role="status"></p></section>
-</main></body></html>
+<script>
+(() => {
+    const loading = document.getElementById('desk-loading');
+    const status = document.getElementById('desk-loading-status');
+    const failure = document.getElementById('desk-loading-failure');
+    let complete = false;
+    const messages = {
+        module: 'Desk browser components could not be loaded. Check the connection and reload the page.',
+        runtime: 'The local Desk Runtime could not start. Its partial initialization was cleaned up; persistent installation data was preserved. Check whether another Desk tab is already open, then reload when ready.',
+        owner: 'This Desk Runtime is already owned by another tab or Office. No second Runtime was started. Return to the existing owner.',
+        presentation: 'The Resource presentation could not start. The local Desk Runtime is still running in this tab; keep it open while work may be in progress and contact the application maintainer.',
+        trust: 'The Gate Trust View could not start. Close this tab and retry from Office.'
+    };
+    window.__pdeDeskReady = view => {
+        if (complete) return;
+        const target = document.getElementById(view === 'trust' ? 'desk-trust-view' : 'desk-app');
+        if (!target) return window.__pdeDeskFail(view === 'trust' ? 'trust' : 'presentation');
+        complete = true;
+        target.hidden = false;
+        loading.hidden = true;
+    };
+    window.__pdeDeskFail = kind => {
+        if (complete) return;
+        complete = true;
+        status.hidden = true;
+        failure.textContent = messages[kind] || messages.module;
+        failure.hidden = false;
+        failure.focus?.();
+    };
+    import('./desk-entry.mjs').catch(() => window.__pdeDeskFail('module'));
+})();
+</script></body></html>

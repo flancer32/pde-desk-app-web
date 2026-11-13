@@ -28,14 +28,13 @@ if (source) {
     }
 }
 if (launchMode) {
-    const status = document.getElementById('status');
-    if (!status) throw Error('Missing Desk trust status element');
     if (!launch || 'error' in launch) {
-        status.textContent = 'Desk trust view could not start. Close this tab and retry from Office.';
+        window.__pdeDeskFail?.('trust');
     } else {
-        status.textContent = 'Opening Desk trust view…';
-        void import('./trust-view.mjs').then(({startTrustView})=>startTrustView(launch)).catch(()=>{
-        status.textContent='Desk trust view could not connect to its Office installation.';
-        });
+        import('./trust-view.mjs').then(({startTrustView})=>startTrustView(launch)).catch(()=>window.__pdeDeskFail?.('trust'));
     }
-} else void import('./desk.mjs');
+} else {
+    import('./desk.mjs').then(({startDesk})=>startDesk()).catch(error=>{
+        window.__pdeDeskFail?.(error?.deskFailure || 'module');
+    });
+}

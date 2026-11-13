@@ -23,11 +23,10 @@ async function thumbprint(publicJwk,cryptoObject) {
 
 /** @param {{token:string;officeOrigin:string;frameIndex:number}} launch @returns {void} */
 export function startTrustView(launch) {
-    const main=document.querySelector('main');
-    const view=document.getElementById('desk-trust-view'), status=document.getElementById('status');
-    if (!main || !view || !status) throw Error('Desk trust view markup is incomplete');
-    for (const child of main.children) if (child!==view && child.id!=='status') /** @type {HTMLElement} */ (child).hidden=true;
-    view.hidden=false;
+    const application=document.getElementById('desk-app');
+    const view=document.getElementById('desk-trust-view'), status=document.getElementById('trust-status');
+    if (!application || !view || !status) throw Error('Desk trust view markup is incomplete');
+    application.hidden=true;
     const origin=location.origin, opener=window.opener, cryptoObject=globalThis.crypto;
     const begin=/** @type {HTMLButtonElement} */ (document.getElementById('trust-begin')),
         approve=/** @type {HTMLButtonElement} */ (document.getElementById('trust-approve')),
@@ -49,7 +48,12 @@ export function startTrustView(launch) {
     const show=(message)=>{status.textContent=message;};
     const close=()=>{closed=true;clearTimeout(timer);clearTimeout(approvalTimer);try{port?.close();}catch{}};
     const timer=setTimeout(()=>{show('Office or the Desk owner did not respond. Close this tab and retry from Office.');close();},60000);
-    if (!opener || window===opener || origin==='null') {show('Open this Desk view from its Office in a separate tab.');close();return;}
+    if (!opener || window===opener || origin==='null') {
+        show('Open this Desk view from its Office in a separate tab.');
+        window.__pdeDeskReady?.('trust');
+        close();
+        return;
+    }
     const onWindowMessage=(/** @type {MessageEvent} */ event)=>{
         if (closed || event.source!==opener || event.origin!==launch.officeOrigin || !event.data || event.ports?.length) return;
         const message=event.data;
@@ -198,6 +202,7 @@ export function startTrustView(launch) {
     };
     window.addEventListener('message',onWindowMessage);window.addEventListener('message',onMatch);
     window.addEventListener('pagehide',onPageHide,{once:true});
+    window.__pdeDeskReady?.('trust');
     try {opener.postMessage({type:'pde.desk.view.loaded',v:1,launch:launch.token},launch.officeOrigin);}
     catch {show('The Office opener is unavailable. Check browser COOP and retry from Office.');close();return;}
     show('Waiting for Office to start the Desk owner handshake.');updateControls();

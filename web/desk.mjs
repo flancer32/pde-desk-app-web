@@ -4,6 +4,7 @@ import {connectOwnerBroker} from './owner-broker.mjs';
 import {createDashboardReader} from './dashboard.mjs';
 import {applyAdminAvailability, getAdminAvailability} from './admin-availability.mjs';
 import {renderResourceSettingsMount} from './resource-settings-mount.mjs';
+import {createReadinessGate} from './readiness.mjs';
 import config from './desk-config.mjs';
 const {adapters, defaultExposition, presentation} = resourceApplication;
 
@@ -74,7 +75,7 @@ const approveAttachment = async ({office, desk, origin, publicJwk, continuity}) 
     const fingerprint = [...digest.slice(0, 8)].map(byte => byte.toString(16).padStart(2, '0')).join(':');
     return window.confirm(`Attach this Desk as ${desk} to Office ${office} at ${origin}?\nOffice key: ${fingerprint}\nKey continuity: ${continuity}`);
 };
-async function start() {
+async function startDesk() {
     title.textContent = presentation?.branding?.title ?? 'PDE Desk';
     const container = new Container({namespaces: [
         {prefix:'Pde_Desk_Web_', target:new URL('/src/', import.meta.url).href, defaultExt:'.mjs'},
@@ -82,123 +83,100 @@ async function start() {
         {prefix:'Pde_Desk_Core_', target:new URL('/core/src/', import.meta.url).href, defaultExt:'.mjs'},
         {prefix:'Pde_Wire_', target:new URL('/wire/src/', import.meta.url).href, defaultExt:'.mjs'},
     ]});
-    const createDeskRouter = await container.get('Pde_Desk_Web_Browser_router__createDeskRouter');
-    const connectPresentationWindow = await container.get('Pde_Desk_Web_Browser_presentation__connectPresentationWindow');
-    const routes = await container.get('Pde_Desk_Web_Browser_router__deskRoutes');
-    startupStage = 'starting Desk router';
-    router = createDeskRouter({changed: (/** @type {{route:string}} */ {route}) => {
-        if (applicationPresentation) applicationPresentation.render({route});
-        else for (const view of document.querySelectorAll('[data-route-view]')) {
-            const panel = /** @type {HTMLElement} */ (view);
-            panel.hidden = panel.dataset.routeView !== route;
-        }
-        renderResourceSettings(route);
-    }});
-    router.start();
-    if (typeof presentation?.mount === 'function') {
-        const container = requiredElement('desk-app');
+    startupStage = 'initializing Desk installation and attachment listener';
+    try {
+        const composition = await container.get('Pde_Desk_Web_Application$');
+        application = await composition.start({adapters, defaultExposition, trustedOfficeOrigins: config.trustedOfficeOrigins,
+            approveAttachment, announceAvailability:false});
+    } catch (error) {
+        const owner = error instanceof Error && /** @type {Error & {code?:string}} */ (error).code === 'DESK_ALREADY_RUNNING';
+        reportInitializationFailure(startupStage, error);
+        ownerBroker?.close();
+        throw Object.assign(Error(owner ? 'Desk Runtime already has an owner' : 'Desk Runtime initialization failed'),
+            {deskFailure:owner ? 'owner' : 'runtime'});
+    }
+    dashboardLifecycle = {status:'available'};
+    const readiness = createReadinessGate(() => window.__pdeDeskReady?.('desk'));
+    readiness.runtimeReady();
+    window.addEventListener('pagehide', () => {
+        presentationWindow?.close(); ownerBroker?.close(); application?.close(); router?.close();
+    }, {once:true});
+    application.announceAvailability();
+    if (ownerBroker) {
+        void ownerBroker.register(crypto.randomUUID()).catch(error => {
+            reportInitializationFailure('registering SharedWorker owner discovery', error);
+        });
+    }
+    try {
+        const createDeskRouter = await container.get('Pde_Desk_Web_Browser_router__createDeskRouter');
+        const connectPresentationWindow = await container.get('Pde_Desk_Web_Browser_presentation__connectPresentationWindow');
+        const routes = await container.get('Pde_Desk_Web_Browser_router__deskRoutes');
+        startupStage = 'starting Desk router';
+        router = createDeskRouter({changed: (/** @type {{route:string}} */ {route}) => {
+            if (applicationPresentation) applicationPresentation.render({route});
+            else for (const view of document.querySelectorAll('[data-route-view]')) {
+                const panel = /** @type {HTMLElement} */ (view);
+                panel.hidden = panel.dataset.routeView !== route;
+            }
+            renderResourceSettings(route);
+        }});
+        router.start();
+        if (typeof presentation?.mount !== 'function') throw Error('Resource application has no presentation mount');
+        const containerElement = requiredElement('desk-app');
         const routeViews = Object.fromEntries([...document.querySelectorAll('[data-route-view]')]
             .map(view => /** @type {HTMLElement} */ (view))
             .map(view => [view.dataset.routeView, view]));
-        applicationPresentation = presentation.mount({document, container, routeViews, dashboard:{read:readDashboard}});
+        const route = router.state.route;
+        applicationPresentation = presentation.mount({document, container:containerElement, routeViews,
+            dashboard:{read:readDashboard}, route, ready:() => readiness.presentationReady()});
         if (typeof applicationPresentation?.render !== 'function')
             throw Error('Resource presentation mount must return a route renderer');
-        applicationPresentation.render({route:router.state.route});
-    }
-    startupStage = 'initializing Desk installation and attachment listener';
-    const composition = await container.get('Pde_Desk_Web_Application$');
-    application = await composition.start({adapters, defaultExposition, trustedOfficeOrigins: config.trustedOfficeOrigins,
-        approveAttachment, announceAvailability:false});
-    dashboardLifecycle = {status:'available'};
-    if (ownerBroker) {
+        renderInstallationDiagnostics();
+        applicationPresentation.refreshDashboard?.();
+        renderResourceSettings();
+        status.textContent = 'Desk is available. Attachments, Gate trust and local Policies are configured independently.';
+        startupStage = 'registering Presentation listener';
         try {
-            await ownerBroker.register(crypto.randomUUID());
+            presentationWindow = connectPresentationWindow({router, routes, deskId:application.desk.deskId,
+                trustedOfficeOrigins:config.trustedOfficeOrigins, changed:(/** @type {any} */ event) => {
+                    if (event.type === 'ready') status.textContent = 'Presentation discovered. Attachment and Gate connection remain independent.';
+                }});
         } catch (error) {
-            reportInitializationFailure('registering SharedWorker owner discovery', error);
+            presentationWindow = Object.freeze({documentToken:null,renewChannel:()=>false,close() {}});
+            status.textContent = 'Desk is available. Presentation is unavailable. See the browser Console for details.';
+            reportInitializationFailure(startupStage, error);
         }
-    }
-    renderInstallationDiagnostics();
-    applicationPresentation?.refreshDashboard?.();
-    renderResourceSettings();
-    status.textContent = 'Desk is available. Attachments, Gate trust and local Policies are configured independently.';
-    startupStage = 'registering Presentation listener';
-    try {
-        presentationWindow = connectPresentationWindow({router, routes, deskId:application.desk.deskId,
-            trustedOfficeOrigins:config.trustedOfficeOrigins, changed:(/** @type {any} */ event) => {
-                if (event.type === 'ready') status.textContent = 'Presentation discovered. Attachment and Gate connection remain independent.';
-            }});
+        const renewPresentation = /** @type {HTMLButtonElement} */ (requiredElement('renew-presentation'));
+        renewPresentation.onclick = () => {
+            if (!presentationWindow.renewChannel()) return;
+            status.textContent = 'Presentation channel reset. Choose Renew in Office to rediscover; Desk services and installation remain running.';
+        };
+        requiredElement('trust-gate').onclick = async () => {
+            try {
+                if (!sensitive()) throw Error('Open the Desk directly to approve Gate trust');
+                const jwk = JSON.parse((/** @type {HTMLTextAreaElement} */ (requiredElement('gate-key'))).value);
+                if (!window.confirm('Approve this independently verified Gate public key?')) return;
+                await application.desk.trustGate(jwk); status.textContent = 'Gate key approved locally.'; renderInstallationDiagnostics();
+            } catch (error) {status.textContent = /** @type {any} */ (error).message;}
+        };
+        requiredElement('policy').onclick = async () => {
+            try {
+                if (!sensitive()) throw Error('Open the Desk directly to change Policies');
+                const context = JSON.parse((/** @type {HTMLTextAreaElement} */ (requiredElement('policy-context'))).value);
+                const codes = (/** @type {HTMLInputElement} */ (requiredElement('policy-codes'))).value.split(',').map(x => x.trim()).filter(Boolean);
+                await application.desk.setPolicy(context, codes); renderInstallationDiagnostics(); status.textContent = 'Desk Policy saved.';
+            } catch (error) {status.textContent = /** @type {any} */ (error).message;}
+        };
+        adminActionsReady = true;
+        renderAdminAvailability();
+        readiness.mountComplete();
     } catch (error) {
-        // Invalid/legacy HTTP embedding configuration disables only presentation;
-        // it must not prevent standalone or local Desk administration startup.
-        presentationWindow = Object.freeze({documentToken:null,renewChannel:()=>false,close() {}});
-        status.textContent = 'Desk is available. Presentation is unavailable. See the browser Console for details.';
+        startupStage = 'starting Resource presentation';
         reportInitializationFailure(startupStage, error);
-    }
-    const renewPresentation = /** @type {HTMLButtonElement} */ (requiredElement('renew-presentation'));
-    renewPresentation.onclick = () => {
-        if (!presentationWindow.renewChannel()) return;
-        status.textContent = 'Presentation channel reset. Choose Renew in Office to rediscover; Desk services and installation remain running.';
-    };
-    application.announceAvailability();
-    requiredElement('trust-gate').onclick = async () => {
-        try {
-            if (!sensitive()) throw Error('Open the Desk directly to approve Gate trust');
-            const jwk = JSON.parse((/** @type {HTMLTextAreaElement} */ (requiredElement('gate-key'))).value);
-            if (!window.confirm('Approve this independently verified Gate public key?')) return;
-            await application.desk.trustGate(jwk); status.textContent = 'Gate key approved locally.'; renderInstallationDiagnostics();
-        } catch (error) {status.textContent = /** @type {any} */ (error).message;}
-    };
-    requiredElement('policy').onclick = async () => {
-        try {
-            if (!sensitive()) throw Error('Open the Desk directly to change Policies');
-            const context = JSON.parse((/** @type {HTMLTextAreaElement} */ (requiredElement('policy-context'))).value);
-            const codes = (/** @type {HTMLInputElement} */ (requiredElement('policy-codes'))).value.split(',').map(x => x.trim()).filter(Boolean);
-            await application.desk.setPolicy(context, codes); renderInstallationDiagnostics(); status.textContent = 'Desk Policy saved.';
-        } catch (error) {status.textContent = /** @type {any} */ (error).message;}
-    };
-    adminActionsReady = true;
-    renderAdminAvailability();
-    window.addEventListener('pagehide', () => {presentationWindow.close(); ownerBroker?.close(); application.close(); router.close();}, {once: true});
-}
-function showAlreadyRunning() {
-    status.textContent = 'This Desk is already running in another tab or PDE Office. A second instance was not started. Return to the existing application.';
-    renderAdminAvailability();
-}
-async function connectToExistingOwner() {
-    dashboardLifecycle = {status:'another-runtime-owner'};
-    renderAdminAvailability();
-    applicationPresentation?.refreshDashboard?.();
-    if (!ownerBroker) { showAlreadyRunning(); return; }
-    const broker = ownerBroker;
-    try {
-        const discovered = await broker.discover();
-        if (!discovered?.runtimeId) { showAlreadyRunning(); return; }
-        status.textContent = 'Desk Runtime Owner found. Confirming a direct broker connection…';
-        const runtimeId = await broker.ping();
-        if (runtimeId !== discovered.runtimeId) { showAlreadyRunning(); return; }
-        status.textContent = `Connected to Desk Runtime Owner ${runtimeId.slice(0, 8)}. This document did not start another Desk Core.`;
-        broker.onState(message => {
-            if (message?.type === 'disconnected')
-                status.textContent = 'Desk Runtime Owner disconnected. This document remains a view and did not take ownership.';
-        });
-        window.addEventListener('pagehide', () => broker.close(), {once:true});
-    } catch {
-        showAlreadyRunning();
+        throw Object.assign(Error('Resource presentation initialization failed'), {deskFailure:'presentation'});
     }
 }
-void start().catch(async error => {
-    presentationWindow?.close(); application?.close(); router?.close();
-    reportInitializationFailure(startupStage, error);
-    const ownershipConflict = error instanceof Error &&
-        /** @type {Error & {code?:string}} */ (error).code === 'DESK_ALREADY_RUNNING';
-    dashboardLifecycle = {status:ownershipConflict ? 'another-runtime-owner' : 'initialization-failed'};
-    renderAdminAvailability();
-    applicationPresentation?.refreshDashboard?.();
-    if (ownershipConflict && ownerBroker) {
-        await connectToExistingOwner();
-    } else {
-        showAlreadyRunning();
-        if (!ownershipConflict) status.textContent = 'Desk initialization failed. See the browser Console for details.';
-        ownerBroker?.close();
-    }
-});
+
+export {startDesk};
+
+export const __deps__ = Object.freeze({startDesk:Object.freeze({})});

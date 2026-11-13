@@ -11,6 +11,7 @@ test('asset provider rejects unapproved Resource paths and serves approved ones'
  assert.equal(assets.has('/'),false);
  assert.equal(assets.get('/admin-availability.mjs').type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/resource-settings-mount.mjs')?.type,'text/javascript; charset=utf-8');
+ assert.equal(assets.get('/readiness.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/owner-broker.mjs').body.toString(),'ok');
  assert.equal(assets.get('/owner-broker-worker.mjs').type,'text/javascript; charset=utf-8');
  const branded=await provider.deliveryAssets(new Map([

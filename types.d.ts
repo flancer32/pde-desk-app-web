@@ -1,4 +1,10 @@
 import '@flancer32/pde-desk-api';
+declare global {
+    interface Window {
+        __pdeDeskReady?:(view:'desk'|'trust')=>void;
+        __pdeDeskFail?:(kind:string)=>void;
+    }
+}
 export interface DeskWebAssets {
     assetUrls(): Map<string,URL>;
     deliveryAssets(applicationAssets?:Map<string,URL>):Promise<Map<string,{body:Uint8Array|string;type?:string}>>;
@@ -9,7 +15,7 @@ export interface DeskWebDevelopmentHost {startDevelopment(options:{document:Uint
 export interface DeskWebPresentation {
     branding?:{title?:string};
     mount?:(input:{document:Document;container:HTMLElement;routeViews:Record<string,HTMLElement>;
-        dashboard:{read:()=>DeskWebDashboardReadModel}})=>{
+        dashboard:{read:()=>DeskWebDashboardReadModel};route:string;ready:()=>void})=>{
         render:(input:{route:string})=>void;
         refreshDashboard?:()=>void;
     };
