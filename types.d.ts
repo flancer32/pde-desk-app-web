@@ -4,8 +4,8 @@ export interface DeskWebAssets {
     deliveryAssets(applicationAssets?:Map<string,URL>):Promise<Map<string,{body:Uint8Array|string;type?:string}>>;
     staticSources(sourceFactory:{create(data:object):unknown}):unknown[];
 }
-export interface DeskWebProductionHost {startProduction(options:any):Promise<any>;}
-export interface DeskWebDevelopmentHost {startDevelopment(options:any):Promise<any>;}
+export interface DeskWebProductionHost {startProduction(options:{document:Uint8Array|string;[key:string]:any}):Promise<any>;}
+export interface DeskWebDevelopmentHost {startDevelopment(options:{document:Uint8Array|string;[key:string]:any}):Promise<any>;}
 export interface DeskWebPresentation {
     branding?:{title?:string};
     mount?:(input:{document:Document;container:HTMLElement;routeViews:Record<string,HTMLElement>;

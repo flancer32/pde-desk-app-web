@@ -6,7 +6,7 @@ import {createDeskRouter} from '../../web/router.mjs';
 const root = new URL('../../', import.meta.url);
 
 test('Desk startup and administration do not require legacy raw Monitor elements', async() => {
-    const html = await readFile(new URL('web/desk.html', root), 'utf8');
+    const html = await readFile(new URL('tmpl/web/index.html', root), 'utf8');
     const startup = await readFile(new URL('web/desk.mjs', root), 'utf8');
 
     assert.match(html, /href="\/monitor"/);
@@ -24,7 +24,7 @@ test('Desk startup and administration do not require legacy raw Monitor elements
 });
 
 test('generic Monitor route has a minimal informational view and no legacy controls', async() => {
-    const html = await readFile(new URL('web/desk.html', root), 'utf8');
+    const html = await readFile(new URL('tmpl/web/index.html', root), 'utf8');
     const startup = await readFile(new URL('web/desk.mjs', root), 'utf8');
     const view = html.match(/<section data-route-view="\/monitor">([\s\S]*?)<\/section>/)?.[1];
 
@@ -37,7 +37,7 @@ test('generic Monitor route has a minimal informational view and no legacy contr
 });
 
 test('generic route rendering shows only the selected Monitor view', async() => {
-    const html = await readFile(new URL('web/desk.html', root), 'utf8');
+    const html = await readFile(new URL('tmpl/web/index.html', root), 'utf8');
     const paths = [...html.matchAll(/<section data-route-view="([^"]+)"/g)].map(match => match[1]);
     const views = Object.fromEntries(paths.map(path => [path, {hidden:false, dataset:{routeView:path}}]));
     /** @type {(string|null)[]} */ const rendered = [];

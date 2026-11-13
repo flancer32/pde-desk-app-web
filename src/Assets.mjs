@@ -10,14 +10,9 @@ export default function Assets({readFile,findPackageJSON,path,fileURLToPath}) {
 const ownRoot = path.dirname(fileURLToPath(import.meta.url));
 /** @param {string} name @returns {string} */
 const packageRoot = name => path.dirname(findPackageJSON(name, import.meta.url));
-/** @param {any} sourceFactory
- * @param {object} [options]
- * @param {boolean} [options.cmsOwnsRootDocument]
- * @returns {Array<any>} */
-function staticSources(sourceFactory, options = {}) {
-    const {cmsOwnsRootDocument = false} = options;
+/** @param {any} sourceFactory @returns {Array<any>} */
+function staticSources(sourceFactory) {
     return [
-        ...(!cmsOwnsRootDocument ? [sourceFactory.create({root:path.join(ownRoot, '../web'),prefix:'/',allow:{'.':['.']},defaults:['desk.html']})] : []),
         sourceFactory.create({root:ownRoot,prefix:'/src/',allow:{'.':['.']}}),
         sourceFactory.create({root:path.join(packageRoot('@flancer32/pde-desk-core'),'src'),prefix:'/core/src/',allow:{'.':['.']}}),
         sourceFactory.create({root:path.join(packageRoot('@flancer32/pde-wire'),'src'),prefix:'/wire/src/',allow:{'.':['.']}}),
@@ -28,7 +23,6 @@ function staticSources(sourceFactory, options = {}) {
 /** @returns {Pde_Desk_Web_AssetUrlInventory} */
 function assetUrls() {
     return new Map([
-        ['/', new URL('../web/desk.html', import.meta.url)],
         ...['desk-entry.mjs','desk.mjs','admin-availability.mjs','resource-settings-mount.mjs','trust-view.mjs','gate-trust.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs','presentation.mjs',
             'owner-broker.mjs','owner-broker-worker.mjs',
             'desk-config.mjs','resource-application.mjs','desk.css'].map(name => /** @type {[string,URL]} */ (['/' + name, new URL('../web/' + name, import.meta.url)])),
@@ -52,7 +46,7 @@ async function deliveryAssets(applicationAssets = new Map()) {
         urls.set(path, file);
     }
     const assets = new Map();
-    for (const [path, file] of urls) assets.set(path, {body:await readFile(file), type:path === '/' ? 'text/html; charset=utf-8' :
+    for (const [path, file] of urls) assets.set(path, {body:await readFile(file), type:
         path.endsWith('.css') ? 'text/css; charset=utf-8' : path.endsWith('.webp') ? 'image/webp' :
             path.endsWith('.png') ? 'image/png' : 'text/javascript; charset=utf-8'});
     return assets;

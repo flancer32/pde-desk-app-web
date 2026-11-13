@@ -52,7 +52,7 @@ test('unavailable explanations remain adjacent accessible text for their control
 });
 
 test('initial HTML disables all administrative actions and links each to an explanation', async() => {
-    const html = await readFile(new URL('../../web/desk.html', import.meta.url), 'utf8');
+    const html = await readFile(new URL('../../tmpl/web/index.html', import.meta.url), 'utf8');
     for (const [id, explanation] of [['trust-gate', 'trust-gate-availability'], ['policy', 'policy-availability'],
         ['renew-presentation', 'renew-presentation-availability']]) {
         const button = html.match(new RegExp(`<button id="${id}"[^>]*>`))?.[0] ?? '';

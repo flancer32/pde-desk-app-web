@@ -17,17 +17,17 @@ async function startDelivery(input) {
         assets = new Map();
         for (const [name, digest] of Object.entries(manifest.files)) {
             if (!name.startsWith('browser/')) continue;
-            if (!/^browser\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:mjs|js|html)$/.test(name)) throw Error('Invalid browser asset path');
+            if (!/^browser\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:mjs|js)$/.test(name)) throw Error('Invalid browser asset path');
             const body = await readFile(new URL(name, root));
             if (createHash('sha256').update(body).digest('hex') !== digest) throw Error('Packaged asset digest mismatch');
-            assets.set(name === 'browser/index.html' ? '/' : '/' + name.slice(8), {body, type: name.endsWith('.html') ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8'});
+            assets.set('/' + name.slice(8), {body, type:'text/javascript; charset=utf-8'});
         }
-        if (!assets.has('/')) throw Error('Missing packaged browser entry');
     } catch (error) {
         const failure = /** @type {NodeJS.ErrnoException} */ (error);
         if (failure.code !== 'ENOENT') throw error;
     }
-    const delivery = await production.startProduction({application, release, applicationAssets, assets, trustedOfficeOrigins,
+    const document = await readFile(new URL('../tmpl/web/index.html', import.meta.url));
+    const delivery = await production.startProduction({application, release, applicationAssets, assets, document, trustedOfficeOrigins,
         host, port, publicOrigin});
     return delivery;
 }

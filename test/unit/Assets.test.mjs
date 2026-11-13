@@ -8,7 +8,7 @@ test('asset provider rejects unapproved Resource paths and serves approved ones'
  await assert.rejects(provider.deliveryAssets(new Map([['/secret',new URL('file:///secret')]])),/Unsupported Resource asset/);
  const assets=await provider.deliveryAssets(new Map([['/resource/Test.mjs',new URL('file:///test')]]));
  assert.equal(assets.get('/resource/Test.mjs').body.toString(),'ok');
- assert.match(assets.get('/').type,/text\/html/);
+ assert.equal(assets.has('/'),false);
  assert.equal(assets.get('/admin-availability.mjs').type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/resource-settings-mount.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/owner-broker.mjs').body.toString(),'ok');
@@ -21,12 +21,9 @@ test('asset provider rejects unapproved Resource paths and serves approved ones'
  assert.equal(branded.get('/application-mark.png').type,'image/png');
 });
 
-test('CMS root source replaces the duplicate Desk root source while retaining runtime packages', async()=>{
+test('Desk static source inventory contains assets only, without an HTML document source', async()=>{
  const provider=Assets({readFile:async()=>Buffer.from('ok'),path,fileURLToPath,findPackageJSON:()=>'/package/package.json'});
  const sourceFactory={create:options=>options};
  const standard=provider.staticSources(sourceFactory);
- const cms=provider.staticSources(sourceFactory,{cmsOwnsRootDocument:true});
- assert.equal(standard[0].prefix,'/');
- assert.equal(standard[0].defaults[0],'desk.html');
- assert.deepEqual(cms.map(source=>source.prefix),['/src/','/core/src/','/wire/src/','/di/']);
+ assert.deepEqual(standard.map(source=>source.prefix),['/src/','/core/src/','/wire/src/','/di/']);
 });

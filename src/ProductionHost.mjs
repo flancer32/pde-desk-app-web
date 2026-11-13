@@ -13,7 +13,7 @@ export default function ProductionHost({http,createHash,assetProvider,pipeline,s
 async function startProduction(options = {}) {
     const {application = 'pde-desk-web', release = 'unpackaged', host = '127.0.0.2', port = 4060,
         publicOrigin, trustedOfficeOrigins = [], applicationAssets = new Map(), assets: suppliedAssets,
-        cmsOwnsRootDocument = false, cmsOwnsStaticHandler = false} = options;
+        document: suppliedDocument, cmsOwnsStaticHandler = false} = options;
     const origin = new URL(publicOrigin);
     if (origin.protocol !== 'https:' || origin.origin !== publicOrigin || origin.username || origin.password) throw Error('DELIVERY_ORIGIN must be an exact HTTPS origin');
     if (!['127.0.0.1', '127.0.0.2', '::1'].includes(host) || !Number.isInteger(port) || port < 0 || port > 65535) throw Error('Expected loopback DELIVERY_HOST and valid DELIVERY_PORT');
@@ -22,33 +22,41 @@ async function startProduction(options = {}) {
             catch {return true;}})) throw Error('Expected an explicit allowlist of exact HTTPS Office origins');
     if (!/^[a-z][a-z0-9-]+$/.test(application) || !/^(?:unpackaged|[a-f0-9]{40}-[1-9][0-9]*-[1-9][0-9]*)$/.test(release)) throw Error('Invalid application/release identity');
     const assets = suppliedAssets ?? await assetProvider.deliveryAssets(applicationAssets);
-    const dynamic = new Map([...assets].filter(([path]) => path !== '/'));
-    const html = Buffer.from(assets.get('/').body);
-    const map = html.toString().match(/<script type="importmap">([^<]+)<\/script>/)?.[1];
-    if (!map) throw Error('Missing browser import map');
-    const hash = createHash('sha256').update(map).digest('base64');
+    if (assets.has('/')) throw Error('HTML document must be supplied separately from delivery assets');
+    const dynamic = new Map(assets);
+    const html = Buffer.from(suppliedDocument ?? []);
+    if (!html.length) throw Error('Rendered Desk document is required');
+    const markup = html.toString('utf8');
+    const scripts = [...markup.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+        .filter(([, attributes]) => !/\bsrc\s*=/i.test(attributes)).map(([, , content]) => content);
+    if (!/<script\b[^>]*type=["']importmap["'][^>]*>[\s\S]*?<\/script\s*>/i.test(markup)) throw Error('Missing browser import map');
+    const hashes = [...new Set(scripts.map(content => createHash('sha256').update(Buffer.from(content, 'utf8')).digest('base64')))]
+        .map(hash => `'sha256-${hash}'`).join(' ');
     const identity = JSON.stringify({application,release});
-    await staticHandler.init({sources:assetProvider.staticSources(sourceFactory, {cmsOwnsRootDocument})});
+    await staticHandler.init({sources:assetProvider.staticSources(sourceFactory)});
     let internalOrigin = '';
     pipeline.addHandler({
-        getRegistrationInfo:() => ({name:'Pde_Desk_Web_ProductionHost',stage:'PROCESS',before:['Fl32_Cms_Back_Web_Handler_Template','TeqFw_Web_Back_Handler_Static']}),
+        getRegistrationInfo:() => ({name:'Pde_Desk_Web_ProductionHost',stage:'PROCESS',before:['Fl32_Cms_Back_Web_Handler_StaticRoute','Fl32_Cms_Back_Web_Handler_Template','TeqFw_Web_Back_Handler_Static']}),
         /** @param {any} context */
         async handle(context) {
             const {request,response}=context;
             response.setHeader('Cache-Control','no-store');response.setHeader('X-Content-Type-Options','nosniff');response.setHeader('Referrer-Policy','origin');
             const frameAncestors = trustedOfficeOrigins.length ? trustedOfficeOrigins.join(' ') : "'none'";
-            response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' 'sha256-${hash}'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'none'`);
+            response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' ${hashes}; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'none'`);
             if (`http://${request.headers.host}` !== internalOrigin || !['GET','HEAD'].includes(request.method)) {
                 response.writeHead(403);response.end();context.completed=true;return;
             }
-            const path=request.url;
+            const path=(request.url ?? '').split('?')[0];
+            if (['/','/about','/dashboard','/connect','/settings','/monitor'].includes(path)) {
+                response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':html.length});
+                response.end(request.method === 'HEAD' ? undefined : html);context.completed=true;return;
+            }
             if (path === '/.well-known/pde-release' || path === '/desk-config.mjs' || dynamic.has(path)) {
                 const asset = path === '/.well-known/pde-release' ? {body:identity,type:'application/json; charset=utf-8'} :
                     path === '/desk-config.mjs' ? {body:'export default '+JSON.stringify({trustedOfficeOrigins}),type:'text/javascript; charset=utf-8'} : dynamic.get(path);
                 response.writeHead(200,{'Content-Type':asset.type ?? 'text/javascript; charset=utf-8'});
                 response.end(request.method === 'HEAD' ? undefined : asset.body);context.completed=true;return;
             }
-            if (['/connect','/monitor','/settings','/dashboard','/about'].includes(path)) request.url='/';
         },
     });
     if (!cmsOwnsStaticHandler) pipeline.addHandler(staticHandler);
