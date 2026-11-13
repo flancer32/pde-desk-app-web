@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {findPackageJSON} from 'node:module';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {parse} from 'acorn';
+import Assets from '../../src/Assets.mjs';
+
+const provider = Assets({readFile,path,fileURLToPath,findPackageJSON});
+
+function localDependencies(source, filename) {
+    const tree = parse(source, {ecmaVersion:'latest',sourceType:'module'});
+    const dependencies = [];
+    function visit(node) {
+        if (!node || typeof node !== 'object') return;
+        if (node.type === 'ImportDeclaration' || node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') {
+            if (node.source?.type === 'Literal' && typeof node.source.value === 'string') dependencies.push(node.source.value);
+        } else if (node.type === 'ImportExpression' && node.source.type === 'Literal' && typeof node.source.value === 'string') {
+            dependencies.push(node.source.value);
+        } else if (node.type === 'NewExpression' && node.callee.name === 'URL' && node.arguments[0]?.type === 'Literal' &&
+            typeof node.arguments[0].value === 'string' && node.arguments[1]?.type === 'MemberExpression' &&
+            node.arguments[1].object?.type === 'MetaProperty' && node.arguments[1].property?.name === 'url') {
+            if (/\.(?:mjs|js)$/.test(node.arguments[0].value)) dependencies.push(node.arguments[0].value);
+        }
+        for (const value of Object.values(node)) {
+            if (Array.isArray(value)) value.forEach(visit);
+            else if (value && typeof value === 'object') visit(value);
+        }
+    }
+    visit(tree);
+    return dependencies.filter(specifier => specifier.startsWith('.') || specifier.startsWith('/')).map(specifier => {
+        const url = new URL(specifier, `https://desk.test${filename}`);
+        return url.pathname;
+    });
+}
+
+test('every local browser module URL in the shared import graph is delivered', async()=>{
+    const assets = await provider.deliveryAssets();
+    const roots = ['/desk-entry.mjs','/desk.mjs','/resource-application.mjs'];
+    for (const root of roots) assert.ok(assets.has(root),`${root} is a published browser entry point`);
+
+    // Walk all explicitly published browser modules so a newly added shared entry point is covered too.
+    const pending = [...roots,...[...assets.keys()].filter(url => url.endsWith('.mjs') && !url.startsWith('/web/'))];
+    const visited = new Set();
+    const approvedStaticPrefixes = ['/src/','/core/src/','/wire/src/','/di/'];
+    while (pending.length) {
+        const url = pending.pop();
+        if (visited.has(url)) continue;
+        visited.add(url);
+        const asset = assets.get(url);
+        assert.ok(asset,`${url} has an HTTP delivery path`);
+        for (const importedUrl of localDependencies(asset.body.toString('utf8'),url)) {
+            const isApprovedStatic = approvedStaticPrefixes.some(prefix => importedUrl.startsWith(prefix));
+            assert.ok(assets.has(importedUrl) || isApprovedStatic,`${url} imports unresolved local module URL ${importedUrl}`);
+            if (assets.has(importedUrl) && importedUrl.endsWith('.mjs')) pending.push(importedUrl);
+        }
+    }
+
+    const document = await readFile(new URL('../../tmpl/web/document.html',import.meta.url),'utf8');
+    assert.match(document,/<script type="importmap">\{"imports":\{"@teqfw\/di":"\/di\/esm\.js"\}\}<\/script>/,
+        'the browser import map points the DI package to its explicit static module URL');
+    assert.ok(assets.has('/di/esm.js'),'the DI import-map target remains explicitly delivered');
+});
