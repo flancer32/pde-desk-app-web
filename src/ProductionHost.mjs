@@ -12,7 +12,8 @@ export default function ProductionHost({http,createHash,assetProvider,pipeline,s
 /** @param {any} options @returns {Promise<any>} */
 async function startProduction(options = {}) {
     const {application = 'pde-desk-web', release = 'unpackaged', host = '127.0.0.2', port = 4060,
-        publicOrigin, trustedOfficeOrigins = [], applicationAssets = new Map(), assets: suppliedAssets} = options;
+        publicOrigin, trustedOfficeOrigins = [], applicationAssets = new Map(), assets: suppliedAssets,
+        cmsOwnsRootDocument = false, cmsOwnsStaticHandler = false} = options;
     const origin = new URL(publicOrigin);
     if (origin.protocol !== 'https:' || origin.origin !== publicOrigin || origin.username || origin.password) throw Error('DELIVERY_ORIGIN must be an exact HTTPS origin');
     if (!['127.0.0.1', '127.0.0.2', '::1'].includes(host) || !Number.isInteger(port) || port < 0 || port > 65535) throw Error('Expected loopback DELIVERY_HOST and valid DELIVERY_PORT');
@@ -21,17 +22,16 @@ async function startProduction(options = {}) {
             catch {return true;}})) throw Error('Expected an explicit allowlist of exact HTTPS Office origins');
     if (!/^[a-z][a-z0-9-]+$/.test(application) || !/^(?:unpackaged|[a-f0-9]{40}-[1-9][0-9]*-[1-9][0-9]*)$/.test(release)) throw Error('Invalid application/release identity');
     const assets = suppliedAssets ?? await assetProvider.deliveryAssets(applicationAssets);
-    const dynamic = new Map([...assets].filter(([path]) => path.startsWith('/resource') ||
-        ['/definition.mjs','/avatar.webp','/favicon.ico','/application.css','/application-mark.png'].includes(path)));
+    const dynamic = new Map([...assets].filter(([path]) => path !== '/'));
     const html = Buffer.from(assets.get('/').body);
     const map = html.toString().match(/<script type="importmap">([^<]+)<\/script>/)?.[1];
     if (!map) throw Error('Missing browser import map');
     const hash = createHash('sha256').update(map).digest('base64');
     const identity = JSON.stringify({application,release});
-    await staticHandler.init({sources:assetProvider.staticSources(sourceFactory)});
+    await staticHandler.init({sources:assetProvider.staticSources(sourceFactory, {cmsOwnsRootDocument})});
     let internalOrigin = '';
     pipeline.addHandler({
-        getRegistrationInfo:() => ({name:'Pde_Desk_Web_ProductionHost',stage:'PROCESS',before:['TeqFw_Web_Back_Handler_Static']}),
+        getRegistrationInfo:() => ({name:'Pde_Desk_Web_ProductionHost',stage:'PROCESS',before:['Fl32_Cms_Back_Web_Handler_Template','TeqFw_Web_Back_Handler_Static']}),
         /** @param {any} context */
         async handle(context) {
             const {request,response}=context;
@@ -51,7 +51,7 @@ async function startProduction(options = {}) {
             if (['/connect','/monitor','/settings','/dashboard','/about'].includes(path)) request.url='/';
         },
     });
-    pipeline.addHandler(staticHandler);
+    if (!cmsOwnsStaticHandler) pipeline.addHandler(staticHandler);
     pipeline.lockHandlers();
     const server=http.createServer();
     server.on('request',(/** @type {any} */ request,/** @type {any} */ response)=>{void pipeline.handleRequest(request,response);});

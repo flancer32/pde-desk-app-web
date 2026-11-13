@@ -10,10 +10,14 @@ export default function Assets({readFile,findPackageJSON,path,fileURLToPath}) {
 const ownRoot = path.dirname(fileURLToPath(import.meta.url));
 /** @param {string} name @returns {string} */
 const packageRoot = name => path.dirname(findPackageJSON(name, import.meta.url));
-/** @param {any} sourceFactory @returns {Array<any>} */
-function staticSources(sourceFactory) {
+/** @param {any} sourceFactory
+ * @param {object} [options]
+ * @param {boolean} [options.cmsOwnsRootDocument]
+ * @returns {Array<any>} */
+function staticSources(sourceFactory, options = {}) {
+    const {cmsOwnsRootDocument = false} = options;
     return [
-        sourceFactory.create({root:path.join(ownRoot, '../web'),prefix:'/',allow:{'.':['.']},defaults:['desk.html']}),
+        ...(!cmsOwnsRootDocument ? [sourceFactory.create({root:path.join(ownRoot, '../web'),prefix:'/',allow:{'.':['.']},defaults:['desk.html']})] : []),
         sourceFactory.create({root:ownRoot,prefix:'/src/',allow:{'.':['.']}}),
         sourceFactory.create({root:path.join(packageRoot('@flancer32/pde-desk-core'),'src'),prefix:'/core/src/',allow:{'.':['.']}}),
         sourceFactory.create({root:path.join(packageRoot('@flancer32/pde-wire'),'src'),prefix:'/wire/src/',allow:{'.':['.']}}),

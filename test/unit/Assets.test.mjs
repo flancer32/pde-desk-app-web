@@ -20,3 +20,13 @@ test('asset provider rejects unapproved Resource paths and serves approved ones'
  assert.equal(branded.get('/application.css').type,'text/css; charset=utf-8');
  assert.equal(branded.get('/application-mark.png').type,'image/png');
 });
+
+test('CMS root source replaces the duplicate Desk root source while retaining runtime packages', async()=>{
+ const provider=Assets({readFile:async()=>Buffer.from('ok'),path,fileURLToPath,findPackageJSON:()=>'/package/package.json'});
+ const sourceFactory={create:options=>options};
+ const standard=provider.staticSources(sourceFactory);
+ const cms=provider.staticSources(sourceFactory,{cmsOwnsRootDocument:true});
+ assert.equal(standard[0].prefix,'/');
+ assert.equal(standard[0].defaults[0],'desk.html');
+ assert.deepEqual(cms.map(source=>source.prefix),['/src/','/core/src/','/wire/src/','/di/']);
+});

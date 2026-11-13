@@ -11,7 +11,8 @@
 export default function DevelopmentHost({http,createHash,assetProvider,pipeline,staticHandler,sourceFactory}) {
 /** @param {any} options @returns {Promise<any>} */
 async function startDevelopment(options = {}) {
-    const {host = '127.0.0.1', port = 0, applicationAssets = new Map(), trustedOfficeOrigins = [], assets: suppliedAssets} = options;
+    const {host = '127.0.0.1', port = 0, applicationAssets = new Map(), trustedOfficeOrigins = [], assets: suppliedAssets,
+        cmsOwnsRootDocument = false, cmsOwnsStaticHandler = false} = options;
     if (!['127.0.0.1','127.0.0.2','::1'].includes(host) || !Number.isInteger(port) || port < 0 || port > 65535)
         throw Error('Development delivery requires loopback host and a valid port');
     if (!Array.isArray(trustedOfficeOrigins) || trustedOfficeOrigins.length > 16 || trustedOfficeOrigins.some(value => {
@@ -19,15 +20,14 @@ async function startDevelopment(options = {}) {
             !['localhost','127.0.0.1','127.0.0.2','[::1]'].includes(u.hostname);} catch {return true;}
     })) throw Error('Development Office origins must be explicit loopback origins');
     const assets = suppliedAssets ?? await assetProvider.deliveryAssets(applicationAssets);
-    const dynamic = new Map([...assets].filter(([path]) => path.startsWith('/resource') ||
-        ['/definition.mjs','/avatar.webp','/favicon.ico','/application.css','/application-mark.png'].includes(path)));
+    const dynamic = new Map([...assets].filter(([path]) => path !== '/'));
     const html = Buffer.from(assets.get('/').body);
     const map = html.toString().match(/<script type="importmap">([^<]+)<\/script>/)?.[1];
     if (!map) throw Error('Missing browser import map');
     const hash = createHash('sha256').update(map).digest('base64');
-    await staticHandler.init({sources:assetProvider.staticSources(sourceFactory)});
+    await staticHandler.init({sources:assetProvider.staticSources(sourceFactory, {cmsOwnsRootDocument})});
     pipeline.addHandler({
-        getRegistrationInfo:() => ({name:'Pde_Desk_Web_DevelopmentHost',stage:'PROCESS',before:['TeqFw_Web_Back_Handler_Static']}),
+        getRegistrationInfo:() => ({name:'Pde_Desk_Web_DevelopmentHost',stage:'PROCESS',before:['Fl32_Cms_Back_Web_Handler_Template','TeqFw_Web_Back_Handler_Static']}),
         /** @param {any} context */
         async handle(context) {
             const {request,response}=context;
@@ -46,7 +46,7 @@ async function startDevelopment(options = {}) {
             if (['/about','/connect','/monitor','/settings','/dashboard'].includes(path)) request.url='/';
         },
     });
-    pipeline.addHandler(staticHandler);
+    if (!cmsOwnsStaticHandler) pipeline.addHandler(staticHandler);
     pipeline.lockHandlers();
     let origin = '';
     const server = http.createServer((/** @type {any} */ request,/** @type {any} */ response) => {void pipeline.handleRequest(request,response);});

@@ -24,6 +24,7 @@
   },
   "files": [
     "src/",
+    "tmpl/",
     "web/",
     "types.d.ts",
     "LICENSE",
