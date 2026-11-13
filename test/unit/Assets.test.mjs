@@ -21,9 +21,13 @@ test('asset provider rejects unapproved Resource paths and serves approved ones'
  const branded=await provider.deliveryAssets(new Map([
   ['/application.css',new URL('file:///application.css')],
   ['/application-mark.png',new URL('file:///application-mark.png')],
+  ['/application-icon-192.png',new URL('file:///application-icon-192.png')],
+  ['/manifest.webmanifest',new URL('file:///manifest.webmanifest')],
  ]));
  assert.equal(branded.get('/application.css').type,'text/css; charset=utf-8');
  assert.equal(branded.get('/application-mark.png').type,'image/png');
+ assert.equal(branded.get('/application-icon-192.png').type,'image/png');
+ assert.equal(branded.get('/manifest.webmanifest').type,'application/manifest+json; charset=utf-8');
 });
 
 test('Desk static source inventory contains assets only, without an HTML document source', async()=>{

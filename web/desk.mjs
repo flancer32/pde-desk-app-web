@@ -3,6 +3,7 @@ import * as resourceApplication from './resource-application.mjs';
 import {connectOwnerBroker} from './owner-broker.mjs';
 import {createDeskCapabilities} from './capabilities.mjs';
 import {createReadinessGate} from './readiness.mjs';
+import {validateResourceComposition} from './resource-composition.mjs';
 import config from './desk-config.mjs';
 const {adapters, defaultExposition, presentation} = resourceApplication;
 /** @type {any} */ let application;
@@ -11,6 +12,8 @@ const {adapters, defaultExposition, presentation} = resourceApplication;
 /** @type {any} */ let applicationPresentation;
 let deskReady = false;
 let startupStage = 'loading browser components';
+let documentRetired = false;
+let runtimeClosed = false;
 /** @type {{status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable'}} */
 let dashboardLifecycle = {status:'initializing'};
 const ownerBroker = connectOwnerBroker();
@@ -18,6 +21,12 @@ const capabilities = createDeskCapabilities({getLifecycle:() => dashboardLifecyc
     getAdapters:() => adapters, getPresentationWindow:() => presentationWindow,
     trustedOfficeOrigins:config.trustedOfficeOrigins, windowObject:window, presentation,
     getPresentation:() => applicationPresentation, settingsState:{mounted:false, mounting:false}});
+
+function closeRuntime() {
+    if (runtimeClosed) return;
+    runtimeClosed = true;
+    presentationWindow?.close(); ownerBroker?.close(); application?.close(); router?.close();
+}
 
 async function connectToExistingOwner() {
     dashboardLifecycle = {status:'another-runtime-owner'};
@@ -63,6 +72,25 @@ function reportInitializationFailure(stage, error) {
 }
 
 async function startDesk() {
+    startupStage = 'validating Resource composition';
+    try {
+        validateResourceComposition(resourceApplication);
+    } catch (error) {
+        reportInitializationFailure(startupStage, error);
+        window.__pdeDeskFail?.('composition');
+        return;
+    }
+    window.addEventListener('pagehide', () => {
+        documentRetired = true;
+        closeRuntime();
+    });
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) {
+            documentRetired = true;
+            closeRuntime();
+            window.__pdeDeskFail?.('lifecycle');
+        }
+    });
     const container = new Container({namespaces: [
         {prefix:'Pde_Desk_Web_', target:new URL('/src/', import.meta.url).href, defaultExt:'.mjs'},
         {prefix:'Pde_Desk_Web_Browser_', target:new URL('/', import.meta.url).href, defaultExt:'.mjs'},
@@ -74,6 +102,10 @@ async function startDesk() {
         const composition = await container.get('Pde_Desk_Web_Application$');
         application = await composition.start({adapters, defaultExposition, trustedOfficeOrigins:config.trustedOfficeOrigins,
             approveAttachment:capabilities.requestOfficeAttachmentApproval, announceAvailability:false});
+        if (documentRetired) {
+            closeRuntime();
+            return;
+        }
     } catch (error) {
         const owner = error instanceof Error && /** @type {Error & {code?:string}} */ (error).code === 'DESK_ALREADY_RUNNING';
         reportInitializationFailure(startupStage, error);
@@ -85,15 +117,19 @@ async function startDesk() {
         throw Object.assign(Error('Desk Runtime initialization failed'), {deskFailure:'runtime'});
     }
     dashboardLifecycle = {status:'available'};
+    let presentationListenerReady = false;
     const readiness = createReadinessGate(() => {
+        if (documentRetired) {
+            closeRuntime();
+            return;
+        }
+        if (window.parent !== window && !presentationListenerReady)
+            throw Object.assign(Error('Desk Presentation listener is unavailable in this embedded document'), {deskFailure:'presentation'});
+        application.announceAvailability();
         deskReady = true;
         window.__pdeDeskReady?.('desk');
     });
     readiness.runtimeReady();
-    window.addEventListener('pagehide', () => {
-        presentationWindow?.close(); ownerBroker?.close(); application?.close(); router?.close();
-    }, {once:true});
-    application.announceAvailability();
     if (ownerBroker) {
         void ownerBroker.register(crypto.randomUUID()).catch(error => {
             reportInitializationFailure('registering SharedWorker owner discovery', error);
@@ -103,6 +139,10 @@ async function startDesk() {
         const createDeskRouter = await container.get('Pde_Desk_Web_Browser_router__createDeskRouter');
         const connectPresentationWindow = await container.get('Pde_Desk_Web_Browser_presentation__connectPresentationWindow');
         const routes = await container.get('Pde_Desk_Web_Browser_router__deskRoutes');
+        if (documentRetired) {
+            closeRuntime();
+            return;
+        }
         startupStage = 'starting Desk router';
         router = createDeskRouter({changed:({route}) => {
             try {
@@ -127,7 +167,9 @@ async function startDesk() {
                 trustedOfficeOrigins:config.trustedOfficeOrigins, changed:event => {
                     if (event.type === 'ready') applicationPresentation?.presentationChanged?.(event);
                 }});
+            presentationListenerReady = true;
         } catch (error) {
+            if (window.parent !== window) throw error;
             presentationWindow = Object.freeze({documentToken:null,renewChannel:() => false,close() {}});
             reportInitializationFailure(startupStage, error);
         }

@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block document_title %}PDE Desk{% endblock %}</title><link rel="stylesheet" href="/desk.css">
+{% block document_head %}{% endblock %}
 <script type="importmap">{"imports":{"@teqfw/di":"/di/esm.js"}}</script>
 </head>
 <body><main id="desk-loading" aria-labelledby="desk-loading-title">
@@ -30,6 +31,8 @@
     let complete = false;
     const messages = {
         module: 'Desk browser components could not be loaded. Check the connection and reload the page.',
+        composition: 'This application does not provide a valid Resource composition. Check that its Resource module exports adapters, Operation definitions, Default Exposition and presentation.mount, then reload.',
+        lifecycle: 'This page was restored from the browser back-forward cache after its Desk Runtime closed. Reload this page to start a new Runtime before using Desk features.',
         runtime: 'The local Desk Runtime could not start. Its partial initialization was cleaned up; persistent installation data was preserved. Check whether another Desk tab is already open, then reload when ready.',
         owner: 'This Desk Runtime is already owned by another tab or Office. No second Runtime was started. Return to the existing owner.',
         'owner-unavailable': 'A Desk Runtime ownership conflict was detected, but the existing owner could not be verified. No second Runtime was started. Check the other Desk tab or Office, then reload this page after resolving the conflict.',
@@ -58,6 +61,13 @@
         }
     };
     window.__pdeDeskFail = kind => {
+        if (kind === 'lifecycle') {
+            complete = false;
+            for (const id of ['desk-app','desk-owner-view','desk-trust-view']) {
+                const view = document.getElementById(id);
+                if (view) view.hidden = true;
+            }
+        }
         if (complete && kind === 'presentation-late') {
             const error = document.getElementById('desk-presentation-failure');
             error.textContent = 'This Desk view could not be displayed. The Desk Runtime, channels, and in-flight work remain active. Navigate to another route or reload when safe.';

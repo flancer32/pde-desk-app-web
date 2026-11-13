@@ -1,0 +1,29 @@
+/** Validate the Resource-owned browser composition before Desk startup touches local state. */
+export function validateResourceComposition(application) {
+    if (!application || typeof application !== 'object') throw Error('Resource application module is unavailable');
+    if (application.missingResourceComposition === true)
+        throw Error('Missing Resource composition: provide /resource-application.mjs.');
+    const {adapters, defaultExposition, presentation} = application;
+    if (!Array.isArray(adapters) || !Array.isArray(defaultExposition) || typeof presentation?.mount !== 'function')
+        throw Error('Resource composition must provide adapters, Default Exposition and presentation.mount.');
+    const operations = new Set();
+    for (const adapter of adapters) {
+        if (!adapter || typeof adapter !== 'object' || !Array.isArray(adapter.operations))
+            throw Error('Resource composition contains an invalid adapter.');
+        for (const operation of adapter.operations) {
+            const definition = operation?.definition;
+            if (!operation || !/^[a-z][a-z0-9_]{0,31}$/.test(operation.code) || operations.has(operation.code) ||
+                typeof operation.execute !== 'function' || definition?.format !== 'urn:pde:definition:json-schema:1' ||
+                typeof definition.document?.description !== 'string' || !definition.document.description ||
+                !definition.document.inputSchema || typeof definition.document.inputSchema !== 'object')
+                throw Error('Resource composition contains an invalid or duplicate Operation definition.');
+            operations.add(operation.code);
+        }
+    }
+    if (new Set(defaultExposition).size !== defaultExposition.length ||
+        defaultExposition.some(code => typeof code !== 'string' || !operations.has(code)))
+        throw Error('Resource composition contains an invalid Default Exposition.');
+    return true;
+}
+
+export const __deps__ = Object.freeze({validateResourceComposition:Object.freeze({})});
