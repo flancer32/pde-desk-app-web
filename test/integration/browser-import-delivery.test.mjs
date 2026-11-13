@@ -43,7 +43,18 @@ test('every local browser module URL in the shared import graph is delivered', a
     // Walk all explicitly published browser modules so a newly added shared entry point is covered too.
     const pending = [...roots,...[...assets.keys()].filter(url => url.endsWith('.mjs') && !url.startsWith('/web/'))];
     const visited = new Set();
-    const approvedStaticPrefixes = ['/src/','/core/src/','/wire/src/','/di/'];
+    const staticSources = provider.staticSources({create:options=>options});
+    async function hasStaticDelivery(url) {
+        for (const source of staticSources) {
+            if (!url.startsWith(source.prefix)) continue;
+            const relative = url.slice(source.prefix.length);
+            if (!relative || relative.startsWith('/') || relative.split('/').includes('..')) continue;
+            const extension = path.extname(relative);
+            if (!Object.hasOwn(source.allow,extension)) continue;
+            try {await readFile(path.join(source.root,relative));return true;} catch {}
+        }
+        return false;
+    }
     while (pending.length) {
         const url = pending.pop();
         if (visited.has(url)) continue;
@@ -51,8 +62,8 @@ test('every local browser module URL in the shared import graph is delivered', a
         const asset = assets.get(url);
         assert.ok(asset,`${url} has an HTTP delivery path`);
         for (const importedUrl of localDependencies(asset.body.toString('utf8'),url)) {
-            const isApprovedStatic = approvedStaticPrefixes.some(prefix => importedUrl.startsWith(prefix));
-            assert.ok(assets.has(importedUrl) || isApprovedStatic,`${url} imports unresolved local module URL ${importedUrl}`);
+            const isDeliveredStatically = !assets.has(importedUrl) && await hasStaticDelivery(importedUrl);
+            assert.ok(assets.has(importedUrl) || isDeliveredStatically,`${url} imports unresolved local module URL ${importedUrl}`);
             if (assets.has(importedUrl) && importedUrl.endsWith('.mjs')) pending.push(importedUrl);
         }
     }
