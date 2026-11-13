@@ -6,9 +6,11 @@ import {createDeskRouter} from '../../web/router.mjs';
 const root = new URL('../../', import.meta.url);
 
 test('Desk startup and administration do not require legacy raw Monitor elements', async() => {
-    const html = await readFile(new URL('tmpl/web/index.html', root), 'utf8');
+    const html = await readFile(new URL('tmpl/web/document.html', root), 'utf8');
+    const index = await readFile(new URL('tmpl/web/index.html', root), 'utf8');
     const startup = await readFile(new URL('web/desk.mjs', root), 'utf8');
 
+    assert.match(index, /extends "document\.html"/);
     assert.match(html, /href="\/monitor"/);
     assert.doesNotMatch(html, /id="(?:state|refresh)"/);
     assert.match(html, /id="installation"/);
@@ -25,6 +27,8 @@ test('Desk startup and administration do not require legacy raw Monitor elements
     assert.match(html, /owner could not be verified/);
     assert.match(html, /Resource presentation could not start/);
     assert.match(html, /desk-presentation-failure" role="alert"/);
+    assert.ok(html.indexOf('id="desk-presentation-failure"') > html.indexOf('</main>\n'),
+        'the late-presentation alert is outside the Desk application mount');
     assert.match(html, /complete && kind === 'presentation-late'/);
 
     assert.doesNotMatch(startup, /requiredElement\('(state|refresh)'\)/);
@@ -43,7 +47,7 @@ test('Desk startup and administration do not require legacy raw Monitor elements
 });
 
 test('generic Monitor route has a minimal informational view and no legacy controls', async() => {
-    const html = await readFile(new URL('tmpl/web/index.html', root), 'utf8');
+    const html = await readFile(new URL('tmpl/web/document.html', root), 'utf8');
     const startup = await readFile(new URL('web/desk.mjs', root), 'utf8');
     const view = html.match(/<section data-route-view="\/monitor">([\s\S]*?)<\/section>/)?.[1];
 
@@ -56,7 +60,7 @@ test('generic Monitor route has a minimal informational view and no legacy contr
 });
 
 test('Resource presentation failure is distinct and does not tear down an initialized Runtime', async() => {
-    const html = await readFile(new URL('tmpl/web/index.html', root), 'utf8');
+    const html = await readFile(new URL('tmpl/web/document.html', root), 'utf8');
     const startup = await readFile(new URL('web/desk.mjs', root), 'utf8');
     const presentationFailure = startup.match(/startupStage = 'starting Resource presentation';([\s\S]*?)\n    }\n}\n/)?.[1];
 
@@ -72,7 +76,7 @@ test('Resource presentation failure is distinct and does not tear down an initia
 });
 
 test('generic route rendering shows only the selected Monitor view', async() => {
-    const html = await readFile(new URL('tmpl/web/index.html', root), 'utf8');
+    const html = await readFile(new URL('tmpl/web/document.html', root), 'utf8');
     const paths = [...html.matchAll(/<section data-route-view="([^"]+)"/g)].map(match => match[1]);
     const views = Object.fromEntries(paths.map(path => [path, {hidden:false, dataset:{routeView:path}}]));
     /** @type {(string|null)[]} */ const rendered = [];
