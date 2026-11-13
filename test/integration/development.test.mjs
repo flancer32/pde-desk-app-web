@@ -5,7 +5,7 @@ import {createContainer} from '../Runtime.mjs';
 const container = createContainer();
 const {startDevelopment} = await container.get('Pde_Desk_Web_DevelopmentHost$');
 test('public development host starts the closed Browser app graph and restricts delivery',async()=>{
-    const document=await (await import('node:fs/promises')).readFile(new URL('../../tmpl/web/index.html', import.meta.url));
+    const document=await (await import('node:fs/promises')).readFile(new URL('../../tmpl/web/document.html', import.meta.url));
     const host=await startDevelopment({document,trustedOfficeOrigins:['http://127.0.0.1:3000']});
     try {
         const html=await fetch(host.origin);assert.equal(html.status,200);

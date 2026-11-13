@@ -114,8 +114,13 @@ test('settingsReady reentrancy cannot mount recursively or conceal a failed moun
     assert.match(container.children[0].textContent, /visible original failure/);
 });
 
-test('Desk does not invoke the mount lifecycle until its Runtime application is initialized', async() => {
+test('Desk initializes the Runtime owner before handing Resource settings integration to the UI', async() => {
     const startup = await readFile(new URL('../../web/desk.mjs', import.meta.url), 'utf8');
-    assert.match(startup, /if \(!application \|\| resourceSettingsMountState\.mounted \|\| resourceSettingsMountState\.mounting \|\| route !== '\/settings'\) return;/);
-    assert.match(startup, /application = await composition\.start\([\s\S]*?renderResourceSettings\(\);/);
+    const runtimeStart = startup.indexOf('application = await composition.start(');
+    const resourceMount = startup.indexOf('applicationPresentation = presentation.mount(');
+    assert.ok(runtimeStart >= 0 && resourceMount > runtimeStart,
+        'the Resource UI cannot mount until the Runtime owner has initialized');
+    const capabilities = await readFile(new URL('../../web/capabilities.mjs', import.meta.url), 'utf8');
+    assert.match(capabilities, /mountResourceSettings = \(\{container, document\}\) => renderResourceSettingsMount/);
+    assert.match(capabilities, /settings:presentation\?\.settings/);
 });
