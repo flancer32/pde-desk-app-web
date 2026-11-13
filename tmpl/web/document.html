@@ -8,19 +8,7 @@
 <p id="desk-loading-status" role="status" aria-live="polite">Initializing browser components and the local application…</p>
 <p id="desk-loading-failure" role="alert" tabindex="-1" hidden></p>
 <noscript><p>JavaScript is required to initialize this Desk. Enable JavaScript and reload the page.</p></noscript>
-</main><main id="desk-app" hidden><h1 id="title">PDE Desk</h1><nav aria-label="Desk">
-<a data-desk-route="/about" href="/about">About</a> <a data-desk-route="/dashboard" href="/dashboard">Dashboard</a>
-<a data-desk-route="/connect" href="/connect">Connect</a> <a data-desk-route="/settings" href="/settings">Settings</a>
-<a data-desk-route="/monitor" href="/monitor">Monitor</a></nav><p id="status" role="status">Opening browser installation…</p>
-<section data-route-view="/about"><h2>About</h2><p>This Desk exposes locally configured Resource Operations through your Office.</p></section>
-<section data-route-view="/dashboard"><h2>Dashboard</h2><p>Installation: <output id="installation"></output></p><label>Desk public key <textarea id="public-key" readonly></textarea></label><p>Office attachment and Gate trust are independent. Compare keys through a trusted setup channel.</p></section>
-<section data-route-view="/connect"><h2>Connect</h2><p>Approve Office attachment when requested by your configured Office. Open Settings directly to approve a Gate key.</p></section>
-<section data-route-view="/monitor"><h2>Monitor</h2><p>Detailed monitoring is not provided by the generic Desk Web interface.</p></section>
-<section data-route-view="/settings"><h2>Settings</h2><div id="resource-settings"></div><label>Gate public JWK <textarea id="gate-key"></textarea></label><button id="trust-gate" type="button" disabled aria-describedby="trust-gate-availability">Approve Gate trust</button><p id="trust-gate-availability">Desk initialization has not completed.</p>
-<label>Consumer Access context JSON <textarea id="policy-context"></textarea></label><label>Allowed Operation codes <input id="policy-codes" value="call"></label><button id="policy" type="button" disabled aria-describedby="policy-availability">Save local Policy</button><p id="policy-availability">Desk initialization has not completed.</p>
-<p>To renew the Office presentation channel, reset it here, then choose Renew in Office. This resets presentation counters only.</p>
-<button id="renew-presentation" type="button" disabled aria-describedby="renew-presentation-availability">Reset Office presentation channel</button><p id="renew-presentation-availability">Desk initialization has not completed.</p></section>
-</main>
+</main><main id="desk-app" hidden></main>
 <p id="desk-presentation-failure" role="alert" tabindex="-1" hidden></p>
 <main id="desk-owner-view" hidden aria-labelledby="desk-owner-title"><h1 id="desk-owner-title">Desk Runtime Owner</h1>
 <p id="desk-owner-status" role="status" aria-live="polite">Checking the existing Desk Runtime Owner…</p>

@@ -14,14 +14,26 @@ export interface DeskWebAssets {
 export interface DeskWebProductionHost {startProduction(options:{document:Uint8Array|string;[key:string]:any}):Promise<any>;}
 export interface DeskWebDevelopmentHost {startDevelopment(options:{document:Uint8Array|string;[key:string]:any}):Promise<any>;}
 export interface DeskWebPresentation {
-    branding?:{title?:string};
-    mount?:(input:{document:Document;container:HTMLElement;routeViews:Record<string,HTMLElement>;
-        dashboard:{read:()=>DeskWebDashboardReadModel};route:string;ready:()=>void})=>{
+    mount?:(input:{document:Document;container:HTMLElement;capabilities:DeskWebCapabilities;
+        route:string;ready:()=>void})=>{
         render:(input:{route:string})=>void;
         refreshDashboard?:()=>void;
+        settingsReady?:()=>void;
+        presentationChanged?:(event:unknown)=>void;
     };
     settings?:(input:{container:HTMLElement;document:Document;operations:unknown[];observations:unknown;
-        commands:unknown[];commandResults:unknown[]})=>void;
+    })=>void;
+}
+export interface DeskWebCapabilities {
+    readLocalInstallation():DeskWebDashboardReadModel;
+    requestOfficeAttachmentApproval(input:{office:string;desk:string;origin:string;publicJwk:JsonWebKey;continuity:string}):Promise<boolean>;
+    approveGateKey(input:{publicJwk:JsonWebKey}):Promise<{status:'approved';gate:string}|{status:'cancelled'}>;
+    saveLocalPolicy(input:{context:unknown;operationCodes:string[]}):Promise<{status:'saved'}>;
+    resetPresentationChannel():boolean;
+    mountResourceSettings(input:{container:HTMLElement;document:Document}):'mounted'|'failed'|'skipped';
+    getAdminAvailability():{
+        trust:{available:boolean;reason:string};policy:{available:boolean;reason:string};reset:{available:boolean;reason:string};
+    };
 }
 export interface DeskWebDashboardReadModel {
     status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable';

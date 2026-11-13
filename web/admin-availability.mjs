@@ -25,19 +25,3 @@ export function getAdminAvailability({lifecycle, actionsReady, standalone, prese
             : {available:false, reason:'Available only when this Desk is presented through an eligible Office channel.'},
     };
 }
-
-/**
- * @param {{trust:HTMLButtonElement;policy:HTMLButtonElement;reset:HTMLButtonElement;trustReason:HTMLElement;policyReason:HTMLElement;resetReason:HTMLElement}} controls
- * @param {AdminAvailability} availability
- */
-export function applyAdminAvailability(controls, availability) {
-    controls.trust.disabled = !availability.trust.available;
-    controls.trustReason.textContent = availability.trust.reason;
-    controls.trustReason.hidden = availability.trust.available;
-    controls.policy.disabled = !availability.policy.available;
-    controls.policyReason.textContent = availability.policy.reason;
-    controls.policyReason.hidden = availability.policy.available;
-    controls.reset.disabled = !availability.reset.available;
-    controls.resetReason.textContent = availability.reset.reason;
-    controls.resetReason.hidden = availability.reset.available;
-}
