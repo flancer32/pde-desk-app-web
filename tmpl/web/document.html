@@ -29,6 +29,7 @@
     const status = document.getElementById('desk-loading-status');
     const failure = document.getElementById('desk-loading-failure');
     let complete = false;
+    let retired = false;
     const messages = {
         module: 'Desk browser components could not be loaded. Check the connection and reload the page.',
         composition: 'This application does not provide a valid Resource composition. Check that its Resource module exports adapters, Operation definitions, Default Exposition and presentation.mount, then reload.',
@@ -41,7 +42,7 @@
         trust: 'The Gate Trust View could not start. Close this tab and retry from Office.'
     };
     window.__pdeDeskReady = view => {
-        if (complete) return;
+        if (complete || retired) return;
         const target = document.getElementById(view === 'trust' ? 'desk-trust-view' : 'desk-app');
         if (!target) return window.__pdeDeskFail(view === 'trust' ? 'trust' : 'presentation');
         complete = true;
@@ -49,6 +50,7 @@
         loading.hidden = true;
     };
     window.__pdeDeskOwner = (state, runtimeId) => {
+        if (retired) return;
         const owner = document.getElementById('desk-owner-view');
         const ownerStatus = document.getElementById('desk-owner-status');
         if (state === 'verified') {
@@ -62,12 +64,17 @@
     };
     window.__pdeDeskFail = kind => {
         if (kind === 'lifecycle') {
+            retired = true;
             complete = false;
             for (const id of ['desk-app','desk-owner-view','desk-trust-view']) {
                 const view = document.getElementById(id);
                 if (view) view.hidden = true;
             }
+            const presentationFailure = document.getElementById('desk-presentation-failure');
+            if (presentationFailure) presentationFailure.hidden = true;
+            loading.hidden = false;
         }
+        if (retired && kind !== 'lifecycle') return;
         if (complete && kind === 'presentation-late') {
             const error = document.getElementById('desk-presentation-failure');
             error.textContent = 'This Desk view could not be displayed. The Desk Runtime, channels, and in-flight work remain active. Navigate to another route or reload when safe.';

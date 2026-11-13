@@ -45,8 +45,10 @@ test('Resource presentation failures remain distinct and preserve an initialized
     assert.ok(presentationFailure, 'presentation initialization has an isolated failure boundary');
     assert.match(presentationFailure, /deskFailure:'presentation'/);
     assert.doesNotMatch(presentationFailure, /application\??\.close\(/);
-    assert.match(startup, /pagehide',[\s\S]*?closeRuntime\(\)/);
-    assert.match(startup, /pageshow',[\s\S]*?event\.persisted[\s\S]*?closeRuntime\(\)[\s\S]*?__pdeDeskFail\?\.\('lifecycle'\)/);
+    assert.match(startup, /createDocumentLifecycle\(window,\s*\{[\s\S]*?onRetire:/);
+    assert.match(startup, /lifecycle\.track\(connectOwnerBroker\(\)\)/);
+    assert.match(startup, /lifecycle\.acquire\(\(\)\s*=>\s*composition\.start/);
+    assert.match(startup, /if \(lifecycle\.retired\) return/);
     assert.match(startup, /if \(deskReady\) window\.__pdeDeskFail\?\.\('presentation-late'\)/);
     assert.match(html, /Desk view could not be displayed\. The Desk Runtime, channels, and in-flight work remain active\./);
 });

@@ -1,0 +1,138 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+import {createDocumentLifecycle} from '../../web/document-lifecycle.mjs';
+import {createReadinessGate} from '../../web/readiness.mjs';
+
+function fakeWindow() {
+    const listeners = new Map();
+    return {
+        addEventListener(name, listener) {
+            const group = listeners.get(name) ?? new Set();
+            group.add(listener);
+            listeners.set(name, group);
+        },
+        dispatch(name, event = {}) {for (const listener of listeners.get(name) ?? []) listener(event);},
+    };
+}
+
+async function installDocumentScreen(windowObject) {
+    const html = await readFile(new URL('../../tmpl/web/document.html', import.meta.url), 'utf8');
+    const source = html.match(/<script>\s*([\s\S]*?)<\/script>/)?.[1];
+    assert.ok(source, 'shared document screen script exists');
+    const elements = new Map();
+    for (const id of ['desk-loading','desk-loading-status','desk-loading-failure','desk-app','desk-owner-view',
+        'desk-trust-view','desk-presentation-failure']) {
+        elements.set(id, {hidden:id !== 'desk-loading', textContent:'', focused:false, focus() {this.focused=true;}});
+    }
+    const documentObject = {getElementById:id => elements.get(id) ?? null};
+    const bootstrap = source.slice(0, source.indexOf("    import('./desk-entry.mjs')")) + '\n})();';
+    vm.runInNewContext(bootstrap, {window:windowObject, document:documentObject});
+    return elements;
+}
+
+test('BFCache restoration retires a ready Desk and reveals its focused lifecycle failure', async() => {
+    const windowObject = fakeWindow();
+    const elements = await installDocumentScreen(windowObject);
+    const lifecycle = createDocumentLifecycle(windowObject, {onBfcacheRestore:() => windowObject.__pdeDeskFail('lifecycle')});
+    windowObject.__pdeDeskReady('desk');
+    elements.get('desk-owner-view').hidden = false;
+    elements.get('desk-trust-view').hidden = false;
+    elements.get('desk-presentation-failure').hidden = false;
+    assert.equal(elements.get('desk-app').hidden, false);
+    assert.equal(elements.get('desk-loading').hidden, true);
+
+    windowObject.dispatch('pageshow', {persisted:true});
+
+    assert.equal(lifecycle.retired, true);
+    assert.equal(elements.get('desk-app').hidden, true);
+    assert.equal(elements.get('desk-owner-view').hidden, true);
+    assert.equal(elements.get('desk-trust-view').hidden, true);
+    assert.equal(elements.get('desk-presentation-failure').hidden, true);
+    assert.equal(elements.get('desk-loading').hidden, false);
+    assert.equal(elements.get('desk-loading-failure').hidden, false);
+    assert.match(elements.get('desk-loading-failure').textContent, /Reload this page to start a new Runtime/);
+    assert.equal(elements.get('desk-loading-failure').focused, true);
+    windowObject.__pdeDeskReady('desk');
+    windowObject.__pdeDeskOwner('verified', 'runtime-owner-123');
+    assert.equal(elements.get('desk-app').hidden, true, 'late signals cannot reveal a retired Runtime');
+    assert.equal(elements.get('desk-loading').hidden, false);
+});
+
+test('pagehide during pending Runtime acquisition closes the late Runtime and suppresses readiness', async() => {
+    const windowObject = fakeWindow();
+    const lifecycle = createDocumentLifecycle(windowObject);
+    let resolveRuntime;
+    let starts = 0, closes = 0, ownerReleases = 0, announcements = 0, ready = 0;
+    const acquisition = lifecycle.acquire(() => {
+        starts++;
+        return new Promise(resolve => {resolveRuntime=resolve;});
+    });
+    const gate = createReadinessGate(() => {
+        if (lifecycle.retired) return;
+        announcements++;
+        ready++;
+    });
+    windowObject.dispatch('pagehide');
+    resolveRuntime({close() {closes++; ownerReleases++;}});
+    const runtime = await acquisition;
+    if (!lifecycle.retired && runtime) gate.runtimeReady();
+    await lifecycle.whenClosed();
+
+    assert.equal(starts, 1);
+    assert.equal(closes, 1);
+    assert.equal(ownerReleases, 1);
+    assert.equal(announcements, 0);
+    assert.equal(ready, 0);
+});
+
+test('retirement before initialization prevents Runtime start and handles initialization failure', async() => {
+    const windowObject = fakeWindow();
+    const lifecycle = createDocumentLifecycle(windowObject);
+    let starts = 0;
+    let rejectStart;
+    const pending = lifecycle.acquire(() => {
+        starts++;
+        return new Promise((_resolve, reject) => {rejectStart=reject;});
+    });
+    windowObject.dispatch('pagehide');
+    rejectStart(Error('startup failed'));
+    await assert.rejects(pending, /startup failed/);
+    await lifecycle.whenClosed();
+    assert.equal(await lifecycle.acquire(async() => {starts++; return {close(){}};}), null);
+    assert.equal(starts, 1);
+    assert.equal(lifecycle.retired, true);
+});
+
+test('repeated pagehide and persisted pageshow close every acquired resource once', async() => {
+    const windowObject = fakeWindow();
+    const lifecycle = createDocumentLifecycle(windowObject);
+    const closes = new Map();
+    for (const resource of ['owner broker','Runtime','Router','Presentation listener']) {
+        const value = {close() {closes.set(resource, (closes.get(resource) ?? 0) + 1);}};
+        lifecycle.track(value);
+        lifecycle.track(value);
+    }
+    windowObject.dispatch('pagehide');
+    windowObject.dispatch('pagehide');
+    windowObject.dispatch('pageshow', {persisted:true});
+    windowObject.dispatch('pageshow', {persisted:true});
+    await lifecycle.whenClosed();
+    assert.deepEqual([...closes.values()], [1,1,1,1]);
+});
+
+test('ordinary startup becomes ready and page termination closes its Runtime once', async() => {
+    const windowObject = fakeWindow();
+    const lifecycle = createDocumentLifecycle(windowObject);
+    let closes = 0, ready = 0;
+    const runtime = await lifecycle.acquire(async() => ({close() {closes++;}}));
+    const gate = createReadinessGate(() => {if (!lifecycle.retired) ready++;});
+    if (!lifecycle.retired && runtime) gate.runtimeReady();
+    gate.presentationReady();
+    gate.mountComplete();
+    assert.equal(ready, 1);
+    windowObject.dispatch('pagehide');
+    await lifecycle.whenClosed();
+    assert.equal(closes, 1);
+});
