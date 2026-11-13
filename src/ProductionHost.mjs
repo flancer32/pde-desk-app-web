@@ -7,12 +7,13 @@
  * @param {any} deps.pipeline
  * @param {any} deps.staticHandler
  * @param {any} deps.sourceFactory
+ * @param {any} deps.csp
  * @returns {object} */
-export default function ProductionHost({http,createHash,assetProvider,pipeline,staticHandler,sourceFactory}) {
+export default function ProductionHost({http,createHash,assetProvider,pipeline,staticHandler,sourceFactory,csp}) {
 /** @param {any} options @returns {Promise<any>} */
 async function startProduction(options = {}) {
     const {application = 'pde-desk-web', release = 'unpackaged', host = '127.0.0.2', port = 4060,
-        publicOrigin, trustedOfficeOrigins = [], applicationAssets = new Map(), assets: suppliedAssets,
+        publicOrigin, trustedOfficeOrigins = [], resourceCsp = {}, applicationAssets = new Map(), assets: suppliedAssets,
         document: suppliedDocument, cmsOwnsStaticHandler = false} = options;
     const origin = new URL(publicOrigin);
     if (origin.protocol !== 'https:' || origin.origin !== publicOrigin || origin.username || origin.password) throw Error('DELIVERY_ORIGIN must be an exact HTTPS origin');
@@ -21,6 +22,7 @@ async function startProduction(options = {}) {
         trustedOfficeOrigins.some(value => {try {const parsed = new URL(value); return parsed.origin !== value || parsed.protocol !== 'https:' || parsed.username || parsed.password;}
             catch {return true;}})) throw Error('Expected an explicit allowlist of exact HTTPS Office origins');
     if (!/^[a-z][a-z0-9-]+$/.test(application) || !/^(?:unpackaged|[a-f0-9]{40}-[1-9][0-9]*-[1-9][0-9]*)$/.test(release)) throw Error('Invalid application/release identity');
+    const resourceSources = csp.resourceSources(resourceCsp);
     const assets = suppliedAssets ?? await assetProvider.deliveryAssets(applicationAssets);
     if (assets.has('/')) throw Error('HTML document must be supplied separately from delivery assets');
     const dynamic = new Map(assets);
@@ -42,7 +44,7 @@ async function startProduction(options = {}) {
             const {request,response}=context;
             response.setHeader('Cache-Control','no-store');response.setHeader('X-Content-Type-Options','nosniff');response.setHeader('Referrer-Policy','origin');
             const frameAncestors = trustedOfficeOrigins.length ? trustedOfficeOrigins.join(' ') : "'none'";
-            response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' ${hashes}; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'none'`);
+            response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' ${resourceSources.script ? resourceSources.script+' ' : ''}${hashes}; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'${resourceSources.connect ? ' '+resourceSources.connect : ''}; frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'none'`);
             if (`http://${request.headers.host}` !== internalOrigin || !['GET','HEAD'].includes(request.method)) {
                 response.writeHead(403);response.end();context.completed=true;return;
             }
@@ -73,4 +75,4 @@ async function startProduction(options = {}) {
 return {startProduction};
 }
 export const __deps__ = Object.freeze({default:Object.freeze({http:'node:http__default',createHash:'node:crypto__createHash',assetProvider:'Pde_Desk_Web_Assets$',
-    pipeline:'TeqFw_Web_Back_PipelineEngine$',staticHandler:'TeqFw_Web_Back_Handler_Static$',sourceFactory:'TeqFw_Web_Back_Dto_Source__Factory$'})});
+    pipeline:'TeqFw_Web_Back_PipelineEngine$',staticHandler:'TeqFw_Web_Back_Handler_Static$',sourceFactory:'TeqFw_Web_Back_Dto_Source__Factory$',csp:'Pde_Desk_Web_Csp$'})});

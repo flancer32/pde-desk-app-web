@@ -11,8 +11,14 @@ export interface DeskWebAssets {
     deliveryAssets(applicationAssets?:Map<string,URL>):Promise<Map<string,{body:Uint8Array|string;type?:string}>>;
     staticSources(sourceFactory:{create(data:object):unknown}):unknown[];
 }
-export interface DeskWebProductionHost {startProduction(options:{document:Uint8Array|string;[key:string]:any}):Promise<any>;}
-export interface DeskWebDevelopmentHost {startDevelopment(options:{document:Uint8Array|string;[key:string]:any}):Promise<any>;}
+export interface DeskWebProductionHost {startProduction(options:{document:Uint8Array|string;resourceCsp?:DeskWebResourceCsp;[key:string]:any}):Promise<any>;}
+export interface DeskWebDevelopmentHost {startDevelopment(options:{document:Uint8Array|string;resourceCsp?:DeskWebResourceCsp;[key:string]:any}):Promise<any>;}
+export interface DeskWebResourceCsp {
+    wasmUnsafeEval?:boolean;
+    connectWebSocketOrigins?:ReadonlyArray<string>;
+}
+export interface DeskWebResourceCspSources {script:string;connect:string;}
+export interface DeskWebCsp {resourceSources(options?:DeskWebResourceCsp):DeskWebResourceCspSources;}
 export interface DeskWebPresentation {
     mount?:(input:{document:Document;container:HTMLElement;capabilities:DeskWebCapabilities;
         route:string;ready:()=>void})=>{
@@ -51,6 +57,9 @@ declare global {type Pde_Desk_Web_PackageInfo = import('./src/PackageInfo.mjs').
 export {createDeskApplication} from './web/Application.mjs';
 
 declare global {
+    type Pde_Desk_Web_ResourceCsp = DeskWebResourceCsp;
+    type Pde_Desk_Web_ResourceCspSources = DeskWebResourceCspSources;
+    type Pde_Desk_Web_Csp = DeskWebCsp;
     interface Pde_Desk_Web_AssetUrlInventory extends Iterable<[string,URL]> {
         has(path:string):boolean;
         set(path:string,url:URL):this;

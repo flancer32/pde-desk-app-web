@@ -7,11 +7,12 @@
  * @param {any} deps.pipeline
  * @param {any} deps.staticHandler
  * @param {any} deps.sourceFactory
+ * @param {any} deps.csp
  * @returns {object} */
-export default function DevelopmentHost({http,createHash,assetProvider,pipeline,staticHandler,sourceFactory}) {
+export default function DevelopmentHost({http,createHash,assetProvider,pipeline,staticHandler,sourceFactory,csp}) {
 /** @param {any} options @returns {Promise<any>} */
 async function startDevelopment(options = {}) {
-    const {host = '127.0.0.1', port = 0, applicationAssets = new Map(), trustedOfficeOrigins = [], assets: suppliedAssets,
+    const {host = '127.0.0.1', port = 0, applicationAssets = new Map(), trustedOfficeOrigins = [], resourceCsp = {}, assets: suppliedAssets,
         document: suppliedDocument, cmsOwnsStaticHandler = false} = options;
     if (!['127.0.0.1','127.0.0.2','::1'].includes(host) || !Number.isInteger(port) || port < 0 || port > 65535)
         throw Error('Development delivery requires loopback host and a valid port');
@@ -19,6 +20,7 @@ async function startDevelopment(options = {}) {
         try {const u = new URL(value);return u.origin !== value || !(['http:','https:'].includes(u.protocol)) ||
             !['localhost','127.0.0.1','127.0.0.2','[::1]'].includes(u.hostname);} catch {return true;}
     })) throw Error('Development Office origins must be explicit loopback origins');
+    const resourceSources = csp.resourceSources(resourceCsp);
     const assets = suppliedAssets ?? await assetProvider.deliveryAssets(applicationAssets);
     if (assets.has('/')) throw Error('HTML document must be supplied separately from delivery assets');
     const dynamic = new Map(assets);
@@ -38,7 +40,7 @@ async function startDevelopment(options = {}) {
             const {request,response}=context;
             response.setHeader('Cache-Control','no-store');
             response.setHeader('X-Content-Type-Options','nosniff');
-            response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' ${hashes}; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; frame-ancestors ${trustedOfficeOrigins.join(' ') || "'none'"}; base-uri 'none'; form-action 'none'`);
+            response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' ${resourceSources.script ? resourceSources.script+' ' : ''}${hashes}; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'${resourceSources.connect ? ' '+resourceSources.connect : ''}; frame-ancestors ${trustedOfficeOrigins.join(' ') || "'none'"}; base-uri 'none'; form-action 'none'`);
             if ('http://'+request.headers.host !== origin || !['GET','HEAD'].includes(request.method)) {
                 response.writeHead(403);response.end();context.completed=true;return;
             }
@@ -67,4 +69,4 @@ async function startDevelopment(options = {}) {
 return {startDevelopment};
 }
 export const __deps__ = Object.freeze({default:Object.freeze({http:'node:http__default',createHash:'node:crypto__createHash',assetProvider:'Pde_Desk_Web_Assets$',
-    pipeline:'TeqFw_Web_Back_PipelineEngine$',staticHandler:'TeqFw_Web_Back_Handler_Static$',sourceFactory:'TeqFw_Web_Back_Dto_Source__Factory$'})});
+    pipeline:'TeqFw_Web_Back_PipelineEngine$',staticHandler:'TeqFw_Web_Back_Handler_Static$',sourceFactory:'TeqFw_Web_Back_Dto_Source__Factory$',csp:'Pde_Desk_Web_Csp$'})});

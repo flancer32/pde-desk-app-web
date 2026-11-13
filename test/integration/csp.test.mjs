@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {createContainer} from '../Runtime.mjs';
+
+const document = Buffer.from('<html><head><script type="importmap">{}</script></head><body><script>window.ready=true</script></body></html>');
+const inlineScripts = [...document.toString().matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+    .filter(([,attributes])=>!/\bsrc\s*=/i.test(attributes)).map(([, ,content])=>
+        `'sha256-${createHash('sha256').update(Buffer.from(content,'utf8')).digest('base64')}'`).join(' ');
+const expectedPolicy = `default-src 'none'; script-src 'self' ${inlineScripts}; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
+
+for (const mode of ['development','production']) {
+    test(`${mode} host retains its default CSP without Resource extensions`,async()=>{
+        const container=createContainer();
+        const token=mode==='development'?'Pde_Desk_Web_DevelopmentHost$':'Pde_Desk_Web_ProductionHost$';
+        const {startDevelopment,startProduction}=await container.get(token);
+        const start=mode==='development'?startDevelopment:startProduction;
+        const options=mode==='development'
+            ? {document,assets:new Map(),cmsOwnsStaticHandler:true,host:'127.0.0.1',port:0}
+            : {document,assets:new Map(),cmsOwnsStaticHandler:true,host:'127.0.0.2',port:0,publicOrigin:'https://desk.test'};
+        const host=await start(options);
+        try {
+            const response=await fetch(host.origin);
+            assert.equal(response.status,200);
+            assert.equal(response.headers.get('content-security-policy'),expectedPolicy);
+        } finally {await host.close();}
+    });
+}

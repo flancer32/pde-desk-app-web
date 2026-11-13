@@ -13,10 +13,13 @@ test('public development host starts the closed Browser app graph and restricts 
         assert.match(document,/<main id="desk-loading"/);
         assert.match(document,/id="desk-app" hidden/);
         assert.doesNotMatch(document,/<nav|data-route-view|data-desk-route|<form|<textarea|Dashboard|Settings/);
-        const bootstrap=document.match(/<script>([\s\S]*?)<\/script>/)?.[1];
-        assert.ok(bootstrap,'the loading bootstrap is inline');
-        const hash=createHash('sha256').update(Buffer.from(bootstrap,'utf8')).digest('base64');
-        assert.ok((html.headers.get('content-security-policy') ?? '').includes(`'sha256-${hash}'`));
+        const inlineHashes=[...document.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+            .filter(([,attributes])=>! /\bsrc\s*=/i.test(attributes))
+            .map(([, ,content])=>`'sha256-${createHash('sha256').update(Buffer.from(content,'utf8')).digest('base64')}'`);
+        assert.ok(inlineHashes.length,'the loading bootstrap and import map are inline');
+        const policy=html.headers.get('content-security-policy') ?? '';
+        assert.equal(policy,`default-src 'none'; script-src 'self' ${inlineHashes.join(' ')}; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; frame-ancestors http://127.0.0.1:3000; base-uri 'none'; form-action 'none'`);
+        assert.doesNotMatch(policy,/wasm-unsafe-eval|web\.telegram\.org/);
         const config=await fetch(host.origin+'/desk-config.mjs');assert.match(await config.text(),/http:\/\/127.0.0.1:3000/);
         for (const path of ['/src/Application.mjs','/wire/src/Wire.mjs','/core/src/Desk.mjs','/di/esm.js','/Application.mjs','/capabilities.mjs'])
             assert.equal((await fetch(host.origin+path)).status,200,path);
