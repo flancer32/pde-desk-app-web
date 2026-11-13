@@ -30,10 +30,6 @@ function assetUrls() {
         ['/web/Application.mjs', new URL('../web/Application.mjs', import.meta.url)],
         ['/web/attachment.mjs', new URL('../web/attachment.mjs', import.meta.url)],
         ['/web/storage.mjs', new URL('../web/storage.mjs', import.meta.url)],
-        ['/echo.mjs', new URL('../web/echo.mjs', import.meta.url)],
-        ['/echo-definition.mjs', new URL('../web/echo-definition.mjs', import.meta.url)],
-        ['/lib/echo.mjs', new URL('../web/echo.mjs', import.meta.url)],
-        ['/lib/echo-definition.mjs', new URL('../web/echo-definition.mjs', import.meta.url)],
         ['/di/esm.js', new URL('../dist/esm.js', import.meta.resolve('@teqfw/di'))],
     ]);
 }

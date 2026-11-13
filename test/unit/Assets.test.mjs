@@ -16,6 +16,8 @@ test('asset provider rejects unapproved Resource paths and serves approved ones'
  assert.equal(assets.get('/readiness.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/owner-broker.mjs').body.toString(),'ok');
  assert.equal(assets.get('/owner-broker-worker.mjs').type,'text/javascript; charset=utf-8');
+ for (const path of ['/echo.mjs','/echo-definition.mjs','/lib/echo.mjs','/lib/echo-definition.mjs'])
+  assert.equal(assets.has(path),false,`${path} is not a Desk Web asset`);
  const branded=await provider.deliveryAssets(new Map([
   ['/application.css',new URL('file:///application.css')],
   ['/application-mark.png',new URL('file:///application-mark.png')],

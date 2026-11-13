@@ -1,5 +1,9 @@
-import {echoAdapter} from './echo.mjs';
-export const adapters = [echoAdapter];
-export const defaultExposition = ['call'];
+/** @type {Pde_Desk_Api_ResourceAdapter[]} */
+export const adapters = Object.freeze([]);
+export const defaultExposition = Object.freeze([]);
 /** @type {Pde_Desk_Web_ResourcePresentation} */
-export const presentation = {};
+export const presentation = Object.freeze({
+    mount() {
+        throw new Error('Missing Resource composition: provide /resource-application.mjs.');
+    },
+});
