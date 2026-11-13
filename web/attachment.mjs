@@ -199,8 +199,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             const nonceDesk = crypto.randomUUID();
             const transcriptValue = {office:m.office, desk:m.desk, deskId:m.deskId, communication:m.communication,
                 nonceOffice:m.nonceOffice, nonceDesk};
-            // Person approval covers the exact candidate public key and its current continuity status.
-            if (!await approveAttachment({office:m.office, desk:m.desk, label:m.label ?? m.desk,
+            // A surviving pinned relationship already has Person approval; fresh proof still authenticates this channel.
+            if (!prior?.officePublicJwk && !await approveAttachment({office:m.office, desk:m.desk, label:m.label ?? m.desk,
                 origin:event.origin, existing:prior ?? null, publicJwk:m.publicJwk,
                 continuity:prior?.officePublicJwk ? 'matched' : 'first-authenticated-key'})) throw Error('Attachment declined');
             if (!live()) throw Error('Attachment attempt replaced');

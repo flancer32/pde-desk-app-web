@@ -25,7 +25,7 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
     return {bridge,desk,identity,events,deliveries,sent,port,event,trustCalls,receive(value){listeners.get('message')?.(value);}};
 }
 
-async function approveChallenge(subject, officeIdentity, edit = value => value) {
+async function approveChallenge(subject, officeIdentity, edit = value => value, beforeProof = async () => {}) {
     subject.receive(subject.event);
     for (let i=0; i<100 && !subject.sent.length; i++) await new Promise(resolve=>setTimeout(resolve,5));
     const challenge=subject.sent[0];
@@ -37,6 +37,7 @@ async function approveChallenge(subject, officeIdentity, edit = value => value) 
         communication:challenge.communication, nonceOffice:challenge.nonceOffice, nonceDesk:challenge.nonceDesk,
         publicJwk:officeIdentity.publicJwk};
     proof.proof=await crypto.subtle.sign('Ed25519',officeIdentity.privateKey,transcript(edit(proof),'office'));
+    await beforeProof();
     subject.port.onmessage({data:edit(proof)});
     for (let i=0; i<100 && !subject.sent.some(item=>item.type==='pde.attached'||item.type==='pde.attach.refused'); i++)
         await new Promise(resolve=>setTimeout(resolve,5));
@@ -59,6 +60,19 @@ test('Person-approved, mutually authenticated attachment binds Office key before
     assert.equal(subject.sent.at(-1).error,'Desk request rejected');
     await subject.port.onmessage({data:{id:'two',content:'signed-request'}});
     assert.equal(subject.sent.at(-1).content,'signed-result'); bridge.close();
+});
+
+test('a surviving pinned attachment reconnects with fresh proof and no Person approval',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
+        prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',
+            officePublicJwk:office.publicJwk,relationshipRevision:1},
+        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
+            approve:async()=>{throw Error('saved attachment must not request Person approval');}});
+    await approveChallenge(subject,office);
+    assert.equal(subject.events.length,0,'a surviving attachment and its pin remain unchanged');
+    assert.equal(subject.deliveries.length,1);
+    assert.equal(subject.sent.at(-1).type,'pde.attached');
+    subject.bridge.close();
 });
 
 test('Desk arms one Office launch and sends its identity only over the exact-origin transferred port',async()=>{
@@ -139,6 +153,14 @@ test('wrong or replayed Office proof and a changed pinned key grant no channel a
     assert.equal(invalid.events.length,0); assert.equal(invalid.deliveries.length,0);
     assert.equal(invalid.sent.at(-1).type,'pde.attach.refused'); invalid.bridge.close();
 
+    const saved={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',
+        officePublicJwk:office.publicJwk,relationshipRevision:1};
+    const invalidReconnect=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior:saved,
+        approve:async()=>{throw Error('saved attachment must not request Person approval');}});
+    await approveChallenge(invalidReconnect,wrong);
+    assert.equal(invalidReconnect.events.length,0); assert.equal(invalidReconnect.deliveries.length,0);
+    assert.equal(invalidReconnect.sent.at(-1).type,'pde.attach.refused'); invalidReconnect.bridge.close();
+
     const stale=setup({identity:deskIdentity,officePublicJwk:office.publicJwk});
     await approveChallenge(stale,office,value=>({...value,nonceOffice:crypto.randomUUID()}));
     assert.equal(stale.events.length,0); assert.equal(stale.deliveries.length,0);
@@ -165,9 +187,21 @@ test('wrong or replayed Office proof and a changed pinned key grant no channel a
     assert.equal(substituted.sent.at(-1).type,'pde.attach.refused'); assert.equal(substituted.events.length,0);
     substituted.bridge.close();
 
+    const removed={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',
+        officePublicJwk:office.publicJwk,relationshipRevision:1};
+    const revoked=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior:removed,
+        approve:async()=>{throw Error('saved attachment must not request Person approval');}});
+    await approveChallenge(revoked,office,value=>value,async()=>{revoked.desk.snapshot().attachments.splice(0,1);});
+    assert.equal(revoked.deliveries.length,0); assert.equal(revoked.sent.at(-1).type,'pde.attach.refused');
+    revoked.bridge.close();
+
     const legacy={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',relationshipRevision:1};
-    const reapproved=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior:legacy});
+    let legacyApproval;
+    const reapproved=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior:legacy,
+        approve:async value=>(legacyApproval=value,true)});
     await approveChallenge(reapproved,office);
+    assert.equal(legacyApproval.existing,legacy);
+    assert.equal(legacyApproval.continuity,'first-authenticated-key');
     assert.equal(reapproved.events[0].bindOfficeKey,'11111111-1111-4111-8111-111111111111');
     assert.equal(reapproved.events[0].publicJwk.x,office.publicJwk.x);
     assert.equal(reapproved.deliveries.length,1); reapproved.bridge.close();
