@@ -15,7 +15,7 @@ test('public development host starts the closed Browser app graph and restricts 
         const bootstrap=document.match(/<script>([\s\S]*?)<\/script>/)?.[1];
         assert.ok(bootstrap,'the loading bootstrap is inline');
         const hash=createHash('sha256').update(Buffer.from(bootstrap,'utf8')).digest('base64');
-        assert.match(html.headers.get('content-security-policy') ?? '',new RegExp(`'sha256-${hash}'`));
+        assert.ok((html.headers.get('content-security-policy') ?? '').includes(`'sha256-${hash}'`));
         const config=await fetch(host.origin+'/desk-config.mjs');assert.match(await config.text(),/http:\/\/127.0.0.1:3000/);
         for (const path of ['/src/Application.mjs','/wire/src/Wire.mjs','/core/src/Desk.mjs','/di/esm.js','/Application.mjs'])
             assert.equal((await fetch(host.origin+path)).status,200,path);

@@ -33,8 +33,9 @@ test('Desk refuses to open IndexedDB when exclusive installation ownership is un
 
 test('Desk classifies a held installation lock before opening storage or Core',async()=>{
     const container=createContainer();container.enableTestMode();
-    let storageOpened=false;
+    let storageOpened=false, coreCreated=false;
     container.register('Pde_Desk_Web_Browser_storage__openInstallation',async()=>{storageOpened=true;});
+    container.register('Pde_Desk_Core_Desk__createDesk',()=>{coreCreated=true;return {};});
     const application=await container.get('Pde_Desk_Web_Application$');
     const lockManager={request(/** @type {string} */ name, /** @type {any} */ options, /** @type {(lock:any)=>any} */ callback){
         assert.equal(name,'pde-desk-v3:installation');assert.equal(options.ifAvailable,true);
@@ -45,6 +46,7 @@ test('Desk classifies a held installation lock before opening storage or Core',a
         return true;
     });
     assert.equal(storageOpened,false);
+    assert.equal(coreCreated,false);
 });
 
 test('unrelated installation lock failures are not classified as duplicate owners',async()=>{

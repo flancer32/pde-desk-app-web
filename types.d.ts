@@ -3,6 +3,7 @@ declare global {
     interface Window {
         __pdeDeskReady?:(view:'desk'|'trust')=>void;
         __pdeDeskFail?:(kind:string)=>void;
+        __pdeDeskOwner?:(state:'verified'|'disconnected',runtimeId?:string)=>void;
     }
 }
 export interface DeskWebAssets {

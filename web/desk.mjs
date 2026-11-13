@@ -24,12 +24,44 @@ const title = requiredElement('title');
 const resourceSettingsMountState = {mounted:false, mounting:false};
 /** @type {any} */ let applicationPresentation;
 let adminActionsReady = false;
+let deskReady = false;
 let startupStage = 'loading browser components';
 /** @type {{status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable'}} */
 let dashboardLifecycle = {status:'initializing'};
 const ownerBroker = connectOwnerBroker();
 const readDashboard = createDashboardReader({getLifecycle:() => dashboardLifecycle,
     getApplication:() => application, getAdapters:() => adapters});
+async function connectToExistingOwner() {
+    dashboardLifecycle = {status:'another-runtime-owner'};
+    if (!ownerBroker) {
+        window.__pdeDeskFail?.('owner-unavailable');
+        return;
+    }
+    const broker = ownerBroker;
+    let verified = false, disconnected = false;
+    broker.onState(message => {
+        if (message?.type !== 'disconnected') return;
+        disconnected = true;
+        if (verified) window.__pdeDeskOwner?.('disconnected');
+    });
+    try {
+        const discovered = await broker.discover();
+        if (!discovered?.runtimeId) {
+            broker.close();
+            window.__pdeDeskFail?.('owner-not-found');
+            return;
+        }
+        requiredElement('desk-loading-status').textContent = 'Desk Runtime Owner found. Verifying its availability…';
+        const runtimeId = await broker.ping();
+        if (disconnected || !runtimeId || runtimeId !== discovered.runtimeId) throw Error('Desk Runtime Owner verification failed');
+        verified = true;
+        window.__pdeDeskOwner?.('verified', runtimeId);
+        window.addEventListener('pagehide', () => broker.close(), {once:true});
+    } catch {
+        broker.close();
+        window.__pdeDeskFail?.('owner-unavailable');
+    }
+}
 function renderAdminAvailability() {
     const standalone = sensitive();
     applyAdminAvailability({
@@ -91,12 +123,18 @@ async function startDesk() {
     } catch (error) {
         const owner = error instanceof Error && /** @type {Error & {code?:string}} */ (error).code === 'DESK_ALREADY_RUNNING';
         reportInitializationFailure(startupStage, error);
+        if (owner) {
+            await connectToExistingOwner();
+            return;
+        }
         ownerBroker?.close();
-        throw Object.assign(Error(owner ? 'Desk Runtime already has an owner' : 'Desk Runtime initialization failed'),
-            {deskFailure:owner ? 'owner' : 'runtime'});
+        throw Object.assign(Error('Desk Runtime initialization failed'), {deskFailure:'runtime'});
     }
     dashboardLifecycle = {status:'available'};
-    const readiness = createReadinessGate(() => window.__pdeDeskReady?.('desk'));
+    const readiness = createReadinessGate(() => {
+        deskReady = true;
+        window.__pdeDeskReady?.('desk');
+    });
     readiness.runtimeReady();
     window.addEventListener('pagehide', () => {
         presentationWindow?.close(); ownerBroker?.close(); application?.close(); router?.close();
@@ -113,12 +151,18 @@ async function startDesk() {
         const routes = await container.get('Pde_Desk_Web_Browser_router__deskRoutes');
         startupStage = 'starting Desk router';
         router = createDeskRouter({changed: (/** @type {{route:string}} */ {route}) => {
-            if (applicationPresentation) applicationPresentation.render({route});
-            else for (const view of document.querySelectorAll('[data-route-view]')) {
-                const panel = /** @type {HTMLElement} */ (view);
-                panel.hidden = panel.dataset.routeView !== route;
+            try {
+                if (applicationPresentation) applicationPresentation.render({route});
+                else for (const view of document.querySelectorAll('[data-route-view]')) {
+                    const panel = /** @type {HTMLElement} */ (view);
+                    panel.hidden = panel.dataset.routeView !== route;
+                }
+                renderResourceSettings(route);
+            } catch (error) {
+                reportInitializationFailure('rendering Resource route', error);
+                if (deskReady) window.__pdeDeskFail?.('presentation-late');
+                throw error;
             }
-            renderResourceSettings(route);
         }});
         router.start();
         if (typeof presentation?.mount !== 'function') throw Error('Resource application has no presentation mount');

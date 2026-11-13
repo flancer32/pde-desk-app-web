@@ -3,7 +3,7 @@ export function connectOwnerBroker({SharedWorkerCtor = globalThis.SharedWorker} 
     if (typeof SharedWorkerCtor !== 'function') return null;
     let worker;
     try {
-        worker = new SharedWorker(new URL('./owner-broker-worker.mjs', import.meta.url),
+        worker = new SharedWorkerCtor(new URL('./owner-broker-worker.mjs', import.meta.url),
             {type:'module', name:'pde-desk-owner-discovery'});
     } catch {
         return null;

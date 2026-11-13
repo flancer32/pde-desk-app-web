@@ -20,7 +20,12 @@ test('Desk startup and administration do not require legacy raw Monitor elements
     assert.match(html, /Desk browser components could not be loaded/);
     assert.match(html, /local Desk Runtime could not start/);
     assert.match(html, /already owned by another tab or Office/);
+    assert.match(html, /desk-owner-view" hidden/);
+    assert.match(html, /found and verified/);
+    assert.match(html, /owner could not be verified/);
     assert.match(html, /Resource presentation could not start/);
+    assert.match(html, /desk-presentation-failure" role="alert"/);
+    assert.match(html, /complete && kind === 'presentation-late'/);
 
     assert.doesNotMatch(startup, /requiredElement\('(state|refresh)'\)/);
     assert.doesNotMatch(startup, /stateView|state\.attachments|state\.gates|state\.accesses/);
@@ -29,6 +34,12 @@ test('Desk startup and administration do not require legacy raw Monitor elements
     assert.match(startup, /publicKey\.value = JSON\.stringify\(application\.desk\.publicJwk\)/);
     assert.match(startup, /requiredElement\('trust-gate'\)\.onclick/);
     assert.match(startup, /requiredElement\('policy'\)\.onclick/);
+    assert.match(startup, /async function connectToExistingOwner\(\)/);
+    assert.match(startup, /await broker\.discover\(\)/);
+    assert.match(startup, /await broker\.ping\(\)/);
+    assert.match(startup, /window\.__pdeDeskOwner\?\.\('disconnected'\)/);
+    assert.match(startup, /window\.__pdeDeskFail\?\.\('owner-not-found'\)/);
+    assert.match(startup, /if \(owner\) \{\s*await connectToExistingOwner\(\);\s*return;/);
 });
 
 test('generic Monitor route has a minimal informational view and no legacy controls', async() => {
@@ -45,6 +56,7 @@ test('generic Monitor route has a minimal informational view and no legacy contr
 });
 
 test('Resource presentation failure is distinct and does not tear down an initialized Runtime', async() => {
+    const html = await readFile(new URL('tmpl/web/index.html', root), 'utf8');
     const startup = await readFile(new URL('web/desk.mjs', root), 'utf8');
     const presentationFailure = startup.match(/startupStage = 'starting Resource presentation';([\s\S]*?)\n    }\n}\n/)?.[1];
 
@@ -54,6 +66,9 @@ test('Resource presentation failure is distinct and does not tear down an initia
         'the operational Desk Runtime is not closed when Resource presentation fails');
     assert.match(startup, /pagehide',[\s\S]*?application\?\.close\(\)/,
         'normal document teardown still closes the Runtime');
+    assert.match(startup, /reportInitializationFailure\('rendering Resource route', error\);[\s\S]*?if \(deskReady\) window\.__pdeDeskFail\?\.\('presentation-late'\);[\s\S]*?throw error;/,
+        'late route rendering failures are reported while preserving router transition rollback');
+    assert.match(html, /desk Runtime, channels, and in-flight work remain active/i);
 });
 
 test('generic route rendering shows only the selected Monitor view', async() => {
