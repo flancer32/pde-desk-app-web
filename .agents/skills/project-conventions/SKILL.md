@@ -14,3 +14,7 @@ Known network npm/git operations use require_escalated initially. Local inspecti
 ## Standards and Check Selection
 
 Follow root standards/verification routing and [canonical verification policy](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/verification-and-compatibility.md). Prefer latest stable standards; record older negotiated revisions as compatibility. Use the local fast path and changed-owner tests; add direct consumer and minimal successful integration checks for affected boundaries, expanding by risk. Keep all security and deep suites available; never imply omitted coverage passed.
+
+## First-party dependency policy
+
+Follow the [canonical dependency policy](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/verification-and-compatibility.md#development-dependencies): never track or generate npm lockfiles; declare every actively developed first-party PDE dependency as `github:flancer32/<repository>` without any ref, including overrides and transitive owners. CI and LIVE must resolve and verify a fresh remote-default-branch graph and fail on refresh or integration failure. Project `.npmrc` must set `package-lock=false` and `prefer-online=true`; preserve required settings. Never commit `file:` dependencies.
