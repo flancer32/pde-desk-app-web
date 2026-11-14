@@ -30,7 +30,6 @@ async function startDevelopment(options = {}) {
     const markup = html.toString('utf8');
     const scripts = [...markup.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
         .filter(([, attributes]) => !/\bsrc\s*=/i.test(attributes)).map(([, , content]) => content);
-    if (!/<script\b[^>]*type=["']importmap["'][^>]*>[\s\S]*?<\/script\s*>/i.test(markup)) throw Error('Missing browser import map');
     const hashes = [...new Set(scripts.map(content => createHash('sha256').update(Buffer.from(content, 'utf8')).digest('base64')))]
         .map(hash => `'sha256-${hash}'`).join(' ');
     await staticHandler.init({sources:assetProvider.staticSources(sourceFactory)});

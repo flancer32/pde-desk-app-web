@@ -1,4 +1,4 @@
-import Container from '@teqfw/di';
+import Container from '/pde/desk/di/esm.js';
 import * as resourceApplication from '/own/application.mjs';
 import {connectOwnerBroker} from './owner-broker.mjs';
 import {createDeskCapabilities} from './capabilities.mjs';

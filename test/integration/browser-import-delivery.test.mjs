@@ -69,7 +69,8 @@ test('every local browser module URL in the shared import graph is delivered', a
     }
 
     const document = await readFile(new URL('../../tmpl/web/document.html',import.meta.url),'utf8');
-    assert.match(document,/<script type="importmap">\{"imports":\{"@teqfw\/di":"\/pde\/desk\/di\/esm\.js"\}\}<\/script>/,
-        'the browser import map points the DI package to its explicit static module URL');
-    assert.ok(assets.has('/pde/desk/di/esm.js'),'the DI import-map target remains explicitly delivered');
+    assert.doesNotMatch(document,/<script\b[^>]*type=["']importmap["']/i,'shared Desk HTML does not need an import map for DI');
+    const desk = assets.get('/pde/desk/desk.mjs').body.toString('utf8');
+    assert.match(desk,/import Container from ['"]\/pde\/desk\/di\/esm\.js['"]/,'Desk imports browser DI from its public HTTP module URL');
+    assert.ok(assets.has('/pde/desk/di/esm.js'),'the browser DI module remains explicitly delivered');
 });
