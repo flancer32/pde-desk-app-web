@@ -30,6 +30,13 @@ jobs:
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $AUTH"
-          npm install --ignore-scripts --install-links=true --package-lock=true
+          rm -rf node_modules "$RUNNER_TEMP/npm-cache"
+          npm update --cache "$RUNNER_TEMP/npm-cache" --ignore-scripts --install-links=true --package-lock=true
       - name: Test package
         run: npm test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pde-dependency-lock-${{ github.run_id }}-${{ github.run_attempt }}
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 7
