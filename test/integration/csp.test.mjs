@@ -23,6 +23,23 @@ for (const mode of ['development','production']) {
             const response=await fetch(host.origin);
             assert.equal(response.status,200);
             assert.equal(response.headers.get('content-security-policy'),expectedPolicy);
+            const config=await fetch(new URL('/pde/desk/desk-config.mjs',host.origin));
+            assert.equal(config.status,200,`${mode} host serves its dynamic configuration under the Desk namespace`);
+            assert.match(await config.text(),/trustedOfficeOrigins/);
+            assert.equal((await fetch(new URL('/desk-config.mjs',host.origin))).status,404,`${mode} host does not expose the old root resource`);
         } finally {await host.close();}
     });
 }
+
+test('production Desk configuration remains namespaced and contains the explicit trusted Office origins',async()=>{
+    const container=createContainer();
+    const {startProduction}=await container.get('Pde_Desk_Web_ProductionHost$');
+    const host=await startProduction({document,assets:new Map(),cmsOwnsStaticHandler:true,host:'127.0.0.2',port:0,
+        publicOrigin:'https://desk.test',trustedOfficeOrigins:['https://office.test']});
+    try {
+        const config=await fetch(new URL('/pde/desk/desk-config.mjs',host.origin));
+        assert.equal(config.status,200);
+        assert.equal(await config.text(),'export default {"trustedOfficeOrigins":["https://office.test"]}');
+        assert.equal((await fetch(new URL('/desk-config.mjs',host.origin))).status,404);
+    } finally {await host.close();}
+});

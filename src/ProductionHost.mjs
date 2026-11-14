@@ -26,6 +26,7 @@ async function startProduction(options = {}) {
     const assets = suppliedAssets ?? await assetProvider.deliveryAssets(applicationAssets);
     if (assets.has('/')) throw Error('HTML document must be supplied separately from delivery assets');
     const dynamic = new Map(assets);
+    dynamic.set('/pde/desk/desk-config.mjs',{body:'export default '+JSON.stringify({trustedOfficeOrigins}),type:'text/javascript; charset=utf-8'});
     const html = Buffer.from(suppliedDocument ?? []);
     if (!html.length) throw Error('Rendered Desk document is required');
     const markup = html.toString('utf8');
@@ -54,9 +55,8 @@ async function startProduction(options = {}) {
                 response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':html.length});
                 response.end(request.method === 'HEAD' ? undefined : html);context.completed=true;return;
             }
-            if (path === '/.well-known/pde-release' || path === '/desk-config.mjs' || dynamic.has(path)) {
-                const asset = path === '/.well-known/pde-release' ? {body:identity,type:'application/json; charset=utf-8'} :
-                    path === '/desk-config.mjs' ? {body:'export default '+JSON.stringify({trustedOfficeOrigins}),type:'text/javascript; charset=utf-8'} : dynamic.get(path);
+            if (path === '/.well-known/pde-release' || dynamic.has(path)) {
+                const asset = path === '/.well-known/pde-release' ? {body:identity,type:'application/json; charset=utf-8'} : dynamic.get(path);
                 response.writeHead(200,{'Content-Type':asset.type ?? 'text/javascript; charset=utf-8'});
                 response.end(request.method === 'HEAD' ? undefined : asset.body);context.completed=true;return;
             }

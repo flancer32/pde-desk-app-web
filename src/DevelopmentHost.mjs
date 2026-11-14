@@ -24,6 +24,7 @@ async function startDevelopment(options = {}) {
     const assets = suppliedAssets ?? await assetProvider.deliveryAssets(applicationAssets);
     if (assets.has('/')) throw Error('HTML document must be supplied separately from delivery assets');
     const dynamic = new Map(assets);
+    dynamic.set('/pde/desk/desk-config.mjs',{body:'export default '+JSON.stringify({trustedOfficeOrigins}),type:'text/javascript; charset=utf-8'});
     const html = Buffer.from(suppliedDocument ?? []);
     if (!html.length) throw Error('Rendered Desk document is required');
     const markup = html.toString('utf8');
@@ -50,8 +51,8 @@ async function startDevelopment(options = {}) {
                 response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':html.length});
                 response.end(request.method === 'HEAD' ? undefined : html);context.completed=true;return;
             }
-            if (path === '/desk-config.mjs' || dynamic.has(path)) {
-                const asset = path === '/desk-config.mjs' ? {body:'export default '+JSON.stringify({trustedOfficeOrigins}),type:'text/javascript; charset=utf-8'} : dynamic.get(path);
+            if (dynamic.has(path)) {
+                const asset = dynamic.get(path);
                 response.writeHead(200,{'Content-Type':asset.type ?? 'text/javascript; charset=utf-8'});
                 response.end(request.method === 'HEAD' ? undefined : asset.body);context.completed=true;return;
             }
