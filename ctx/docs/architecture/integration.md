@@ -4,6 +4,8 @@
 - Template Version: `20260605`
 - Changed: `20261113`
 
+**URL migration target:** The [canonical URL namespace target](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/url-namespace.md) moves standard routes and browser delivery; the source descriptions below record pre-migration implementation. Coordinate Desk Presentation values, direct HTTP delivery and the standalone Trust launch with Office.
+
 Browser paths use Desk Core, Wire and TeqFW DI; there is no Office Runtime dependency. Node delivery components resolve through their owning DI namespace, while genuine browser asset delivery has a separate loading boundary. Development host accepts only explicit loopback origins; production retains exact HTTPS configuration and ancestor restrictions. Resource-owned assets enter through a closed asset map. Coordinate consumers and tests with DI; do not retain public runtime component entrypoints for existing imports.
 
 Resource applications may provide `presentation.settings` using the public Resource Presentation context. Desk Web mounts that view within its `/settings` route in the owning browser runtime. Resource configuration, storage and execution remain application-owned and separate from Desk identity, authority and Policies; navigation adds no authorization. An embedded owner and a standalone tab may have partitioned storage, so no shared-storage assumption is made.
