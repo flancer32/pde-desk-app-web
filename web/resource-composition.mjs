@@ -2,7 +2,7 @@
 export function validateResourceComposition(application) {
     if (!application || typeof application !== 'object') throw Error('Resource application module is unavailable');
     if (application.missingResourceComposition === true)
-        throw Error('Missing Resource composition: provide /resource-application.mjs.');
+        throw Error('Missing Resource composition: provide /own/application.mjs.');
     const {adapters, defaultExposition, presentation} = application;
     if (!Array.isArray(adapters) || !Array.isArray(defaultExposition) || typeof presentation?.mount !== 'function')
         throw Error('Resource composition must provide adapters, Default Exposition and presentation.mount.');

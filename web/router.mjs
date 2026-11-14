@@ -1,4 +1,4 @@
-export const DESK_ROUTES = Object.freeze(['/connect', '/monitor', '/settings', '/dashboard', '/about']);
+export const DESK_ROUTES = Object.freeze(['/pde/connect', '/pde/monitor', '/pde/settings', '/pde/dashboard', '/pde/about']);
 export const deskRoutes = DESK_ROUTES;
 
 /** @param {string} pathname @returns {string|null} */
@@ -81,7 +81,7 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         windowObject.addEventListener('popstate', onPopState);
         documentObject.addEventListener('click', onClick);
         if (windowObject.location.pathname === '/') {
-            try {windowObject.history.replaceState(null, '', '/about'); route = '/about';}
+            try {windowObject.history.replaceState(null, '', '/pde/about'); route = '/pde/about';}
             catch {route = null;}
         }
         publish('initial');

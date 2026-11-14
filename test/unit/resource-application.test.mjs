@@ -6,5 +6,5 @@ test('missing Resource composition fails explicitly instead of providing an Echo
     assert.deepEqual(adapters, []);
     assert.deepEqual(defaultExposition, []);
     assert.equal(missingResourceComposition, true);
-    assert.throws(() => presentation.mount(), /Missing Resource composition: provide \/resource-application\.mjs/);
+    assert.throws(() => presentation.mount(), /Missing Resource composition: provide \/own\/application\.mjs/);
 });

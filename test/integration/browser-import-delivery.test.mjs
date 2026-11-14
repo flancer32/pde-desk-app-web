@@ -37,7 +37,7 @@ function localDependencies(source, filename) {
 
 test('every local browser module URL in the shared import graph is delivered', async()=>{
     const assets = await provider.deliveryAssets();
-    const roots = ['/desk-entry.mjs','/desk.mjs','/resource-application.mjs'];
+    const roots = ['/pde/desk/desk-entry.mjs','/pde/desk/desk.mjs'];
     for (const root of roots) assert.ok(assets.has(root),`${root} is a published browser entry point`);
 
     // Walk all explicitly published browser modules so a newly added shared entry point is covered too.
@@ -63,13 +63,13 @@ test('every local browser module URL in the shared import graph is delivered', a
         assert.ok(asset,`${url} has an HTTP delivery path`);
         for (const importedUrl of localDependencies(asset.body.toString('utf8'),url)) {
             const isDeliveredStatically = !assets.has(importedUrl) && await hasStaticDelivery(importedUrl);
-            assert.ok(assets.has(importedUrl) || isDeliveredStatically,`${url} imports unresolved local module URL ${importedUrl}`);
+            assert.ok(importedUrl === '/own/application.mjs' || assets.has(importedUrl) || isDeliveredStatically,`${url} imports unresolved local module URL ${importedUrl}`);
             if (assets.has(importedUrl) && importedUrl.endsWith('.mjs')) pending.push(importedUrl);
         }
     }
 
     const document = await readFile(new URL('../../tmpl/web/document.html',import.meta.url),'utf8');
-    assert.match(document,/<script type="importmap">\{"imports":\{"@teqfw\/di":"\/di\/esm\.js"\}\}<\/script>/,
+    assert.match(document,/<script type="importmap">\{"imports":\{"@teqfw\/di":"\/pde\/desk\/di\/esm\.js"\}\}<\/script>/,
         'the browser import map points the DI package to its explicit static module URL');
-    assert.ok(assets.has('/di/esm.js'),'the DI import-map target remains explicitly delivered');
+    assert.ok(assets.has('/pde/desk/di/esm.js'),'the DI import-map target remains explicitly delivered');
 });

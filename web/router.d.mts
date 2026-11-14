@@ -1,4 +1,4 @@
-export type DeskRoute = '/connect' | '/monitor' | '/settings' | '/dashboard' | '/about';
+export type DeskRoute = '/pde/connect' | '/pde/monitor' | '/pde/settings' | '/pde/dashboard' | '/pde/about';
 export type RouteSnapshot = Readonly<{route:DeskRoute|null; revision:number}>;
 export declare const DESK_ROUTES:readonly DeskRoute[];
 export declare function createDeskRouter(options?:Readonly<{

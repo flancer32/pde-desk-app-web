@@ -12,7 +12,7 @@ test('shared document contains browser infrastructure and no generic Resource UI
     assert.match(html, /<main id="desk-loading"/);
     assert.match(html, /id="desk-app" hidden><\/main>/);
     assert.match(html, /JavaScript is required to initialize this Desk/);
-    assert.match(html, /import\('\.\/desk-entry\.mjs'\)\.catch/);
+    assert.match(html, /import\('\/pde\/desk\/desk-entry\.mjs'\)\.catch/);
     assert.match(html, /desk-owner-view" hidden/);
     assert.match(html, /desk-trust-view" hidden/);
     assert.match(html, /desk-presentation-failure" role="alert"/);

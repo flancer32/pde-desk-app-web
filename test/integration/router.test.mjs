@@ -19,48 +19,48 @@ function browser(pathname = '/') {
 }
 
 test('standard routes share one History state for direct entry, presentation commands and local changes', async () => {
-    const env = browser('/connect'), observations = [];
+    const env = browser('/pde/connect'), observations = [];
     const router = createDeskRouter(/** @type {any} */ ({...env, changed:event => observations.push(event)}));
-    assert.deepEqual(router.start(), {route:'/connect', revision:0});
-    assert.deepEqual(await router.apply('/monitor', {expectedRevision:0, sequence:1}),
-        {status:'applied', code:'ok', route:'/monitor', revision:1});
-    assert.deepEqual(await router.apply('/monitor', {expectedRevision:1, sequence:2}),
-        {status:'applied', code:'ok', route:'/monitor', revision:1});
-    assert.deepEqual(await router.navigate('/settings'), {status:'applied', code:'ok', route:'/settings', revision:2});
-    assert.deepEqual(await router.apply('/monitor', {expectedRevision:1, sequence:3}),
-        {status:'rejected', code:'stale-state', route:'/settings', revision:2});
-    assert.deepEqual(await router.apply('/dashboard', {expectedRevision:2, sequence:3}),
-        {status:'rejected', code:'stale-sequence', route:'/settings', revision:2});
-    assert.deepEqual(env.writes, [['push','/monitor'], ['push','/settings']]);
+    assert.deepEqual(router.start(), {route:'/pde/connect', revision:0});
+    assert.deepEqual(await router.apply('/pde/monitor', {expectedRevision:0, sequence:1}),
+        {status:'applied', code:'ok', route:'/pde/monitor', revision:1});
+    assert.deepEqual(await router.apply('/pde/monitor', {expectedRevision:1, sequence:2}),
+        {status:'applied', code:'ok', route:'/pde/monitor', revision:1});
+    assert.deepEqual(await router.navigate('/pde/settings'), {status:'applied', code:'ok', route:'/pde/settings', revision:2});
+    assert.deepEqual(await router.apply('/pde/monitor', {expectedRevision:1, sequence:3}),
+        {status:'rejected', code:'stale-state', route:'/pde/settings', revision:2});
+    assert.deepEqual(await router.apply('/pde/dashboard', {expectedRevision:2, sequence:3}),
+        {status:'rejected', code:'stale-sequence', route:'/pde/settings', revision:2});
+    assert.deepEqual(env.writes, [['push','/pde/monitor'], ['push','/pde/settings']]);
     assert.equal(observations.filter(value => value.source === 'presentation').length, 1);
     assert.equal(observations.filter(value => value.source === 'local').length, 1);
-    env.location.pathname = '/dashboard'; env.windowObject.pop();
+    env.location.pathname = '/pde/dashboard'; env.windowObject.pop();
     await new Promise(resolve=>setImmediate(resolve));
-    assert.deepEqual(router.state, {route:'/dashboard', revision:3});
+    assert.deepEqual(router.state, {route:'/pde/dashboard', revision:3});
     router.close();
 });
 
 test('failed history and rendering transitions preserve the committed route and revision', async () => {
-    const env = browser('/connect'), rendered = [];
+    const env = browser('/pde/connect'), rendered = [];
     let failRender = false;
     const router = createDeskRouter(/** @type {any} */ ({...env, changed:event => {
         rendered.push(event.route);
-        if (failRender && event.route === '/dashboard') throw Error('render failed');
+        if (failRender && event.route === '/pde/dashboard') throw Error('render failed');
     }}));
     router.start();
 
     env.failures.push = true;
-    assert.deepEqual(await router.navigate('/monitor'),
-        {status:'unavailable', code:'transition-failed', route:'/connect', revision:0});
-    assert.deepEqual(router.state, {route:'/connect', revision:0});
+    assert.deepEqual(await router.navigate('/pde/monitor'),
+        {status:'unavailable', code:'transition-failed', route:'/pde/connect', revision:0});
+    assert.deepEqual(router.state, {route:'/pde/connect', revision:0});
     assert.deepEqual(env.writes, []);
     env.failures.push = false;
 
     failRender = true;
-    assert.deepEqual(await router.navigate('/dashboard'),
-        {status:'unavailable', code:'transition-failed', route:'/connect', revision:0});
-    assert.deepEqual(router.state, {route:'/connect', revision:0});
-    assert.deepEqual(rendered.slice(-2), ['/dashboard', '/connect']);
+    assert.deepEqual(await router.navigate('/pde/dashboard'),
+        {status:'unavailable', code:'transition-failed', route:'/pde/connect', revision:0});
+    assert.deepEqual(router.state, {route:'/pde/connect', revision:0});
+    assert.deepEqual(rendered.slice(-2), ['/pde/dashboard', '/pde/connect']);
     assert.deepEqual(env.writes, []);
     router.close();
 });
@@ -75,8 +75,8 @@ test('a root replacement failure leaves the URL and router without a fabricated 
 
 test('root redirects to About and route changes leave the application document intact', () => {
     const env = browser('/'), router = createDeskRouter(/** @type {any} */ (env));
-    assert.deepEqual(router.start(), {route:'/about', revision:0});
-    assert.deepEqual(env.writes, [['replace','/about']]);
+    assert.deepEqual(router.start(), {route:'/pde/about', revision:0});
+    assert.deepEqual(env.writes, [['replace','/pde/about']]);
     assert.equal(typeof router.navigate, 'function');
     router.close();
 });

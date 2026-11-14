@@ -5,6 +5,6 @@ export const missingResourceComposition = true;
 /** @type {Pde_Desk_Web_ResourcePresentation} */
 export const presentation = Object.freeze({
     mount() {
-        throw new Error('Missing Resource composition: provide /resource-application.mjs.');
+        throw new Error('Missing Resource composition: provide /own/application.mjs.');
     },
 });

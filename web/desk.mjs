@@ -1,5 +1,5 @@
 import Container from '@teqfw/di';
-import * as resourceApplication from './resource-application.mjs';
+import * as resourceApplication from '/own/application.mjs';
 import {connectOwnerBroker} from './owner-broker.mjs';
 import {createDeskCapabilities} from './capabilities.mjs';
 import {createReadinessGate} from './readiness.mjs';
@@ -80,10 +80,10 @@ async function startDesk() {
         return;
     }
     const container = new Container({namespaces: [
-        {prefix:'Pde_Desk_Web_', target:new URL('/src/', import.meta.url).href, defaultExt:'.mjs'},
-        {prefix:'Pde_Desk_Web_Browser_', target:new URL('/', import.meta.url).href, defaultExt:'.mjs'},
-        {prefix:'Pde_Desk_Core_', target:new URL('/core/src/', import.meta.url).href, defaultExt:'.mjs'},
-        {prefix:'Pde_Wire_', target:new URL('/wire/src/', import.meta.url).href, defaultExt:'.mjs'},
+        {prefix:'Pde_Desk_Web_', target:new URL('/pde/desk/src/', import.meta.url).href, defaultExt:'.mjs'},
+        {prefix:'Pde_Desk_Web_Browser_', target:new URL('/pde/desk/', import.meta.url).href, defaultExt:'.mjs'},
+        {prefix:'Pde_Desk_Core_', target:new URL('/pde/desk/core/src/', import.meta.url).href, defaultExt:'.mjs'},
+        {prefix:'Pde_Wire_', target:new URL('/pde/desk/wire/src/', import.meta.url).href, defaultExt:'.mjs'},
     ]});
     startupStage = 'initializing Desk installation and attachment listener';
     try {

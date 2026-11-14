@@ -45,7 +45,8 @@ async function startDevelopment(options = {}) {
                 response.writeHead(403);response.end();context.completed=true;return;
             }
             const path = (request.url ?? '').split('?')[0];
-            if (['/','/about','/dashboard','/connect','/settings','/monitor'].includes(path)) {
+            if (path === '/') {response.writeHead(302,{Location:'/pde/about'});response.end();context.completed=true;return;}
+            if (['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'].includes(path)) {
                 response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':html.length});
                 response.end(request.method === 'HEAD' ? undefined : html);context.completed=true;return;
             }

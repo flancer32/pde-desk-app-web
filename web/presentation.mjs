@@ -80,7 +80,7 @@ const randomToken = cryptoObject => {
     return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 };
 
-// Desk-side v1 receiver. It owns no Trust, Grant, Session, or Resource capability.
+// Desk-side v2 receiver. It owns no Trust, Grant, Session, or Resource capability.
 /** @param {any} options */
 export function createPresentationReceiver({channel, peerOrigin, peerWindow, documentToken, router, routes, send,
     deskId, bindingId, changed = () => {}, cryptoObject = crypto}) {
@@ -97,7 +97,7 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
     /** @param {any} message */
     const transmit = message => {
         if (closed) return;
-        try {send(JSON.stringify({kind:message.kind, pv:1, channel, ...message}), peerOrigin);}
+        try {send(JSON.stringify({kind:message.kind, pv:2, channel, ...message}), peerOrigin);}
         catch {report('unavailable', {reason:'send-failed'});}
     };
     /** @param {any} snapshot */
@@ -179,7 +179,7 @@ export function createPresentationReceiver({channel, peerOrigin, peerWindow, doc
         if (closed || event?.source !== peerWindow || event?.origin !== peerOrigin) return false;
         const message = parse(event.data);
         if (!message || typeof message.kind !== 'string' || !message.kind.startsWith('presentation.')) return false;
-        if (message.pv !== 1 || message.channel !== channel) return true;
+        if (message.pv !== 2 || message.channel !== channel) return true;
         if (message.kind === 'presentation.discover') {
             if (!exact(message, 'channel,kind,pv,request')) return true;
             ready(message.request);
@@ -217,7 +217,7 @@ export function connectPresentationWindow({windowObject = globalThis.window, rou
             typeof event.data !== 'string' || new TextEncoder().encode(event.data).byteLength > maxBytes) return;
         const message = parse(event.data);
         if (!message || Array.isArray(message) || typeof message !== 'object' ||
-            message.pv !== 1 || !token(message.channel)) return;
+            message.pv !== 2 || !token(message.channel)) return;
         if (receiver) {
             if (event.origin !== pinnedOrigin || message.channel !== pinnedChannel) return;
             receiver.accept(event);

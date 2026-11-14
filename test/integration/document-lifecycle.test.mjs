@@ -27,7 +27,7 @@ async function installDocumentScreen(windowObject) {
         elements.set(id, {hidden:id !== 'desk-loading', textContent:'', focused:false, focus() {this.focused=true;}});
     }
     const documentObject = {getElementById:id => elements.get(id) ?? null};
-    const bootstrap = source.slice(0, source.indexOf("    import('./desk-entry.mjs')")) + '\n})();';
+    const bootstrap = source.slice(0, source.indexOf("    import('/pde/desk/desk-entry.mjs')")) + '\n})();';
     vm.runInNewContext(bootstrap, {window:windowObject, document:documentObject});
     return elements;
 }
