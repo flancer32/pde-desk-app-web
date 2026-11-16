@@ -2,9 +2,11 @@
 
 - Path: `ctx/docs/product/overview.md`
 - Template Version: `20260702`
-- Changed: `20261112`
+- Changed: `20261116`
 
 This repository owns npm package `@flancer32/pde-desk-app-web`, combining the former Web Runtime and App responsibilities. It supplies browser custody/storage, explicitly approved Office MessageChannels, routing and Presentation integration, safe administration capabilities and reusable delivery. A concrete Resource application owns its complete UI and UX, including shell, screen content, navigation, forms and branding, and composes adapters and reusable capabilities through public interfaces. Reusable Desk packages impose no Resource-specific UI or UX. Another application with entirely different Resource behavior and interface must be able to use this infrastructure without modifying it. Desk remains useful without a running Gate or Office.
+
+Person-facing Desk capabilities and applications follow the canonical [transparency invariant and checklist](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/authority.md#person-facing-transparency) and [common Desk experience](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/experience/desk.md).
 
 ## Product Lifecycle and Documentation Map
 
