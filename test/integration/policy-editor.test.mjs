@@ -10,10 +10,15 @@ class Element {
     /** @type {string} */ textContent = '';
     /** @type {string} */ value = '';
     /** @type {boolean} */ checked = false;
+    /** @type {boolean} */ disabled = false;
+    /** @type {boolean} */ hidden = false;
+    /** @type {boolean} */ selected = false;
     /** @param {string} tag */
     constructor(tag) { this.tag = tag; }
     /** @param {...Element} children */
     append(...children) { this.children.push(...children); }
+    /** @param {...Element} children */
+    prepend(...children) { this.children.unshift(...children); }
     /** @param {...Element} children */
     replaceChildren(...children) { this.children = children; }
     /** @param {string} name @param {string} value */
@@ -25,6 +30,7 @@ class Element {
 }
 
 const document = {
+    /** @type {Element|null} */ activeElement:null,
     /** @param {string} tag */
     createElement:tag => new Element(tag),
     /** @param {string} text */
@@ -53,6 +59,12 @@ test('Policy editor defaults to saved codes and saves Select all only for the se
     assert.deepEqual(checks.map(item => [item.value, item.checked]), [['read', true], ['send', false]]);
     const buttons = tree.filter(item => item.tag === 'button');
     buttons.find(item => item.textContent === 'Select all Operations for this enrollment')?.dispatch('click');
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
+    const clear = buttons.find(item => item.textContent === 'Clear all for this enrollment');
+    clear?.dispatch('click');
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, false]);
+    buttons.find(item => item.textContent === 'Select all Operations for this enrollment')?.dispatch('click');
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
     const form = descendants(container).find(item => item.tag === 'form');
     assert.ok(form);
     await form.dispatch('submit');
@@ -60,23 +72,120 @@ test('Policy editor defaults to saved codes and saves Select all only for the se
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /saved by the Desk Runtime Owner/);
 });
 
-test('stale or removed enrollment edits refresh visibly without saving another enrollment', async() => {
+test('Operation selection preserves focused checkbox nodes and keyboard editing continuity', async() => {
+    const container = new Element('main');
+    /** @type {any[]} */ const saves = [];
+    const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
+        listPolicies:() => enrollments,
+        savePolicy:async input => {saves.push(input); return {status:'saved', operationCodes:[...input.codes]};}});
+    await editor.ready;
+    const checks = descendants(container).filter(item => item.tag === 'input');
+    const firstCheckbox = checks[0];
+    const secondCheckbox = checks[1];
+    document.activeElement = firstCheckbox;
+    firstCheckbox.checked = false;
+    firstCheckbox.dispatch('change');
+    assert.equal(document.activeElement, firstCheckbox);
+    assert.equal(descendants(container).find(item => item.tag === 'input'), firstCheckbox);
+    document.activeElement = secondCheckbox;
+    secondCheckbox.checked = true;
+    secondCheckbox.dispatch('change');
+    assert.equal(document.activeElement, secondCheckbox);
+    assert.equal(descendants(container).filter(item => item.tag === 'input')[1], secondCheckbox);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, true]);
+    const form = descendants(container).find(item => item.tag === 'form');
+    assert.ok(form);
+    await form.dispatch('submit');
+    assert.deepEqual(saves[0].codes, ['send']);
+});
+
+test('confirmed stale Policy refresh keeps the submitted draft for deliberate conditional retry', async() => {
+    const container = new Element('main');
+    let reads = 0;
+    /** @type {any[]} */ const saves = [];
+    const changed = {...enrollments[0], policy:['send']};
+    const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
+        listPolicies:() => reads++ === 0 ? enrollments : [changed, enrollments[1]],
+        savePolicy:async input => {saves.push(input); if (saves.length === 1) throw Error('arbitrary persistence message'); return {status:'saved', operationCodes:[...input.codes]};}});
+    await editor.ready;
+    const tree = descendants(container);
+    tree.find(item => item.tag === 'button' && item.textContent === 'Select all Operations for this enrollment')?.dispatch('click');
+    await descendants(container).find(item => item.tag === 'form')?.dispatch('submit');
+    assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /Policy changed/);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.type === 'submit')?.disabled, false);
+    await descendants(container).find(item => item.tag === 'form')?.dispatch('submit');
+    assert.deepEqual(saves.map(input => input.expected), [['read'], ['send']]);
+});
+
+test('removed enrollment requires deliberate selection and does not transfer its draft', async() => {
     const container = new Element('main');
     let reads = 0;
     /** @type {any[]} */ const saves = [];
     const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
-        listPolicies:() => reads++ === 0 ? enrollments : [{...enrollments[0], policy:['send']}],
-        savePolicy:async input => {saves.push(input); throw Error('Policy changed');}});
+        listPolicies:() => reads++ === 0 ? enrollments : [enrollments[1]],
+        savePolicy:async input => {saves.push(input); throw Error('conditional update rejected');}});
     await editor.ready;
-    const tree = descendants(container);
-    tree.find(item => item.tag === 'button' && item.textContent === 'Select all Operations for this enrollment')?.dispatch('click');
-    const form = descendants(container).find(item => item.tag === 'form');
-    assert.ok(form);
-    await form.dispatch('submit');
+    descendants(container).filter(item => item.tag === 'input')[1].checked = true;
+    descendants(container).filter(item => item.tag === 'input')[1].dispatch('change');
+    await descendants(container).find(item => item.tag === 'form')?.dispatch('submit');
+    const status = descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '';
+    assert.match(status, /no longer available/);
+    const select = descendants(container).find(item => item.tag === 'select');
+    assert.ok(select);
+    assert.equal(select.disabled, false);
+    assert.equal(select.children.length, 2);
+    select.value = '';
+    select.dispatch('change');
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.type === 'submit')?.disabled, true);
+    select.value = '0';
+    select.dispatch('change');
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, false]);
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.type === 'submit')?.disabled, true);
     assert.equal(saves.length, 1);
-    assert.equal(saves[0].context, enrollments[0].context);
-    assert.equal(reads, 2);
-    assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /was not saved.*refreshed/);
-    const renderedForm = descendants(container).find(item => item.tag === 'form');
-    assert.match(renderedForm?.children[3]?.children[0]?.textContent ?? '', /send/);
+});
+
+test('a matching refreshed Policy does not turn a lost save acknowledgment into confirmed success', async() => {
+    const container = new Element('main');
+    let reads = 0;
+    let current = enrollments;
+    const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
+        listPolicies:() => reads++ === 0 ? current : current,
+        savePolicy:async input => {
+            current = [{...enrollments[0], policy:[...input.codes]}, enrollments[1]];
+            throw Error('acknowledgment lost');
+        }});
+    await editor.ready;
+    const send = descendants(container).filter(item => item.tag === 'input')[1];
+    send.checked = true;
+    send.dispatch('change');
+    await descendants(container).find(item => item.tag === 'form')?.dispatch('submit');
+    assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /result is unconfirmed.*matches the staged edits/);
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.type === 'submit')?.disabled, true);
+});
+
+test('persistence failure and unavailable refresh report only observed state and retain staged edits', async() => {
+    const container = new Element('main');
+    let reads = 0;
+    let available = true;
+    const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
+        listPolicies:() => {reads++; if (!available) throw Error('runtime unavailable'); return enrollments;},
+        savePolicy:async() => {throw Error('database unavailable');}});
+    await editor.ready;
+    const send = descendants(container).filter(item => item.tag === 'input')[1];
+    send.checked = true;
+    send.dispatch('change');
+    await descendants(container).find(item => item.tag === 'form')?.dispatch('submit');
+    assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /Save failed.*Policy is unchanged/);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
+    available = false;
+    await descendants(container).find(item => item.tag === 'form')?.dispatch('submit');
+    assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /result is unknown.*unavailable/);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
+    assert.match(descendants(container).find(item => item.tag === 'ul')?.children[0]?.textContent ?? '', /Policy is unavailable/);
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.type === 'submit')?.disabled, true);
+    available = true;
+    await editor.refresh();
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
+    assert.equal(reads, 4);
 });
