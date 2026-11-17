@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {createDeskCapabilities} from '../../web/capabilities.mjs';
 
 function fixture({embedded = false} = {}) {
-    const calls = {gate:[], policies:[], reset:0, settings:null, confirmations:[]};
+    const calls = {gate:[], policies:[], policyReads:0, reset:0, settings:null, confirmations:[]};
+    let lifecycle = {status:'available'};
     let confirmation = true;
     const windowObject = {parent:null, crypto:{subtle:{digest:async() => new Uint8Array(32)}},
         confirm:message => {calls.confirmations.push(message); return confirmation;}};
@@ -11,21 +12,25 @@ function fixture({embedded = false} = {}) {
     const desk = {deskId:'desk-id', publicJwk:{kty:'OKP', crv:'Ed25519', x:'public'},
         snapshot:() => ({attachments:[], gates:[], accesses:[]}),
         trustGate:async key => {calls.gate.push(key); return 'gate-id';},
-        setPolicy:async(context, codes) => {calls.policies.push({context,codes});}};
+        listAccessPolicies:() => {calls.policyReads++; return [{context:{deskId:'desk-id',gate:'gate-id',account:'account-id',
+            consumerAccess:'consumer-id',office:'office-id',desk:'desk'},officeLabel:'Office',enrollmentStatus:'enrolled',
+        gateOAuthStatus:'unknown',policy:['call']}];},
+        updateAccessPolicy:async(context, expected, codes) => {calls.policies.push({context,expected,codes}); return [...codes];}};
     const presentationWindow = {documentToken:embedded ? {} : null, renewChannel:() => {calls.reset++; return true;}};
     const state = {mounted:false, mounting:false};
+    const policyContext = {deskId:'desk-id',gate:'gate-id',account:'account-id',consumerAccess:'consumer-id',office:'office-id',desk:'desk'};
     const presentation = {settings:input => {calls.settings = input; input.container.append(input.document.createElement('form'));}};
-    const capabilities = createDeskCapabilities({getLifecycle:() => ({status:'available'}), getApplication:() => ({desk}),
+    const capabilities = createDeskCapabilities({getLifecycle:() => lifecycle, getApplication:() => ({desk}),
         getAdapters:() => [{operations:[{code:'call', definition:{document:{description:'Call', inputSchema:{type:'object'}}}}]}],
         getPresentationWindow:() => presentationWindow, trustedOfficeOrigins:['https://office.example'], windowObject,
         presentation, getPresentation:() => ({settingsReady() {calls.settingsReady = true;}}), settingsState:state});
-    return {capabilities,calls,windowObject,setConfirmation:value => {confirmation = value;}};
+    return {capabilities,calls,windowObject,policyContext,setConfirmation:value => {confirmation = value;},setLifecycle:value => {lifecycle = value;}};
 }
 
 test('Resource receives only the bounded infrastructure capability surface', async() => {
-    const {capabilities,calls,setConfirmation} = fixture();
+    const {capabilities,calls,policyContext,setConfirmation} = fixture();
     assert.deepEqual(Object.keys(capabilities).sort(), ['approveGateKey','getAdminAvailability','mountResourceSettings',
-        'readLocalInstallation','requestOfficeAttachmentApproval','resetPresentationChannel','saveLocalPolicy'].sort());
+        'mountPolicyEditor','readLocalInstallation','requestOfficeAttachmentApproval','resetPresentationChannel','saveLocalPolicy'].sort());
     const model = capabilities.readLocalInstallation();
     assert.equal(model.status, 'available');
     assert.equal(model.installation.id, 'desk-id');
@@ -46,8 +51,10 @@ test('Resource receives only the bounded infrastructure capability surface', asy
     assert.deepEqual(await capabilities.approveGateKey({publicJwk:{kty:'OKP', crv:'Ed25519', x:'gate-public'}}),
         {status:'cancelled'});
     assert.deepEqual(calls.gate, [], 'cancelled Person confirmation never reaches Core');
-    assert.deepEqual(await capabilities.saveLocalPolicy({context:{consumer:'consumer-id'}, operationCodes:['call']}), {status:'saved'});
-    assert.deepEqual(calls.policies, [{context:{consumer:'consumer-id'}, codes:['call']}]);
+    setConfirmation(true);
+    assert.deepEqual(await capabilities.saveLocalPolicy({context:policyContext, expectedPolicy:['call'], operationCodes:[], operationNotes:{call:'Resource-specific note.'}}),
+        {status:'saved', operationCodes:[]});
+    assert.deepEqual(calls.policies, [{context:policyContext, expected:['call'], codes:[]}]);
     assert.equal(capabilities.resetPresentationChannel(), false, 'standalone documents cannot reset a presentation channel');
     const container = {children:[], replaceChildren(...children) {this.children = children;}, append(child) {this.children.push(child);}};
     const document = {createElement:tag => ({tag})};
@@ -55,15 +62,25 @@ test('Resource receives only the bounded infrastructure capability surface', asy
     assert.deepEqual(calls.settings.operations.map(item => item.code), ['call']);
     assert.deepEqual(Object.keys(calls.settings).sort(), ['container','document','operations','observations'].sort());
 });
-
-test('embedded owner gets only eligible Presentation reset and no local administration', async() => {
-    const {capabilities,calls} = fixture({embedded:true});
+test('embedded Runtime Owner may administer local Policy while Gate trust remains standalone-only', async() => {
+    const {capabilities,calls,policyContext} = fixture({embedded:true});
     const availability = capabilities.getAdminAvailability();
     assert.equal(availability.trust.available, false);
-    assert.equal(availability.policy.available, false);
+    assert.equal(availability.policy.available, true);
     assert.equal(availability.reset.available, true);
     await assert.rejects(capabilities.approveGateKey({publicJwk:{}, confirmed:true}), /Open this Desk directly/);
-    await assert.rejects(capabilities.saveLocalPolicy({context:{}, operationCodes:[]}), /Open this Desk directly/);
+    assert.deepEqual(await capabilities.saveLocalPolicy({context:policyContext, expectedPolicy:['call'], operationCodes:[]}),
+        {status:'saved', operationCodes:[]});
+    assert.deepEqual(calls.policies.at(-1), {context:policyContext, expected:['call'], codes:[]});
     assert.equal(capabilities.resetPresentationChannel(), true);
     assert.equal(calls.reset, 1);
+});
+
+test('a non-owner view cannot read or update the Runtime Owner Policy state', async() => {
+    const {capabilities,calls,setLifecycle} = fixture({embedded:true});
+    setLifecycle({status:'another-runtime-owner'});
+    assert.throws(() => capabilities.mountPolicyEditor({container:{}, document:{}, operationNotes:{}}), /Runtime Owner is unavailable/);
+    await assert.rejects(capabilities.saveLocalPolicy({context:{}, expectedPolicy:[], operationCodes:[]}), /Runtime Owner is unavailable/);
+    assert.equal(calls.policyReads, 0);
+    assert.equal(calls.policies.length, 0);
 });

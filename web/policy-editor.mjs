@@ -1,0 +1,197 @@
+/** Mount the replaceable, owner-local Consumer Access Policy editor. */
+/** @param {{container:HTMLElement;document:Document;operations:readonly {code:string;description:string}[];
+ * operationNotes?:Record<string,string>;listPolicies:()=>any[];savePolicy:(input:{context:any;expected:string[];codes:string[]})=>Promise<{status:'saved';operationCodes:readonly string[]}|{status:'cancelled'}>}} options
+ * @returns {{ready:Promise<void>;refresh:()=>Promise<void>}} */
+export function mountPolicyEditor({container, document, operations, operationNotes = {}, listPolicies, savePolicy}) {
+    container.replaceChildren();
+    const root = document.createElement('section');
+    root.setAttribute('aria-label', 'Consumer Access Policy editor');
+    root.className = 'pde-policy-editor';
+    const title = document.createElement('h2');
+    title.id = 'pde-policy-editor-title';
+    title.textContent = 'Consumer Access Policies';
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    const form = document.createElement('form');
+    const enrollmentLabel = document.createElement('label');
+    enrollmentLabel.textContent = 'Enrolled Consumer Access';
+    const enrollmentSelect = document.createElement('select');
+    enrollmentLabel.append(enrollmentSelect);
+    const provenance = document.createElement('dl');
+    const currentHeading = document.createElement('h3');
+    currentHeading.textContent = 'Current saved Policy';
+    const currentList = document.createElement('ul');
+    const stagedHeading = document.createElement('h3');
+    stagedHeading.textContent = 'Staged edits';
+    const stagedList = document.createElement('ul');
+    const operationsHeading = document.createElement('h3');
+    operationsHeading.textContent = 'Available Operations';
+    const operationList = document.createElement('ul');
+    const buttons = document.createElement('div');
+    const all = document.createElement('button');
+    all.type = 'button';
+    all.textContent = 'Select all Operations for this enrollment';
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.textContent = 'Clear all for this enrollment';
+    const save = document.createElement('button');
+    save.type = 'submit';
+    save.textContent = 'Confirm and save Policy';
+    buttons.append(all, clear, save);
+    form.append(enrollmentLabel, provenance, currentHeading, currentList, operationsHeading, operationList, buttons, stagedHeading, stagedList);
+    root.append(title, status, form);
+    container.append(root);
+
+    /** @type {any[]} */ let records = [];
+    /** @type {any|null} */ let selected = null;
+    /** @type {string[]} */ let staged = [];
+    let saving = false;
+    /** @param {any} record */
+    const contextKey = record => JSON.stringify([record.context.gate, record.context.account,
+        record.context.consumerAccess, record.context.office, record.context.desk]);
+    /** @param {HTMLElement} parent @param {string} label @param {string} value */
+    const addDetail = (parent, label, value) => {
+        const term = document.createElement('dt');
+        term.textContent = label;
+        const description = document.createElement('dd');
+        description.textContent = value;
+        parent.append(term, description);
+    };
+    /** @param {string[]} codes @param {HTMLElement} list */
+    const renderCodes = (codes, list) => {
+        list.replaceChildren();
+        const selectedOperations = operations.filter(operation => codes.includes(operation.code));
+        if (!selectedOperations.length) {
+            const item = document.createElement('li');
+            item.textContent = 'No Operations are allowed.';
+            list.append(item);
+        }
+        for (const operation of selectedOperations) {
+            const item = document.createElement('li');
+            item.textContent = `${operation.code}: ${operation.description}`;
+            const note = operationNotes[operation.code];
+            if (note) item.append(document.createTextNode(` ${note}`));
+            list.append(item);
+        }
+    };
+    const render = () => {
+        enrollmentSelect.replaceChildren();
+        provenance.replaceChildren();
+        operationList.replaceChildren();
+        const available = Boolean(selected) && !saving;
+        all.disabled = !available;
+        clear.disabled = !available;
+        save.disabled = !available || staged.length === selected?.policy.length && staged.every(code => selected.policy.includes(code));
+        if (!selected) {
+            form.hidden = records.length === 0;
+            if (!status.textContent) status.textContent = records.length
+                ? 'Select an enrolled Consumer Access.' : 'No locally enrolled Consumer Access records are available.';
+            currentList.replaceChildren();
+            stagedList.replaceChildren();
+            return;
+        }
+        form.hidden = false;
+        records.forEach((record, index) => {
+            const option = document.createElement('option');
+            option.value = String(index);
+            option.textContent = `${record.officeLabel} · ${record.context.gate} · ${record.context.account} · ${record.context.consumerAccess}`;
+            option.selected = record === selected;
+            enrollmentSelect.append(option);
+        });
+        addDetail(provenance, 'Gate', selected.context.gate);
+        addDetail(provenance, 'Account', selected.context.account);
+        addDetail(provenance, 'Consumer Access', selected.context.consumerAccess);
+        addDetail(provenance, 'Office', `${selected.officeLabel} (${selected.context.office})`);
+        addDetail(provenance, 'Desk route', selected.context.desk);
+        addDetail(provenance, 'Local enrollment', selected.enrollmentStatus);
+        addDetail(provenance, 'Gate OAuth activity', selected.gateOAuthStatus);
+        renderCodes(selected.policy, currentList);
+        renderCodes(staged, stagedList);
+        for (const operation of operations) {
+            const item = document.createElement('li');
+            const label = document.createElement('label');
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.value = operation.code;
+            checkbox.checked = staged.includes(operation.code);
+            checkbox.disabled = saving;
+            checkbox.addEventListener('change', () => {
+                staged = checkbox.checked ? [...staged, operation.code] : staged.filter(code => code !== operation.code);
+                staged.sort();
+                status.textContent = 'Edits are staged locally and have not been saved.';
+                render();
+            });
+            label.append(checkbox, document.createTextNode(` ${operation.code}: ${operation.description}`));
+            const note = operationNotes[operation.code];
+            if (note) label.append(document.createTextNode(` ${note}`));
+            item.append(label);
+            operationList.append(item);
+        }
+        if (!status.textContent) status.textContent = 'Review the selected enrollment and Operations before saving.';
+    };
+    const refresh = async ({selectFirst = true} = {}) => {
+        try {
+            const previousKey = selected ? contextKey(selected) : null;
+            records = listPolicies();
+            selected = records.find(record => contextKey(record) === previousKey) ?? (previousKey ? null : selectFirst ? records[0] : null);
+            staged = selected ? [...selected.policy] : [];
+            status.textContent = selected ? 'Local enrollment state refreshed.'
+                : records.length ? 'Select an enrolled Consumer Access.' : 'No locally enrolled Consumer Access records are available.';
+        } catch {
+            records = [];
+            selected = null;
+            staged = [];
+            status.textContent = 'Policy state is unavailable from the active Desk Runtime Owner.';
+        }
+        render();
+    };
+    enrollmentSelect.addEventListener('change', () => {
+        selected = records[Number(enrollmentSelect.value)] ?? null;
+        staged = selected ? [...selected.policy] : [];
+        status.textContent = 'Review the selected enrollment and Operations before saving.';
+        render();
+    });
+    all.addEventListener('click', () => {
+        staged = operations.map(operation => operation.code).sort();
+        status.textContent = 'All Operations for this selected enrollment are staged locally and have not been saved.';
+        render();
+    });
+    clear.addEventListener('click', () => {
+        staged = [];
+        status.textContent = 'No Operations for this selected enrollment are staged locally and have not been saved.';
+        render();
+    });
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!selected || saving) return;
+        const submitted = [...staged].sort();
+        const target = selected;
+        saving = true;
+        status.textContent = 'Saving through the active Desk Runtime Owner…';
+        render();
+        try {
+            const result = await savePolicy({context:target.context, expected:[...target.policy], codes:submitted});
+            if (result.status === 'cancelled') {
+                status.textContent = 'Save cancelled. The staged edits remain unsaved.';
+                return;
+            }
+            const savedRecord = {...target, policy:[...result.operationCodes]};
+            records = records.map(record => contextKey(record) === contextKey(target) ? savedRecord : record);
+            selected = savedRecord;
+            staged = [...result.operationCodes];
+            status.textContent = 'Policy saved by the Desk Runtime Owner.';
+        } catch {
+            const pending = [...staged];
+            await refresh({selectFirst:false});
+            if (selected) staged = pending;
+            status.textContent = selected
+                ? 'Policy was not saved because the enrollment or Policy changed. Current state was refreshed; review the staged edits before saving again.'
+                : 'Policy was not saved because the enrollment is no longer available. Current state was refreshed.';
+        } finally {
+            saving = false;
+            render();
+        }
+    });
+    const ready = refresh();
+    return Object.freeze({ready, refresh});
+}

@@ -17,9 +17,7 @@ export function getAdminAvailability({lifecycle, actionsReady, standalone, prese
         trust:standalone
             ? {available:true, reason:''}
             : {available:false, reason:'Open this Desk directly to approve Gate trust.'},
-        policy:standalone
-            ? {available:true, reason:''}
-            : {available:false, reason:'Open this Desk directly to administer local Policies.'},
+        policy:{available:true, reason:''},
         reset:!standalone && presentationEligible
             ? {available:true, reason:''}
             : {available:false, reason:'Available only when this Desk is presented through an eligible Office channel.'},

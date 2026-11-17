@@ -34,12 +34,19 @@ export interface DeskWebCapabilities {
     readLocalInstallation():DeskWebDashboardReadModel;
     requestOfficeAttachmentApproval(input:{office:string;desk:string;origin:string;publicJwk:JsonWebKey;continuity:string}):Promise<boolean>;
     approveGateKey(input:{publicJwk:JsonWebKey}):Promise<{status:'approved';gate:string}|{status:'cancelled'}>;
-    saveLocalPolicy(input:{context:unknown;operationCodes:string[]}):Promise<{status:'saved'}>;
+    saveLocalPolicy(input:{context:DeskWebPolicyContext;expectedPolicy:string[];operationCodes:string[]}):Promise<
+        {status:'saved';operationCodes:readonly string[]}>;
+    mountPolicyEditor(input:{container:HTMLElement;document:Document;operationNotes?:Record<string,string>}):{
+        ready:Promise<void>;refresh:()=>Promise<void>;
+    };
     resetPresentationChannel():boolean;
     mountResourceSettings(input:{container:HTMLElement;document:Document}):'mounted'|'failed'|'skipped';
     getAdminAvailability():{
         trust:{available:boolean;reason:string};policy:{available:boolean;reason:string};reset:{available:boolean;reason:string};
     };
+}
+export interface DeskWebPolicyContext {
+    deskId:string;gate:string;account:string;consumerAccess:string;office:string;desk:string;
 }
 export interface DeskWebDashboardReadModel {
     status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable';

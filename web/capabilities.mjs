@@ -1,5 +1,6 @@
 import {createDashboardReader} from './dashboard.mjs';
 import {getAdminAvailability} from './admin-availability.mjs';
+import {mountPolicyEditor as mountPolicyEditorView} from './policy-editor.mjs';
 import {renderResourceSettingsMount} from './resource-settings-mount.mjs';
 
 /**
@@ -19,9 +20,15 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         return windowObject.confirm(`Attach this Desk as ${desk} to Office ${office} at ${origin}?\nOffice key: ${fingerprint}\nKey continuity: ${continuity}`);
     };
 
-    const requireStandaloneOwner = () => {
-        if (getLifecycle().status !== 'available' || !getApplication())
+    const requireRuntimeOwner = () => {
+        const application = getApplication();
+        if (getLifecycle().status !== 'available' || !application?.desk || typeof application.desk.deskId !== 'string')
             throw Error('The Desk Runtime Owner is unavailable');
+        return application;
+    };
+
+    const requireStandaloneOwner = () => {
+        requireRuntimeOwner();
         if (windowObject.parent !== windowObject) throw Error('Open this Desk directly to administer its local state');
     };
 
@@ -42,11 +49,35 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         return Object.freeze({status:'approved', gate});
     };
 
-    /** Save a local Policy using Core validation and persistence. @param {{context:any;operationCodes:string[]}} input */
-    const saveLocalPolicy = async ({context, operationCodes}) => {
-        requireStandaloneOwner();
-        await getApplication().desk.setPolicy(context, operationCodes);
-        return Object.freeze({status:'saved'});
+    /** Save one Policy only when the selected enrollment still has the expected Policy.
+     * @param {{context:any;expectedPolicy:string[];operationCodes:string[]}} input */
+    const saveLocalPolicy = async ({context, expectedPolicy, operationCodes}) => {
+        const application = requireRuntimeOwner();
+        if (context?.deskId !== application.desk.deskId) throw Error('The selected Policy belongs to another Desk');
+        const savedPolicy = await application.desk.updateAccessPolicy(context, expectedPolicy, operationCodes);
+        return Object.freeze({status:'saved', operationCodes:Object.freeze([...savedPolicy])});
+    };
+
+    /** Mount Desk Web's replaceable Policy editor inside a Resource-owned Settings view.
+     * @param {{container:HTMLElement;document:Document;operationNotes?:Record<string,string>}} input */
+    const mountPolicyEditor = ({container, document, operationNotes = {}}) => {
+        requireRuntimeOwner();
+        const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
+            code:operation.code,
+            description:operation.definition.document.description,
+        })));
+        return mountPolicyEditorView({container, document, operations, operationNotes,
+            listPolicies:() => {
+                const application = requireRuntimeOwner();
+                const policies = application.desk.listAccessPolicies();
+                if (policies.some((/** @type {any} */ policy) => policy.context.deskId !== application.desk.deskId))
+                    throw Error('Desk Core returned a Policy for another Desk');
+                return policies;
+            },
+            savePolicy:async ({context, expected, codes}) => {
+                return saveLocalPolicy({context, expectedPolicy:expected, operationCodes:codes});
+            },
+        });
     };
 
     /** Reset only an eligible embedded Presentation channel. @returns {boolean} */
@@ -64,7 +95,7 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         document,
         settings:presentation?.settings,
         input:{
-            operations:getAdapters().flatMap(adapter => adapter.operations.map(operation =>
+            operations:getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) =>
                 ({code:operation.code, definition:operation.definition}))),
             observations:{source:'unavailable', observedAt:'', window:'', certainty:'unavailable', entries:[]},
         },
@@ -84,6 +115,7 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         requestOfficeAttachmentApproval,
         approveGateKey,
         saveLocalPolicy,
+        mountPolicyEditor,
         resetPresentationChannel,
         mountResourceSettings,
         getAdminAvailability:adminAvailability,

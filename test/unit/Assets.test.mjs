@@ -10,6 +10,7 @@ test('asset provider rejects unapproved Resource paths and serves approved ones'
  assert.equal(assets.get('/own/resource/Test.mjs').body.toString(),'ok');
  assert.equal(assets.has('/'),false);
  assert.equal(assets.get('/pde/desk/admin-availability.mjs').type,'text/javascript; charset=utf-8');
+ assert.equal(assets.get('/pde/desk/policy-editor.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/capabilities.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/dashboard.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/resource-settings-mount.mjs')?.type,'text/javascript; charset=utf-8');

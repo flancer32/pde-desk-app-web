@@ -8,3 +8,14 @@
 #desk-trust-view button{min-height:2.75rem;margin:.35rem .35rem .35rem 0;padding:.55rem .9rem;border:1px solid #477e78;border-radius:.35rem;background:#e8f1ef;color:#174e49;font:inherit;cursor:pointer}
 #desk-trust-view button:disabled{cursor:not-allowed;opacity:.6}
 #desk-trust-view button:focus-visible{outline:3px solid #147c73;outline-offset:3px}
+.pde-policy-editor{display:grid;gap:1rem;max-width:56rem}
+.pde-policy-editor [role=status]{padding:.65rem .8rem;background:#eef3f1}
+.pde-policy-editor label{display:grid;gap:.35rem}
+.pde-policy-editor select{max-width:100%;padding:.55rem;font:inherit}
+.pde-policy-editor dl{display:grid;grid-template-columns:minmax(8rem,auto) 1fr;gap:.25rem 1rem}
+.pde-policy-editor dd{margin:0;overflow-wrap:anywhere}
+.pde-policy-editor ul{padding-left:1.5rem}
+.pde-policy-editor li{margin:.45rem 0}
+.pde-policy-editor button{min-height:2.75rem;margin:.35rem .35rem .35rem 0;padding:.55rem .9rem;border:1px solid #477e78;border-radius:.35rem;background:#e8f1ef;color:#174e49;font:inherit;cursor:pointer}
+.pde-policy-editor button:disabled{cursor:not-allowed;opacity:.6}
+.pde-policy-editor button:focus-visible,.pde-policy-editor input:focus-visible,.pde-policy-editor select:focus-visible{outline:3px solid #147c73;outline-offset:3px}
