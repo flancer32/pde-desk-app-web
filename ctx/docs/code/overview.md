@@ -2,11 +2,11 @@
 
 - Path: `ctx/docs/code/overview.md`
 - Template Version: `20260605`
-- Changed: `20261113`
+- Changed: `20261117`
 
 `src/Application.mjs` composes browser dependencies through DI; `src/Assets.mjs`, `DevelopmentHost.mjs` and `ProductionHost.mjs` provide Node delivery components. The Resource host renders the shared `tmpl/web/` document and injects Resource assets into the closed map. Node delivers the browser application and holds no Desk Runtime. There is no Desk Web CLI start command.
 
-`web/desk-entry.mjs` clears a trust launch fragment before further imports and starts the dedicated trust view or `web/desk.mjs`. The latter initializes installation and Core, then invokes the supplied `presentation.mount({document, container, capabilities, route, ready})`. `web/readiness.mjs` requires Runtime readiness, the Resource signal and mount completion. `/resource-application.mjs` supplies adapters, Default Exposition and presentation; its package fallback contains no Echo adapter and throws an explicit missing-composition error at mount. This occurs after owner acquisition and storage initialization; early validation is pending Slice 5.
+`web/desk-entry.mjs` clears a trust launch fragment before further imports and starts the dedicated trust view or `web/desk.mjs`. The latter initializes installation and Core, then invokes the supplied `presentation.mount({document, container, capabilities, route, ready})`. `web/readiness.mjs` requires Runtime readiness, the Resource signal and mount completion. The Resource application entry supplies adapters, Default Exposition and presentation; its package fallback contains no Echo adapter and throws an explicit missing-composition error at mount. Validate this composition before owner acquisition and storage initialization.
 
 `web/Application.mjs` acquires the exclusive Web Lock before opening IndexedDB or Core. `owner-broker.mjs` and `owner-broker-worker.mjs` allow limited discovery and ping without transferring ownership; the special `trust-view.mjs` uses a separate bounded protocol. Partition boundaries and actual browser behavior require acceptance. `router.mjs` and `presentation.mjs` support five standard routes and same-document Presentation navigation. Resource UI uses bounded capabilities from `capabilities.mjs`; `resource-settings-mount.mjs` mounts its optional settings once and permits retry after a failed mount. See [integration](../architecture/integration.md#settings-capability-and-migration-boundary) for authority limits.
 
