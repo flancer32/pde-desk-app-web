@@ -4,7 +4,7 @@
 - Template Version: `20260605`
 - Changed: `20261117`
 
-The [canonical URL namespace](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/url-namespace.md) places standard Desk routes and infrastructure under `/pde/` and Resource assets under `/own/`. Coordinate Presentation v2 (`pv:2` on every message), the five route values, direct HTTP delivery and the standalone Trust launch with Office; preserve other message fields, security and Wire v3.
+The [canonical URL namespace](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/url-namespace.md) places standard Desk routes and infrastructure under `/pde/` and Resource assets under `/own/`. Coordinate Presentation v2 (`pv:2` on every message), the five route values, direct HTTP delivery and the standalone Trust launch with Office; preserve other message fields, security and Wire v4.
 
 Browser paths use Desk Core, Wire and TeqFW DI; there is no Office Runtime dependency. Node delivery components resolve through their owning DI namespace, while genuine browser asset delivery has a separate loading boundary. Development host accepts only explicit loopback origins; production retains exact HTTPS configuration and ancestor restrictions. Resource-owned assets enter through a closed asset map. Coordinate consumers and tests with DI; do not retain public runtime component entrypoints for existing imports.
 
@@ -50,12 +50,16 @@ The Resource owns its complete UI, navigation and five route presentations; Desk
 
 `web/capabilities.mjs` exposes `readLocalInstallation`, `requestOfficeAttachmentApproval`, `approveGateKey`, `saveLocalPolicy`, `resetPresentationChannel`, `mountResourceSettings` and `getAdminAvailability`. Observations include bounded public installation, saved attachment/Gate summaries, aggregate Policy counts and adapter Operations, with unavailable live observations. They do not disclose individual Policies, secrets, arbitrary Core or storage. Attachment approval follows the validated attachment event. Gate-key approval requires an independently verified public key, standalone owner and Person confirmation; local Policy save requires that owner and Core validation. Presentation reset requires an eligible embedded binding. None of these routes or capabilities creates Consumer authorization.
 
-Applications compose their controls and may override the shared Consumer Access Policy editor; Desk Web enforces the owner/context boundaries. `mountResourceSettings` invokes the Resource's `presentation.settings` with its container, document, Operation definitions and unavailable observations; successful mounting is once per document and a failed mount can be retried. The dedicated Gate Trust View retains its separate evidence and owner protocol. Additional discovery views receive no general owner-state projection or mutation interface.
+Applications compose their controls and may override the shared Consumer Policy editor; Desk Web enforces the owner/context boundaries. `mountResourceSettings` invokes the Resource's `presentation.settings` with its container, document, Operation definitions and unavailable observations; successful mounting is once per document and a failed mount can be retried. The dedicated Gate Trust View retains its separate evidence and owner protocol. Additional discovery views receive no general owner-state projection or mutation interface.
 
 ## Monitor read boundary
 
-Echo Monitor uses `readLocalInstallation()` and marks Session, Consumer Access and Invocation observations unavailable. Stored records do not prove live connectivity, and Operation definitions do not grant permission. This is not an Invocation history or general diagnostic snapshot.
+Echo Monitor uses `readLocalInstallation()` and marks Session, Consumer and Invocation observations unavailable. Stored records do not prove live connectivity, and Operation definitions do not grant permission. This is not an Invocation history or general diagnostic snapshot.
 
 ## Loading and delivery target
 
 The host renders Desk Web's packaged TeqTmpl loading document, optionally adapted by the Resource, and provides the bytes to the TeqFW Web pipeline. The loading owner reports startup and presentation failures and reveals a usable Resource after local readiness. CMS publication, explicit document routes and the closed asset map have separate boundaries. Focused tests cover selected delivery, capability and readiness paths; actual browser partition, lifecycle and LIVE behavior remain separately qualified.
+
+## Consumer Policy synchronization
+
+Desk Web supplies authenticated current-channel delivery for Desk Core Wire v4 Policy snapshots and refresh, signed Consumer deletion and complete Consumer inventory reconciliation. It preserves source, correlation, attachment context and message ordering; it neither becomes Policy authority nor treats missing Gate Permission or partial inventory as Consumer deletion. Core owns the Policy decision. Existing runtime must converge to this target.
