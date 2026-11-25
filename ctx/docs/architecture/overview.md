@@ -2,7 +2,9 @@
 
 - Path: `ctx/docs/architecture/overview.md`
 - Template Version: `20260702`
-- Changed: `20261118`
+- Changed: `20261125`
+
+Apply the canonical [owner-controlled threat governance](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/threat-governance.md).
 
 Web owns IndexedDB installation custody and atomic state persistence, parent-window/origin validation and MessageChannel transport. Portable Desk Core owns PDE decisions. `src/Application.mjs` resolves public Wire/Core/application capabilities through TeqFW DI; browser startup selects it once. Application-selected Resource adapters receive no keys or transport internals. Runtime and presentation remain internally separate without separate npm packages. The TeqFW CLI hosts Node delivery and its lifecycle; browser composition remains an independent runtime.
 
