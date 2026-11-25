@@ -1,8 +1,9 @@
 /** Mount the replaceable, owner-local Consumer Policy editor. */
 /** @param {{container:HTMLElement;document:Document;operations:readonly {code:string;description:string}[];
- * operationNotes?:Record<string,string>;listPolicies:()=>any[];savePolicy:(input:{context:any;expected:string[];codes:string[]})=>Promise<{status:'saved';operationCodes:readonly string[]}|{status:'cancelled'}>}} options
+ * operationNotes?:Record<string,string>;listPolicies:()=>any[];confirmRemoval?:(context:any)=>boolean;removePolicy?:(context:any)=>Promise<void>;
+ * savePolicy:(input:{context:any;expected:string[];codes:string[]})=>Promise<{status:'saved';operationCodes:readonly string[]}|{status:'cancelled'}>}} options
  * @returns {{ready:Promise<void>;refresh:()=>Promise<void>}} */
-export function mountPolicyEditor({container, document, operations, operationNotes = {}, listPolicies, savePolicy}) {
+export function mountPolicyEditor({container, document, operations, operationNotes = {}, listPolicies, confirmRemoval, removePolicy, savePolicy}) {
     container.replaceChildren();
     const root = document.createElement('section');
     root.setAttribute('aria-label', 'Consumer Access Policy editor');
@@ -34,10 +35,13 @@ export function mountPolicyEditor({container, document, operations, operationNot
     const clear = document.createElement('button');
     clear.type = 'button';
     clear.textContent = 'Clear all for this enrollment';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Remove local enrollment';
     const save = document.createElement('button');
     save.type = 'submit';
     save.textContent = 'Confirm and save Policy';
-    buttons.append(all, clear, save);
+    buttons.append(all, clear, remove, save);
     form.append(enrollmentLabel, provenance, currentHeading, currentList, operationsHeading, operationList, buttons, stagedHeading, stagedList);
     root.append(title, status, form);
     container.append(root);
@@ -122,6 +126,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
         const available = Boolean(selected) && stateAvailable && !saving;
         all.disabled = !available;
         clear.disabled = !available;
+        remove.disabled = !available || typeof confirmRemoval !== 'function' || typeof removePolicy !== 'function';
         save.disabled = !available || staged.length === selected?.policy.length && staged.every(code => selected.policy.includes(code));
         for (const [code, checkbox] of checkboxes) {
             checkbox.checked = staged.includes(code);
@@ -184,6 +189,25 @@ export function mountPolicyEditor({container, document, operations, operationNot
         staged = [];
         status.textContent = 'No Operations for this selected enrollment are staged locally and have not been saved.';
         render();
+    });
+    remove.addEventListener('click', async () => {
+        if (!selected || !stateAvailable || saving || typeof removePolicy !== 'function' ||
+            typeof confirmRemoval !== 'function' || !confirmRemoval(selected.context)) return;
+        const target=selected;
+        saving=true;
+        status.textContent='Removing the selected local enrollment…';
+        render();
+        try {
+            await removePolicy(target.context);
+            await refresh({selectFirst:false});
+            status.textContent='Enrollment removed locally. Gate may still retain its Consumer authority.';
+        } catch {
+            await refresh({selectFirst:false,preserveStaged:true});
+            status.textContent='Local removal failed or is unconfirmed. Review the current enrollment list before retrying.';
+        } finally {
+            saving=false;
+            render();
+        }
     });
     form.addEventListener('submit', async event => {
         event.preventDefault();

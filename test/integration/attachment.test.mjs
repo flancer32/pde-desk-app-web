@@ -17,8 +17,7 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
         async attach(input) {events.push(input); attachments.push(input);},
         async bindOfficeKey(office, publicJwk) {events.push({bindOfficeKey:office,publicJwk}); attachments[0].officePublicJwk=publicJwk; return attachments[0].relationshipRevision ?? 0;},
         async trustGate(publicJwk,options) {const gate=await wire.thumbprint(publicJwk);trustCalls.push({publicJwk,options});gates.push({gate});gateOrigins.push({origin:options.origin,gate});return gate;},
-        openCommunication(d) {deliveries.push(d);}, closeCommunication(){}, drainOutbox(){return [];},
-        async synchronize(){return [];},
+        openCommunication(d) {deliveries.push(d);}, closeCommunication(){},
         async receive(compact) {received.push(compact); if(compact==='bad') throw Error('invalid'); return 'signed-result';}};
     const bridge=installOfficeBridge({desk,identity,wire,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve});
     /** @type {any} */ const port={postMessage(m){sent.push(m);},start(){},close(){}};

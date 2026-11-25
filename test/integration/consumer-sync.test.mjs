@@ -28,7 +28,7 @@ test('current Desk Core rejects version-3 stored state without mutating it', asy
     assert.deepEqual(legacyState.accesses, []);
 });
 
-test('authenticated host delivery relays Wire v4 enrollment, Policy, refresh, reconnect inventory and scoped deletion', async() => {
+test('authenticated host relays enrollment, live Discovery, Invocation and scoped deletion without Policy synchronization', async() => {
     const wire = createWire({crypto:globalThis.crypto});
     const deskIdentity = {...await wire.createIdentity(), deskId:crypto.randomUUID()};
     const officeIdentity = await wire.createIdentity();
@@ -63,7 +63,6 @@ test('authenticated host delivery relays Wire v4 enrollment, Policy, refresh, re
         trustedOfficeOrigins:['https://office.test'], approveAttachment:async() => {assert.fail('Pinned Office must reconnect without approval');}});
     /** @type {any} */ let port;
     let currentCommunication = '';
-    /** @type {string} */ let emptySnapshot = '';
     const attach = async() => {
         sent.length = 0;
         port = {onmessage:null, postMessage(/** @type {any} */ value){sent.push(value);}, start(){}, close(){}};
@@ -102,8 +101,7 @@ test('authenticated host delivery relays Wire v4 enrollment, Policy, refresh, re
         assert.equal(enrollmentResult.replyTo, wire.inspect(firstEnrollment.signed).id);
         const correlatedReply = sent.find(value => value.id === firstEnrollment.id);
         assert.equal(typeof correlatedReply?.content, 'string', 'the signed result reuses the incoming transport correlation');
-        assert.equal((await signedFromDesk('policy.snapshot')).body.operations.length, 1);
-        assert.ok(sent.some(value => value.content && wire.inspect(value.content).type === 'consumer.inventory.request'));
+        assert.equal(sent.some(value => value.content && ['policy.snapshot','consumer.inventory.request'].includes(wire.inspect(value.content).type)), false);
         assert.ok(sent.filter(value => value.content).every(value => typeof value.content === 'string'), 'signed payloads remain compact strings');
 
         const firstInvocation = await wire.sign(wire.message('invocation.request', context(firstConsumer),
@@ -127,54 +125,30 @@ test('authenticated host delivery relays Wire v4 enrollment, Policy, refresh, re
         'the first Invocation settles later with its original transport correlation');
 
         const policyContext = {deskId:deskIdentity.deskId, ...context(firstConsumer)};
-        emptySnapshot = await desk.updateConsumerPolicy(policyContext, ['read'], []);
-        await bridge.sendPolicySnapshot({context:policyContext, content:emptySnapshot});
-        assert.equal(sent.at(-1).content, emptySnapshot, 'the host forwards the Core JWS bytes unchanged');
-        assert.equal((await signedFromDesk('policy.snapshot')).body.operations.length, 0);
+        await desk.updateConsumerPolicy(policyContext, ['read'], []);
+        const liveDiscovery = await send('discovery.request', firstConsumer, {deskId:deskIdentity.deskId});
+        assert.deepEqual((await signedFromDesk('discovery.result')).body.operations, []);
+        assert.equal(wire.inspect(liveDiscovery.signed).type, 'discovery.request');
+        assert.equal(sent.some(value => value.content && wire.inspect(value.content).type === 'policy.snapshot'), false,
+            'local edits do not send a cached Policy snapshot');
         await send('consumer.enroll', firstConsumer, {attempt:'repeat', deskId:deskIdentity.deskId});
         assert.deepEqual(desk.listConsumerPolicies().find((/** @type {any} */ item) => item.context.consumer === firstConsumer).policy, [],
             'repeat enrollment preserves the Desk-owned Policy');
 
         await send('consumer.enroll', secondConsumer, {attempt:'second', deskId:deskIdentity.deskId});
-        const refreshRequest = await send('policy.refresh.request', firstConsumer, {deskId:deskIdentity.deskId});
-        const refreshResult = await signedFromDesk('policy.refresh.result');
-        assert.equal(refreshResult.body.ok, true);
-        assert.equal(refreshResult.replyTo, wire.inspect(refreshRequest.signed).id);
-        await send('policy.refresh.request', secondConsumer, {deskId:deskIdentity.deskId});
-
-        const initialInventory = sent.map(value => value.content && wire.inspect(value.content))
-            .find(value => value?.type === 'consumer.inventory.request');
-        assert.ok(initialInventory);
-        await send('consumer.inventory.result', null, {deskId:deskIdentity.deskId, ok:true, complete:true,
-            consumers:[firstConsumer, secondConsumer]}, initialInventory.id);
-        assert.equal(desk.listConsumerPolicies().length, 2, 'complete inventory retains enrolled Consumers');
+        assert.equal(desk.listConsumerPolicies().length, 2, 'each enrollment retains its local Consumer Policy');
 
         listener({source:parent, origin:'https://office.test', data:{type:'pde.channel.close', office,
             desk:deskRoute, deskId:deskIdentity.deskId, communication:currentCommunication}});
-        await assert.rejects(bridge.sendPolicySnapshot({context:{deskId:deskIdentity.deskId, ...context(firstConsumer)},
-            content:emptySnapshot}),
-        /no current Desk channel/);
-
         await attach();
         await send('discovery.request', secondConsumer, {deskId:deskIdentity.deskId});
-        const reconnectInventory = sent.map(value => value.content && wire.inspect(value.content))
-            .find(value => value?.type === 'consumer.inventory.request');
-        assert.ok(reconnectInventory);
-        const reconnectSnapshots = sent.filter(value => value.content && wire.inspect(value.content).type === 'policy.snapshot')
-            .map(value => wire.inspect(value.content));
-        assert.deepEqual(reconnectSnapshots.map(value => value.context.consumer).sort(), [firstConsumer, secondConsumer].sort(),
-            'reconnect sends retained Consumer snapshots');
-        assert.deepEqual(reconnectSnapshots.find(value => value.context.consumer === firstConsumer).body.operations, [],
-            'the empty local Policy is represented by a complete empty snapshot');
+        assert.equal(sent.some(value => value.content && ['consumer.inventory.request','policy.snapshot'].includes(wire.inspect(value.content).type)), false,
+            'reconnect does not send a roster or retained Policy snapshots');
 
         const deletion = await send('consumer.deleted', firstConsumer, {deskId:deskIdentity.deskId});
         assert.equal(sent.some(value => value.id === deletion.id), false, 'one-way deletion has no fabricated response');
         assert.deepEqual(desk.listConsumerPolicies().map((/** @type {any} */ value) => value.context.consumer), [secondConsumer],
             'deletion removes only the exact scoped Consumer');
-        await send('consumer.inventory.result', null, {deskId:deskIdentity.deskId, ok:true, complete:true,
-            consumers:[secondConsumer]}, reconnectInventory.id);
-        assert.deepEqual(desk.listConsumerPolicies().map((/** @type {any} */ value) => value.context.consumer), [secondConsumer],
-            'complete reconnect inventory retains present Consumers');
     } finally {
         bridge.close();
     }

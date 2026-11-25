@@ -10,7 +10,7 @@ test('DI resolves browser application composition and creates a Desk Core runtim
     container.register('Pde_Desk_Web_Browser_storage__openInstallation', async()=>({identity, state:null, save:async()=>{}, close(){}}));
     container.register('Pde_Desk_Web_Browser_attachment__installOfficeBridge', ({desk})=>{
         attachedDesk = desk;
-        return {announceAvailability(){}, sendPolicySnapshot(){}, close(){}};
+        return {announceAvailability(){}, close(){}};
     });
 
     const application = await container.get('Pde_Desk_Web_Application$');

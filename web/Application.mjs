@@ -34,7 +34,6 @@ export function createDeskApplication({openInstallation, installOfficeBridge}) {
             bridge = installOfficeBridge({desk, identity:installation.identity, wire, windowObject, trustedOfficeOrigins,
                 approveAttachment, announceAvailability});
             return Object.freeze({desk, announceAvailability:bridge.announceAvailability,
-                sendPolicySnapshot:bridge.sendPolicySnapshot,
                 close() {bridge.close();installation.close?.();void owner.release();}});
         } catch(error) {
             try {bridge?.close();} finally {try {installation?.close?.();} finally {await owner.release();}}

@@ -54,8 +54,7 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
     const saveLocalPolicy = async ({context, expectedPolicy, operationCodes}) => {
         const application = requireRuntimeOwner();
         if (context?.deskId !== application.desk.deskId) throw Error('The selected Policy belongs to another Desk');
-        const snapshot = await application.desk.updateConsumerPolicy(context, expectedPolicy, operationCodes);
-        await application.sendPolicySnapshot({context, content:snapshot});
+        await application.desk.updateConsumerPolicy(context, expectedPolicy, operationCodes);
         return Object.freeze({status:'saved', operationCodes:Object.freeze([...operationCodes])});
     };
 
@@ -77,6 +76,12 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
             },
             savePolicy:async ({context, expected, codes}) => {
                 return saveLocalPolicy({context, expectedPolicy:expected, operationCodes:codes});
+            },
+            confirmRemoval:context=>windowObject.confirm(`Remove the local Consumer enrollment ${context.consumer} from this Desk? Gate may still retain its authority.`),
+            removePolicy:async context=>{
+                const application=requireRuntimeOwner();
+                if(context?.deskId!==application.desk.deskId) throw Error('The selected enrollment belongs to another Desk');
+                await application.desk.removeConsumer(context);
             },
         });
     };

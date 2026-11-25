@@ -47,6 +47,20 @@ const enrollments = [
 ];
 const operations = [{code:'read',description:'Read a record.'},{code:'send',description:'Send a message.'}];
 
+test('Desk administration can manually remove a stale local Consumer relationship',async()=>{
+    let records=[enrollments[0]],removed;
+    const container=new Element('main');
+    const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),operations,
+        listPolicies:()=>records,confirmRemoval:()=>true,
+        removePolicy:async context=>{removed=context;records=[];}});
+    await editor.ready;
+    const button=descendants(container).find(item=>item.tag==='button'&&item.textContent==='Remove local enrollment');
+    assert.ok(button);
+    await button.dispatch('click');
+    assert.deepEqual(removed,enrollments[0].context);
+    assert.match(descendants(container).find(item=>item.attributes.role==='status')?.textContent??'',/removed locally/);
+});
+
 test('Policy editor defaults to saved codes and saves Select all only for the selected enrollment', async() => {
     /** @type {any[]} */ const calls = [];
     const container = new Element('main');
