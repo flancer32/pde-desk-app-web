@@ -84,10 +84,14 @@ test('an active attachment accepts sustained distinct messages beyond 1024',asyn
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),subject=setup({identity:deskIdentity,
         officePublicJwk:office.publicJwk});
     await approveChallenge(subject,office);
-    for (let index=0;index<1030;index++) await subject.port.onmessage({data:{id:`message-${index}`,content:'bad'}});
-    await subject.port.onmessage({data:{id:'message-0',content:'bad'}});
+    const gate=await wire.createIdentity(),content=await wire.sign(wire.message('discovery.request',
+        {gate:gate.id,account:crypto.randomUUID(),office:subject.event.data.office,consumer:crypto.randomUUID(),desk:'echo'},
+        {deskId:subject.desk.deskId}),gate);
+    for (let index=0;index<1030;index++) await subject.port.onmessage({data:{id:`message-${index}`,content}});
+    await subject.port.onmessage({data:{id:'message-0',content}});
     assert.equal(subject.received.length,1031,'a transport ID is not rejected only because it appeared earlier on this binding');
-    assert.equal(subject.sent.filter(value=>value.error==='Desk request rejected').length,1031);
+    assert.equal(subject.sent.filter(value=>value.content==='signed-result').length,1031,
+        'valid signed Wire messages beyond the former cutoff are dispatched and correlated');
     subject.bridge.close();
 });
 

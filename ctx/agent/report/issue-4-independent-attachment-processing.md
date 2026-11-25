@@ -18,7 +18,7 @@ Issue #4 belongs to this repository: the affected host is `web/attachment.mjs`, 
 ## Changes
 
 - Removed the growing `ids` set and its silent rejection of previously seen IDs and traffic after 1024 unique IDs. Each structurally valid frame now starts its own async Core processing; channel freshness is checked before processing and before response delivery.
-- Added a controlled attachment host regression covering 1,030 distinct transport IDs plus a repeated ID on one active binding.
+- Added a controlled attachment host regression covering 1,030 valid signed Wire messages plus a repeated transport ID on one active binding.
 - Extended the installed Desk Core and Wire v4 integration scenario: one same-Consumer/same-Operation Invocation remains unresolved while a second completes; each later reply returns with its original transport correlation.
 - Updated `ctx/docs/architecture/integration.md`, `ctx/docs/code/testing.md`, and `README.md` to describe independent request handling and preserve Wire `replyTo` and Core-defined Policy observation ordering.
 
@@ -26,7 +26,7 @@ Issue #4 belongs to this repository: the affected host is `web/attachment.mjs`, 
 
 - [x] Issue scope matches this package and local architecture.
 - [x] No lifetime transport ID set or unique-message cap remains in the active attachment handler.
-- [x] 1,030 unique messages and a previously used transport ID reach the controlled host fixture on one binding.
+- [x] 1,030 valid signed Wire messages and a previously used transport ID reach the controlled host fixture on one binding.
 - [x] The installed Desk Core accepts a second request for the same Consumer and Operation while the first Invocation is unresolved.
 - [x] Replies settle independently and retain their respective transport IDs.
 - [x] Existing authenticated enrollment, signed delivery, Policy refresh, reconnect inventory and snapshots, one-way deletion and Consumer scoping remain covered and pass.
