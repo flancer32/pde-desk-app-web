@@ -91,6 +91,7 @@ async function startDesk() {
         if (lifecycle.retired) return;
         startupStage = 'loading Desk log policy';
         const logger=await container.get('TeqFw_Log_Provider$');
+        // @ts-expect-error The Desk host serves this policy module at runtime.
         const {default:logPolicyRules}=await import('/pde/desk/log-policy.mjs');
         logger.policy.setRules(logPolicyRules);
         startupStage = 'initializing Desk installation and attachment listener';
