@@ -9,6 +9,7 @@ const transcript = (value, role) => new TextEncoder().encode(JSON.stringify(['pd
 
 function setup({identity, officePublicJwk, approve = async () => true, prior = null}) {
     const listeners=new Map(),parent = {}, events = [], deliveries = [], sent = [];
+    /** @type {string[]} */ const received = [];
     const officeId='11111111-1111-4111-8111-111111111111';
     const attachments = prior ? [prior] : [], gates=[],gateOrigins=[],trustCalls=[];
     const windowObject = {parent,location:{origin:'https://desk.test'},addEventListener(type,fn) {listeners.set(type,fn);}, removeEventListener(type,fn){if(listeners.get(type)===fn)listeners.delete(type);}};
@@ -18,12 +19,12 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
         async trustGate(publicJwk,options) {const gate=await wire.thumbprint(publicJwk);trustCalls.push({publicJwk,options});gates.push({gate});gateOrigins.push({origin:options.origin,gate});return gate;},
         openCommunication(d) {deliveries.push(d);}, closeCommunication(){}, drainOutbox(){return [];},
         async synchronize(){return [];},
-        async receive(compact) {if(compact==='bad') throw Error('invalid'); return 'signed-result';}};
+        async receive(compact) {received.push(compact); if(compact==='bad') throw Error('invalid'); return 'signed-result';}};
     const bridge=installOfficeBridge({desk,identity,wire,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve});
-    const port={postMessage(m){sent.push(m);},start(){},close(){}};
+    /** @type {any} */ const port={postMessage(m){sent.push(m);},start(){},close(){}};
     const event={source:parent,origin:'https://office.test',ports:[port],data:{type:'pde.attach',office:officeId,desk:'echo',deskId:'11111111-1111-4111-8111-222222222222',
         label:'Echo',communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:officePublicJwk}};
-    return {bridge,desk,identity,events,deliveries,sent,port,event,trustCalls,receive(value){listeners.get('message')?.(value);}};
+    return {bridge,desk,identity,events,deliveries,sent,received,port,event,trustCalls,receive(value){listeners.get('message')?.(value);}};
 }
 
 async function approveChallenge(subject, officeIdentity, edit = value => value, beforeProof = async () => {}) {
@@ -76,6 +77,17 @@ test('a surviving pinned attachment reconnects with fresh proof and no Person ap
     assert.equal(subject.events.length,0,'a surviving attachment and its pin remain unchanged');
     assert.equal(subject.deliveries.length,1);
     assert.equal(subject.sent.at(-1).type,'pde.attached');
+    subject.bridge.close();
+});
+
+test('an active attachment accepts sustained distinct messages beyond 1024',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),subject=setup({identity:deskIdentity,
+        officePublicJwk:office.publicJwk});
+    await approveChallenge(subject,office);
+    for (let index=0;index<1030;index++) await subject.port.onmessage({data:{id:`message-${index}`,content:'bad'}});
+    await subject.port.onmessage({data:{id:'message-0',content:'bad'}});
+    assert.equal(subject.received.length,1031,'a transport ID is not rejected only because it appeared earlier on this binding');
+    assert.equal(subject.sent.filter(value=>value.error==='Desk request rejected').length,1031);
     subject.bridge.close();
 });
 

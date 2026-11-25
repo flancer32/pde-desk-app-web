@@ -252,7 +252,6 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             desk.openCommunication(delivery);
             bindings.set(m.office, binding);
         if (previous) {dropLaunches(m.office);desk.closeCommunication(previous.delivery); previous.port.close();}
-            const ids = new Set();
             port.onmessage = async (/** @type {MessageEvent} */ received) => {
                 const value = received.data;
                 if (typeof value?.type==='string' && value.type.startsWith('pde.desk.admin.')) {
@@ -261,8 +260,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                     return;
                 }
                 if (closed || bindings.get(m.office) !== binding || typeof value?.id !== 'string' ||
-                    typeof value.content !== 'string' || ids.has(value.id) || ids.size >= 1024) return;
-                ids.add(value.id);
+                    typeof value.content !== 'string') return;
                 let content;
                 try {content = await desk.receive(value.content, delivery);}
                 catch {

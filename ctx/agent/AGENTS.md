@@ -10,6 +10,7 @@ This branch holds project-specific operational materials used by agents and thei
 
 ## Level Map
 
+- `report/` — task-scoped implementation reports and verification evidence.
 - `AGENTS.md` — agent operations boundary and local navigation.
 
 ## Level Boundary

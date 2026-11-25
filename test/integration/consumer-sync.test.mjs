@@ -40,8 +40,17 @@ test('authenticated host delivery relays Wire v4 enrollment, Policy, refresh, re
     const secondConsumer = crypto.randomUUID();
     const deskRoute = 'echo';
     const definition = {format:'urn:pde:definition:json-schema:1', document:{description:'Read', inputSchema:{type:'object'}}};
+    /** @type {string[]} */ const executions = [];
+    /** @type {(value:any)=>void} */ let releaseFirst = () => {};
+    const firstExecution = new Promise(resolve => {releaseFirst = resolve;});
     const createDesk = await createContainer().get('Pde_Desk_Core_Desk__createDesk');
-    const desk = createDesk({wire})({identity:deskIdentity, adapters:[{operations:[{code:'read', definition, execute(){}}]}],
+    const desk = createDesk({wire})({identity:deskIdentity, adapters:[{operations:[{code:'read', definition,
+        /** @param {any} args */ async execute(args){
+        executions.push(args.marker);
+        if (args.marker === 'first') return firstExecution;
+        return {outcome:'execution-success', data:args.marker,
+            evidence:{origin:'desk', effects:'none', reason:'Returned a controlled test value.'}};
+    }}]}],
         defaultExposition:['read'], save:async() => {}});
     await desk.attach({office, desk:deskRoute, label:'Office', officePublicJwk:officeIdentity.publicJwk});
     await desk.trustGate(gateIdentity.publicJwk);
@@ -96,6 +105,26 @@ test('authenticated host delivery relays Wire v4 enrollment, Policy, refresh, re
         assert.equal((await signedFromDesk('policy.snapshot')).body.operations.length, 1);
         assert.ok(sent.some(value => value.content && wire.inspect(value.content).type === 'consumer.inventory.request'));
         assert.ok(sent.filter(value => value.content).every(value => typeof value.content === 'string'), 'signed payloads remain compact strings');
+
+        const firstInvocation = await wire.sign(wire.message('invocation.request', context(firstConsumer),
+            {deskId:deskIdentity.deskId, invocation:'first-invocation', operation:'read', arguments:{marker:'first'}}), gateIdentity);
+        const firstTransportId = crypto.randomUUID();
+        const firstPending = port.onmessage({data:{id:firstTransportId, content:firstInvocation}});
+        await waitFor(() => executions.includes('first'));
+        const secondInvocation = await send('invocation.request', firstConsumer,
+            {deskId:deskIdentity.deskId, invocation:'second-invocation', operation:'read', arguments:{marker:'second'}});
+        assert.deepEqual(executions, ['first', 'second']);
+        assert.ok(sent.some(value => value.id === secondInvocation.id && value.content &&
+            wire.inspect(value.content).body.invocation === 'second-invocation'),
+        'the second same-Consumer Operation completes while the first Invocation is unresolved');
+        assert.equal(sent.some(value => value.id === firstTransportId), false,
+            'the unresolved first Invocation has not fabricated an early reply');
+        releaseFirst({outcome:'execution-success', data:'first',
+            evidence:{origin:'desk', effects:'none', reason:'Returned a controlled test value.'}});
+        await firstPending;
+        assert.ok(sent.some(value => value.id === firstTransportId && value.content &&
+            wire.inspect(value.content).body.invocation === 'first-invocation'),
+        'the first Invocation settles later with its original transport correlation');
 
         const policyContext = {deskId:deskIdentity.deskId, ...context(firstConsumer)};
         emptySnapshot = await desk.updateConsumerPolicy(policyContext, ['read'], []);
