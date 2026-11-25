@@ -54,8 +54,9 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
     const saveLocalPolicy = async ({context, expectedPolicy, operationCodes}) => {
         const application = requireRuntimeOwner();
         if (context?.deskId !== application.desk.deskId) throw Error('The selected Policy belongs to another Desk');
-        const savedPolicy = await application.desk.updateAccessPolicy(context, expectedPolicy, operationCodes);
-        return Object.freeze({status:'saved', operationCodes:Object.freeze([...savedPolicy])});
+        const snapshot = await application.desk.updateConsumerPolicy(context, expectedPolicy, operationCodes);
+        await application.sendPolicySnapshot({context, content:snapshot});
+        return Object.freeze({status:'saved', operationCodes:Object.freeze([...operationCodes])});
     };
 
     /** Mount Desk Web's replaceable Policy editor inside a Resource-owned Settings view.
@@ -69,7 +70,7 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         return mountPolicyEditorView({container, document, operations, operationNotes,
             listPolicies:() => {
                 const application = requireRuntimeOwner();
-                const policies = application.desk.listAccessPolicies();
+                const policies = application.desk.listConsumerPolicies();
                 if (policies.some((/** @type {any} */ policy) => policy.context.deskId !== application.desk.deskId))
                     throw Error('Desk Core returned a Policy for another Desk');
                 return policies;

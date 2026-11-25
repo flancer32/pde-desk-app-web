@@ -18,11 +18,11 @@ export function createDashboardReader({getLifecycle, getApplication, getAdapters
         if (!application) return Object.freeze({status:'initializing', source:'browser-runtime', observedAt:now()});
         try {
             const state = application.desk.snapshot();
-            if (!Array.isArray(state.attachments) || !Array.isArray(state.gates) || !Array.isArray(state.accesses))
+            if (!Array.isArray(state.attachments) || !Array.isArray(state.gates) || !Array.isArray(state.consumers))
                 throw Error('Invalid local snapshot');
             const publicKey = /** @param {any} key */ key => key && key.kty === 'OKP' && key.crv === 'Ed25519' && typeof key.x === 'string'
                 ? Object.freeze({kty:key.kty, crv:key.crv, x:key.x}) : null;
-            /** @type {any[]} */ const activePolicies = state.accesses.filter((/** @type {any} */ record) => record.removed === false);
+            /** @type {any[]} */ const activePolicies = state.consumers.filter((/** @type {any} */ record) => record.removed === false);
             const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
                 code:operation.code,
                 description:operation.definition.document.description,
@@ -40,13 +40,13 @@ export function createDashboardReader({getLifecycle, getApplication, getAdapters
                 })),
                 policies:{
                     activeEntries:activePolicies.length,
-                    removedEntries:state.accesses.length - activePolicies.length,
+                    removedEntries:state.consumers.length - activePolicies.length,
                     configuredOperationAssignments:activePolicies.reduce((sum, record) => sum + record.policy.length, 0),
                 },
                 operationCatalogSource:'application-adapters',
                 operations,
                 observations:{
-                    sessions:'unavailable', consumerAccess:'unavailable', invocations:'unavailable',
+                    sessions:'unavailable', consumers:'unavailable', invocations:'unavailable',
                 },
             });
         } catch {

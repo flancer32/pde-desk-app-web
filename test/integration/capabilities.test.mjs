@@ -3,24 +3,25 @@ import assert from 'node:assert/strict';
 import {createDeskCapabilities} from '../../web/capabilities.mjs';
 
 function fixture({embedded = false} = {}) {
-    const calls = {gate:[], policies:[], policyReads:0, reset:0, settings:null, confirmations:[]};
+    /** @type {any} */ const calls = {gate:[], policies:[], policyReads:0, reset:0, settings:null, confirmations:[]};
     let lifecycle = {status:'available'};
     let confirmation = true;
-    const windowObject = {parent:null, crypto:{subtle:{digest:async() => new Uint8Array(32)}},
-        confirm:message => {calls.confirmations.push(message); return confirmation;}};
+    const windowObject = /** @type {any} */ ({parent:null, crypto:{subtle:{digest:async() => new Uint8Array(32)}},
+        confirm:message => {calls.confirmations.push(message); return confirmation;}});
     windowObject.parent = embedded ? {} : windowObject;
     const desk = {deskId:'desk-id', publicJwk:{kty:'OKP', crv:'Ed25519', x:'public'},
-        snapshot:() => ({attachments:[], gates:[], accesses:[]}),
+        snapshot:() => ({attachments:[], gates:[], consumers:[]}),
         trustGate:async key => {calls.gate.push(key); return 'gate-id';},
-        listAccessPolicies:() => {calls.policyReads++; return [{context:{deskId:'desk-id',gate:'gate-id',account:'account-id',
-            consumerAccess:'consumer-id',office:'office-id',desk:'desk'},officeLabel:'Office',enrollmentStatus:'enrolled',
+        listConsumerPolicies:() => {calls.policyReads++; return [{context:{deskId:'desk-id',gate:'gate-id',account:'account-id',
+            consumer:'consumer-id',office:'office-id',desk:'desk'},officeLabel:'Office',enrollmentStatus:'enrolled',
         gateOAuthStatus:'unknown',policy:['call']}];},
-        updateAccessPolicy:async(context, expected, codes) => {calls.policies.push({context,expected,codes}); return [...codes];}};
+        updateConsumerPolicy:async(context, expected, codes) => {calls.policies.push({context,expected,codes}); return 'signed';}};
     const presentationWindow = {documentToken:embedded ? {} : null, renewChannel:() => {calls.reset++; return true;}};
     const state = {mounted:false, mounting:false};
-    const policyContext = {deskId:'desk-id',gate:'gate-id',account:'account-id',consumerAccess:'consumer-id',office:'office-id',desk:'desk'};
+    const policyContext = {deskId:'desk-id',gate:'gate-id',account:'account-id',consumer:'consumer-id',office:'office-id',desk:'desk'};
     const presentation = {settings:input => {calls.settings = input; input.container.append(input.document.createElement('form'));}};
-    const capabilities = createDeskCapabilities({getLifecycle:() => lifecycle, getApplication:() => ({desk}),
+    const capabilities = createDeskCapabilities({getLifecycle:() => lifecycle, getApplication:() => ({desk,
+        sendPolicySnapshot:async input => {calls.snapshot = input;}}),
         getAdapters:() => [{operations:[{code:'call', definition:{document:{description:'Call', inputSchema:{type:'object'}}}}]}],
         getPresentationWindow:() => presentationWindow, trustedOfficeOrigins:['https://office.example'], windowObject,
         presentation, getPresentation:() => ({settingsReady() {calls.settingsReady = true;}}), settingsState:state});
@@ -55,6 +56,7 @@ test('Resource receives only the bounded infrastructure capability surface', asy
     assert.deepEqual(await capabilities.saveLocalPolicy({context:policyContext, expectedPolicy:['call'], operationCodes:[], operationNotes:{call:'Resource-specific note.'}}),
         {status:'saved', operationCodes:[]});
     assert.deepEqual(calls.policies, [{context:policyContext, expected:['call'], codes:[]}]);
+    assert.deepEqual(calls.snapshot, {context:policyContext, content:'signed'});
     assert.equal(capabilities.resetPresentationChannel(), false, 'standalone documents cannot reset a presentation channel');
     const container = {children:[], replaceChildren(...children) {this.children = children;}, append(child) {this.children.push(child);}};
     const document = {createElement:tag => ({tag})};
@@ -72,6 +74,7 @@ test('embedded Runtime Owner may administer local Policy while Gate trust remain
     assert.deepEqual(await capabilities.saveLocalPolicy({context:policyContext, expectedPolicy:['call'], operationCodes:[]}),
         {status:'saved', operationCodes:[]});
     assert.deepEqual(calls.policies.at(-1), {context:policyContext, expected:['call'], codes:[]});
+    assert.equal(calls.snapshot.content, 'signed');
     assert.equal(capabilities.resetPresentationChannel(), true);
     assert.equal(calls.reset, 1);
 });

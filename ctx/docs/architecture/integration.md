@@ -2,7 +2,7 @@
 
 - Path: `ctx/docs/architecture/integration.md`
 - Template Version: `20260605`
-- Changed: `20261117`
+- Changed: `20261125`
 
 The [canonical URL namespace](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/url-namespace.md) places standard Desk routes and infrastructure under `/pde/` and Resource assets under `/own/`. Coordinate Presentation v2 (`pv:2` on every message), the five route values, direct HTTP delivery and the standalone Trust launch with Office; preserve other message fields, security and Wire v4.
 
@@ -62,4 +62,4 @@ The host renders Desk Web's packaged TeqTmpl loading document, optionally adapte
 
 ## Consumer Policy synchronization
 
-Desk Web supplies authenticated current-channel delivery for Desk Core Wire v4 Policy snapshots and refresh, signed Consumer deletion and complete Consumer inventory reconciliation. It preserves source, correlation, attachment context and message ordering; it neither becomes Policy authority nor treats missing Gate Permission or partial inventory as Consumer deletion. Core owns the Policy decision. Existing runtime must converge to this target.
+The active browser attachment passes original compact JWS strings to Desk Core `receive(compact, delivery)` only on the current mutually authenticated Office channel. A signed response is returned with the incoming transport correlation; `undefined` means the authenticated message was one-way and produces no fabricated response. After accepted processing, Desk Web drains `drainOutbox(delivery)`. On the first accepted Gate message for each Gate/Account pair on a channel, it sends the ordered signed messages from `synchronize({gate, account, office, desk})`; the Core owns captured inventory eligibility and snapshot order. Local Policy editing calls `updateConsumerPolicy` and delivers its signed complete snapshot over the exact current Office/Desk binding. Replacement or closure invalidates delivery. Desk Web preserves original JWS bytes, source, `replyTo`, attachment context and order; it neither becomes Policy authority nor treats missing Gate Permission or partial inventory as Consumer deletion. Core owns the Policy decision. A delivery failure is surfaced through the existing channel/editor failure path and is not automatically retried.

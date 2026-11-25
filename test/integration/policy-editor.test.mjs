@@ -40,9 +40,9 @@ const document = {
 const descendants = element => [element, ...element.children.flatMap(child => child instanceof Element ? descendants(child) : [])];
 
 const enrollments = [
-    {context:{deskId:'desk-id',gate:'gate-a',account:'account-a',consumerAccess:'access-a',office:'office-a',desk:'desk'},
+    {context:{deskId:'desk-id',gate:'gate-a',account:'account-a',consumer:'access-a',office:'office-a',desk:'desk'},
         officeLabel:'Office A',enrollmentStatus:'enrolled',gateOAuthStatus:'unknown',policy:['read']},
-    {context:{deskId:'desk-id',gate:'gate-b',account:'account-b',consumerAccess:'access-b',office:'office-b',desk:'desk'},
+    {context:{deskId:'desk-id',gate:'gate-b',account:'account-b',consumer:'access-b',office:'office-b',desk:'desk'},
         officeLabel:'Office B',enrollmentStatus:'enrolled',gateOAuthStatus:'unknown',policy:[]},
 ];
 const operations = [{code:'read',description:'Read a record.'},{code:'send',description:'Send a message.'}];

@@ -1,4 +1,4 @@
-/** Mount the replaceable, owner-local Consumer Access Policy editor. */
+/** Mount the replaceable, owner-local Consumer Policy editor. */
 /** @param {{container:HTMLElement;document:Document;operations:readonly {code:string;description:string}[];
  * operationNotes?:Record<string,string>;listPolicies:()=>any[];savePolicy:(input:{context:any;expected:string[];codes:string[]})=>Promise<{status:'saved';operationCodes:readonly string[]}|{status:'cancelled'}>}} options
  * @returns {{ready:Promise<void>;refresh:()=>Promise<void>}} */
@@ -9,12 +9,12 @@ export function mountPolicyEditor({container, document, operations, operationNot
     root.className = 'pde-policy-editor';
     const title = document.createElement('h2');
     title.id = 'pde-policy-editor-title';
-    title.textContent = 'Consumer Access Policies';
+    title.textContent = 'Consumer Policies';
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
     const form = document.createElement('form');
     const enrollmentLabel = document.createElement('label');
-    enrollmentLabel.textContent = 'Enrolled Consumer Access';
+    enrollmentLabel.textContent = 'Enrolled Consumer';
     const enrollmentSelect = document.createElement('select');
     enrollmentLabel.append(enrollmentSelect);
     const provenance = document.createElement('dl');
@@ -49,7 +49,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
     let saving = false;
     /** @param {any} record */
     const contextKey = record => JSON.stringify([record.context.gate, record.context.account,
-        record.context.consumerAccess, record.context.office, record.context.desk]);
+        record.context.consumer, record.context.office, record.context.desk]);
     /** @param {HTMLElement} parent @param {string} label @param {string} value */
     const addDetail = (parent, label, value) => {
         const term = document.createElement('dt');
@@ -107,14 +107,14 @@ export function mountPolicyEditor({container, document, operations, operationNot
         records.forEach((record, index) => {
             const option = document.createElement('option');
             option.value = String(index);
-            option.textContent = `${record.officeLabel} · ${record.context.gate} · ${record.context.account} · ${record.context.consumerAccess}`;
+            option.textContent = `${record.officeLabel} · ${record.context.gate} · ${record.context.account} · ${record.context.consumer}`;
             option.selected = record === selected;
             enrollmentSelect.append(option);
         });
         if (!selected && records.length) {
             const placeholder = document.createElement('option');
             placeholder.value = '';
-            placeholder.textContent = 'Choose an enrolled Consumer Access';
+            placeholder.textContent = 'Choose an enrolled Consumer';
             placeholder.selected = true;
             enrollmentSelect.prepend(placeholder);
         }
@@ -136,7 +136,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
         form.hidden = false;
         addDetail(provenance, 'Gate', selected.context.gate);
         addDetail(provenance, 'Account', selected.context.account);
-        addDetail(provenance, 'Consumer Access', selected.context.consumerAccess);
+        addDetail(provenance, 'Consumer', selected.context.consumer);
         addDetail(provenance, 'Office', `${selected.officeLabel} (${selected.context.office})`);
         addDetail(provenance, 'Desk route', selected.context.desk);
         addDetail(provenance, 'Local enrollment', selected.enrollmentStatus);

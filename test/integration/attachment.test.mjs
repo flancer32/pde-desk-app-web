@@ -16,7 +16,8 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
         async attach(input) {events.push(input); attachments.push(input);},
         async bindOfficeKey(office, publicJwk) {events.push({bindOfficeKey:office,publicJwk}); attachments[0].officePublicJwk=publicJwk; return attachments[0].relationshipRevision ?? 0;},
         async trustGate(publicJwk,options) {const gate=await wire.thumbprint(publicJwk);trustCalls.push({publicJwk,options});gates.push({gate});gateOrigins.push({origin:options.origin,gate});return gate;},
-        openCommunication(d) {deliveries.push(d);}, closeCommunication(){},
+        openCommunication(d) {deliveries.push(d);}, closeCommunication(){}, drainOutbox(){return [];},
+        async synchronize(){return [];},
         async receive(compact) {if(compact==='bad') throw Error('invalid'); return 'signed-result';}};
     const bridge=installOfficeBridge({desk,identity,wire,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve});
     const port={postMessage(m){sent.push(m);},start(){},close(){}};
@@ -58,7 +59,10 @@ test('Person-approved, mutually authenticated attachment binds Office key before
     const bridge=subject.bridge;
     await subject.port.onmessage({data:{id:'one',content:'bad'}});
     assert.equal(subject.sent.at(-1).error,'Desk request rejected');
-    await subject.port.onmessage({data:{id:'two',content:'signed-request'}});
+    const gateIdentity = await wire.createIdentity(), gate=await wire.thumbprint(gateIdentity.publicJwk),
+        request = await wire.sign(wire.message('discovery.request', {gate,account:crypto.randomUUID(),office:subject.event.data.office,
+            consumer:crypto.randomUUID(),desk:'echo'}, {deskId:subject.desk.deskId}), gateIdentity);
+    await subject.port.onmessage({data:{id:'two',content:request}});
     assert.equal(subject.sent.at(-1).content,'signed-result'); bridge.close();
 });
 

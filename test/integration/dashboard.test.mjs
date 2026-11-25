@@ -20,9 +20,9 @@ test('Dashboard reader projects bounded owner-local facts and marks live observa
     const snapshot = {
         attachments:[{office:'office-id', desk:'echo', label:'Example Office', officePublicJwk:publicKey, defaultExposition:['call']}],
         gates:[{gate:'gate-id', publicJwk:publicKey}],
-        accesses:[
-            {gate:'gate-id', account:'account', consumerAccess:'access', office:'office-id', desk:'echo', attempt:'attempt', policy:['call'], removed:false},
-            {gate:'old-gate', account:'old-account', consumerAccess:'old-access', office:'old-office', desk:'echo', attempt:'old-attempt', policy:['call'], removed:true},
+        consumers:[
+            {gate:'gate-id', account:'account', consumer:'access', office:'office-id', desk:'echo', attempt:'attempt', policy:['call'], removed:false},
+            {gate:'old-gate', account:'old-account', consumer:'old-access', office:'old-office', desk:'echo', attempt:'old-attempt', policy:['call'], removed:true},
         ],
         privateKey:'must not escape', unrelatedRawStorage:{secret:'must not escape'},
     };
@@ -43,7 +43,7 @@ test('Dashboard reader projects bounded owner-local facts and marks live observa
         [{code:'call', description:'Transforms text'}]);
     assert.equal(Object.isFrozen(result), true);
     assert.equal(Object.isFrozen(result.operations[0].inputSchema), true);
-    assert.deepEqual(result.observations, {sessions:'unavailable', consumerAccess:'unavailable', invocations:'unavailable'});
+    assert.deepEqual(result.observations, {sessions:'unavailable', consumers:'unavailable', invocations:'unavailable'});
     assert.equal(JSON.stringify(result).includes('privateKey'), false);
     assert.equal(JSON.stringify(result).includes('unrelatedRawStorage'), false);
     assert.equal(JSON.stringify(result).includes('old-account'), false);

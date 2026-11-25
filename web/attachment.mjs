@@ -246,7 +246,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 (committed.relationshipRevision ?? 0) !== (expectedRelationshipRevision ?? 0))
                 throw Error('Office attachment changed before channel activation');
             const delivery = {office:m.office, desk:m.desk, communication:m.communication};
-        /** @type {any} */ const binding = {port, delivery,deskId:m.deskId,origin:event.origin,generation:++generation};
+        /** @type {any} */ const binding = {port, delivery,deskId:m.deskId,origin:event.origin,generation:++generation,
+            synchronized:new Set()};
             const previous = bindings.get(m.office);
             desk.openCommunication(delivery);
             bindings.set(m.office, binding);
@@ -262,10 +263,27 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 if (closed || bindings.get(m.office) !== binding || typeof value?.id !== 'string' ||
                     typeof value.content !== 'string' || ids.has(value.id) || ids.size >= 1024) return;
                 ids.add(value.id);
+                let content;
+                try {content = await desk.receive(value.content, delivery);}
+                catch {
+                    if (!closed && bindings.get(m.office) === binding) port.postMessage({id:value.id, error:'Desk request rejected'});
+                    return;
+                }
+                if (closed || bindings.get(m.office) !== binding) return;
                 try {
-                    const content = await desk.receive(value.content, delivery);
-                    if (!closed && bindings.get(m.office) === binding) port.postMessage({id:value.id, content});
-                } catch {if (!closed && bindings.get(m.office) === binding) port.postMessage({id:value.id, error:'Desk request rejected'});}
+                    if (content !== undefined) port.postMessage({id:value.id, content});
+                    for (const message of desk.drainOutbox(delivery)) sendWire(binding, message);
+                    const request = wire.inspect(value.content);
+                    const scope = {gate:request.context.gate, account:request.context.account,
+                        office:delivery.office, desk:delivery.desk};
+                    const key = JSON.stringify([scope.gate, scope.account]);
+                    if (!binding.synchronized.has(key)) {
+                        binding.synchronized.add(key);
+                        for (const message of await desk.synchronize(scope)) sendWire(binding, message);
+                    }
+                } catch {
+                    console.error('[PDE Desk] Authenticated Wire delivery failed');
+                }
             };
             port.postMessage({...transcriptValue, type:'pde.attached'});
             bindings.set(m.office, binding);
@@ -292,6 +310,32 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         if (acceptViewHello(event)) return;
         void accept(event);
     };
+    /** Send one Core-signed Policy snapshot on its exact current authenticated attachment. */
+    /** @param {{context:any;content:string}} input */
+    const sendPolicySnapshot = async ({context, content}) => {
+        const binding = bindings.get(context?.office);
+        if (!binding || binding.delivery.desk !== context.desk || closed)
+            throw Error('The selected Consumer has no current Desk channel');
+        if (!binding.synchronized.has(JSON.stringify([context.gate, context.account])))
+            throw Error('The selected Consumer has no authenticated Gate context on this channel');
+        const message = wire.inspect(content);
+        if (message.type !== 'policy.snapshot' || message.context.gate !== context.gate ||
+            message.context.account !== context.account || message.context.consumer !== context.consumer ||
+            message.context.office !== context.office || message.context.desk !== context.desk ||
+            message.body.deskId !== desk.deskId ||
+            (await wire.verify(content, identity.publicJwk)).type !== 'policy.snapshot')
+            throw Error('Desk Core returned a Policy snapshot for another context');
+        if (bindings.get(context.office) !== binding || closed)
+            throw Error('The Desk channel changed before Policy delivery');
+        sendWire(binding, content);
+    };
+    /** Relay signed Wire bytes unchanged, using their signed message ID as transport correlation. */
+    /** @param {any} binding @param {string} content */
+    const sendWire = (binding, content) => {
+        if (closed || bindings.get(binding.delivery.office) !== binding) throw Error('Desk channel is no longer current');
+        const message = wire.inspect(content);
+        binding.port.postMessage({id:message.id, content});
+    };
     windowObject.addEventListener('message', listener);
     windowObject.addEventListener('pagehide',()=>dropLaunches(),{once:true});
     const announce = () => {
@@ -299,7 +343,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             windowObject.parent.postMessage?.({type:'pde.desk.available'}, origin);
     };
     if (announceAvailability) announce();
-    return {close() {
+    return {sendPolicySnapshot, close() {
         closed = true; windowObject.removeEventListener('message', listener);
         dropLaunches();
         for (const {port, delivery} of bindings.values()) {desk.closeCommunication(delivery); port.close();}

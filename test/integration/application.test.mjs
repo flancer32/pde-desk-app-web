@@ -5,12 +5,12 @@ import {createContainer,createWire} from '../Runtime.mjs';
 test('DI resolves browser application composition and creates a Desk Core runtime', async()=>{
     const container = createContainer();
     container.enableTestMode();
-    const wire=createWire({crypto:globalThis.crypto}), identity={...await wire.createIdentity(),deskId:'desk-test'};
+    const wire=createWire({crypto:globalThis.crypto}), identity={...await wire.createIdentity(),deskId:crypto.randomUUID()};
     let attachedDesk;
     container.register('Pde_Desk_Web_Browser_storage__openInstallation', async()=>({identity, state:null, save:async()=>{}, close(){}}));
     container.register('Pde_Desk_Web_Browser_attachment__installOfficeBridge', ({desk})=>{
         attachedDesk = desk;
-        return {announceAvailability(){}, close(){}};
+        return {announceAvailability(){}, sendPolicySnapshot(){}, close(){}};
     });
 
     const application = await container.get('Pde_Desk_Web_Application$');
