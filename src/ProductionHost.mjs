@@ -12,7 +12,7 @@
 export default function ProductionHost({http,createHash,assetProvider,pipeline,staticHandler,sourceFactory,csp}) {
 /** @param {any} options @returns {Promise<any>} */
 async function startProduction(options = {}) {
-    const {application = 'pde-desk-web', release = 'unpackaged', host = '127.0.0.2', port = 4060,
+    const {application = 'pde-desk-web', release = 'unpackaged', host = '127.0.0.2', port = 4060,logPolicyRules={'*':'info'},
         publicOrigin, trustedOfficeOrigins = [], resourceCsp = {}, applicationAssets = new Map(), assets: suppliedAssets,
         document: suppliedDocument, cmsOwnsStaticHandler = false} = options;
     const origin = new URL(publicOrigin);
@@ -27,6 +27,7 @@ async function startProduction(options = {}) {
     if (assets.has('/')) throw Error('HTML document must be supplied separately from delivery assets');
     const dynamic = new Map(assets);
     dynamic.set('/pde/desk/desk-config.mjs',{body:'export default '+JSON.stringify({trustedOfficeOrigins}),type:'text/javascript; charset=utf-8'});
+    dynamic.set('/pde/desk/log-policy.mjs',{body:'export default '+JSON.stringify(logPolicyRules),type:'text/javascript; charset=utf-8'});
     const html = Buffer.from(suppliedDocument ?? []);
     if (!html.length) throw Error('Rendered Desk document is required');
     const markup = html.toString('utf8');

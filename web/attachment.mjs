@@ -262,15 +262,20 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 if (closed || bindings.get(m.office) !== binding || typeof value?.id !== 'string' ||
                     typeof value.content !== 'string') return;
                 let content;
-                let type='invalid';
-                try {type=wire.inspect(value.content).type;} catch {}
+                let type='invalid',messageId,invocationId,operation;
+                try {const request=wire.inspect(value.content);type=request.type;messageId=request.id;
+                    if(type==='invocation.request'){invocationId=request.body.invocation;operation=request.body.operation;}} catch {}
                 try {
                     content = await desk.receive(value.content, delivery);
                 }
                 catch(error) {
-                    log.error('Gate request was rejected by Desk.',{office:m.office,desk:m.desk,type,err:error});
+            const errorName=error instanceof Error&&/^[A-Za-z][A-Za-z0-9]*Error$/.test(error.name)?error.name:'Error';
+            const rawCode=typeof error==='object'&&error!==null&&'code' in error?error.code:undefined,
+                code=typeof rawCode==='string'&&/^[A-Z][A-Z0-9_]{0,63}$/.test(rawCode)?rawCode:undefined;
+                    log.error('Gate request was rejected by Desk.',{stage:'desk.receive',office:m.office,desk:m.desk,type,
+                        ...(messageId?{messageId}:{}),...(invocationId?{invocationId,operation}:{}),outcome:'rejected',errorName,...(code?{code}:{})});
                     if (!closed && bindings.get(m.office) === binding) port.postMessage({id:value.id,
-                        error:error instanceof Error ? error.message : 'Unknown Desk request failure'});
+                        error:'Desk request could not be completed'});
                     return;
                 }
                 if (closed || bindings.get(m.office) !== binding) return;

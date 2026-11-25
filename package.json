@@ -73,6 +73,7 @@
     "@teqfw/di": "latest",
     "@teqfw/web": "latest",
     "@teqfw/cli": "latest",
-    "@teqfw/cfg": "latest"
+    "@teqfw/cfg": "latest",
+    "@teqfw/log": "latest"
   }
 }

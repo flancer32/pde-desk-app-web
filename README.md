@@ -18,6 +18,8 @@ Desk Web is a reusable delivery and browser infrastructure package; a Resource h
 
 The loading handoff waits for local Runtime initialization, presentation readiness and completed mount. A Web Lock protects one owner per effective browser storage partition. SharedWorker discovery exposes only owner availability and ping; the separate Gate Trust View has a bounded protocol. Exact HTTPS origins and trusted Office ancestors are configured by the host; development uses explicit loopback origins. Presentation and capability availability do not authorize an Invocation. Browser acceptance, PWA installation and lifecycle recovery remain unqualified.
 
+The Desk browser uses the TeqFW Log Provider and applies the source rules passed as `logPolicyRules` to `startProduction` or `startDevelopment` before Core starts. The Resource host loads these rules through its normal `@teqfw/cfg` and `@teqfw/log` host Policy. Browser records are written to the browser console; for example, add `Pde_Desk_Core_Desk=debug` to the host's `etc/log.policy` to see Desk Discovery progress alongside warnings and errors.
+
 Install current declared npm and GitHub dependencies with `npm install`; lockfiles are not retained. Run `npm test` and `teqfw-platform .`; `npm run check:imports` rejects static imports, re-exports and runtime dynamic imports throughout `src/`.
 
 Authored implementation stays under `src/` and browser runtime `web/`. `src/{Assets,DevelopmentHost,ProductionHost}.mjs` are Node-only DI components; delivery integration verifies their composition paths.

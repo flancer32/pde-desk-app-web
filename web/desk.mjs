@@ -84,10 +84,16 @@ async function startDesk() {
         {prefix:'Pde_Desk_Web_Browser_', target:new URL('/pde/desk/', import.meta.url).href, defaultExt:'.mjs'},
         {prefix:'Pde_Desk_Core_', target:new URL('/pde/desk/core/src/', import.meta.url).href, defaultExt:'.mjs'},
         {prefix:'Pde_Wire_', target:new URL('/pde/desk/wire/src/', import.meta.url).href, defaultExt:'.mjs'},
+        {prefix:'TeqFw_Log_', target:new URL('/pde/desk/log/', import.meta.url).href, defaultExt:'.mjs'},
     ]});
     startupStage = 'initializing Desk installation and attachment listener';
     try {
         if (lifecycle.retired) return;
+        startupStage = 'loading Desk log policy';
+        const logger=await container.get('TeqFw_Log_Provider$');
+        const {default:logPolicyRules}=await import('/pde/desk/log-policy.mjs');
+        logger.policy.setRules(logPolicyRules);
+        startupStage = 'initializing Desk installation and attachment listener';
         const composition = await container.get('Pde_Desk_Web_Application$');
         if (lifecycle.retired) return;
         application = await lifecycle.acquire(() => composition.start({adapters, defaultExposition, trustedOfficeOrigins:config.trustedOfficeOrigins,

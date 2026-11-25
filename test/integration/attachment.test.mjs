@@ -7,7 +7,7 @@ const wire = createWire({crypto:globalThis.crypto});
 const transcript = (value, role) => new TextEncoder().encode(JSON.stringify(['pde.office-desk.attach.v1', role, value.office,
     value.desk, value.deskId, value.communication, value.nonceOffice, value.nonceDesk]));
 
-function setup({identity, officePublicJwk, approve = async () => true, prior = null}) {
+function setup({identity, officePublicJwk, approve = async () => true, prior = null,logger}) {
     const listeners=new Map(),parent = {}, events = [], deliveries = [], sent = [];
     /** @type {string[]} */ const received = [];
     const officeId='11111111-1111-4111-8111-111111111111';
@@ -19,7 +19,7 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
         async trustGate(publicJwk,options) {const gate=await wire.thumbprint(publicJwk);trustCalls.push({publicJwk,options});gates.push({gate});gateOrigins.push({origin:options.origin,gate});return gate;},
         openCommunication(d) {deliveries.push(d);}, closeCommunication(){},
         async receive(compact) {received.push(compact); if(compact==='bad') throw Error('invalid'); return 'signed-result';}};
-    const bridge=installOfficeBridge({desk,identity,wire,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve});
+    const bridge=installOfficeBridge({desk,identity,wire,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve,logger});
     /** @type {any} */ const port={postMessage(m){sent.push(m);},start(){},close(){}};
     const event={source:parent,origin:'https://office.test',ports:[port],data:{type:'pde.attach',office:officeId,desk:'echo',deskId:'11111111-1111-4111-8111-222222222222',
         label:'Echo',communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:officePublicJwk}};
@@ -47,7 +47,8 @@ async function approveChallenge(subject, officeIdentity, edit = value => value, 
 test('Person-approved, mutually authenticated attachment binds Office key before opening Desk channel',async()=>{
     const office=await wire.createIdentity(), deskIdentity=await wire.createIdentity();
     let approved;
-    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,approve:async value=>(approved=value,true)});
+    const records=[],logger={forSource(source){return {error(message,data){records.push({source,message,data});}};}};
+    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,approve:async value=>(approved=value,true),logger});
     // An untrusted origin cannot reach approval or Desk state.
     subject.receive({...subject.event,origin:'https://attacker.test'});
     await new Promise(resolve=>setImmediate(resolve));
@@ -58,7 +59,9 @@ test('Person-approved, mutually authenticated attachment binds Office key before
     assert.equal(subject.deliveries.length,1); assert.equal(subject.sent.at(-1).type,'pde.attached');
     const bridge=subject.bridge;
     await subject.port.onmessage({data:{id:'one',content:'bad'}});
-    assert.equal(subject.sent.at(-1).error,'invalid');
+    assert.equal(subject.sent.at(-1).error,'Desk request could not be completed');
+    assert.deepEqual(records,[{source:'Pde_Desk_Web_Attachment',message:'Gate request was rejected by Desk.',data:{stage:'desk.receive',
+        office:subject.event.data.office,desk:'echo',type:'invalid',outcome:'rejected',errorName:'Error'}}]);
     const gateIdentity = await wire.createIdentity(), gate=await wire.thumbprint(gateIdentity.publicJwk),
         request = await wire.sign(wire.message('discovery.request', {gate,account:crypto.randomUUID(),office:subject.event.data.office,
             consumer:crypto.randomUUID(),desk:'echo'}, {deskId:subject.desk.deskId}), gateIdentity);

@@ -12,7 +12,7 @@
 export default function DevelopmentHost({http,createHash,assetProvider,pipeline,staticHandler,sourceFactory,csp}) {
 /** @param {any} options @returns {Promise<any>} */
 async function startDevelopment(options = {}) {
-    const {host = '127.0.0.1', port = 0, applicationAssets = new Map(), trustedOfficeOrigins = [], resourceCsp = {}, assets: suppliedAssets,
+    const {host = '127.0.0.1', port = 0, applicationAssets = new Map(), trustedOfficeOrigins = [], resourceCsp = {},logPolicyRules={'*':'info'}, assets: suppliedAssets,
         document: suppliedDocument, cmsOwnsStaticHandler = false} = options;
     if (!['127.0.0.1','127.0.0.2','::1'].includes(host) || !Number.isInteger(port) || port < 0 || port > 65535)
         throw Error('Development delivery requires loopback host and a valid port');
@@ -25,6 +25,7 @@ async function startDevelopment(options = {}) {
     if (assets.has('/')) throw Error('HTML document must be supplied separately from delivery assets');
     const dynamic = new Map(assets);
     dynamic.set('/pde/desk/desk-config.mjs',{body:'export default '+JSON.stringify({trustedOfficeOrigins}),type:'text/javascript; charset=utf-8'});
+    dynamic.set('/pde/desk/log-policy.mjs',{body:'export default '+JSON.stringify(logPolicyRules),type:'text/javascript; charset=utf-8'});
     const html = Buffer.from(suppliedDocument ?? []);
     if (!html.length) throw Error('Rendered Desk document is required');
     const markup = html.toString('utf8');

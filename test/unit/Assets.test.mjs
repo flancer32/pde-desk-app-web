@@ -37,5 +37,5 @@ test('Desk static source inventory contains assets only, without an HTML documen
  const provider=Assets({readFile:async()=>Buffer.from('ok'),path,fileURLToPath,findPackageJSON:()=>'/package/package.json'});
  const sourceFactory={create:options=>options};
  const standard=provider.staticSources(sourceFactory);
- assert.deepEqual(standard.map(source=>source.prefix),['/pde/desk/src/','/pde/desk/core/src/','/pde/desk/wire/src/','/pde/desk/di/']);
+ assert.deepEqual(standard.map(source=>source.prefix),['/pde/desk/src/','/pde/desk/core/src/','/pde/desk/wire/src/','/pde/desk/log/','/pde/desk/di/']);
 });

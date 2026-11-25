@@ -1,6 +1,6 @@
 /** Browser composition owns persistence and channel capabilities; Core owns all PDE decisions. */
 /** @param {any} deps */
-export function createDeskApplication({openInstallation, installOfficeBridge}) {
+export function createDeskApplication({openInstallation, installOfficeBridge,logger}) {
     /** Acquire the installation lock before reading or creating its IndexedDB record. @param {any} lockManager @returns {Promise<any>} */
     async function acquireOwner(lockManager) {
         if (!lockManager || typeof lockManager.request!=='function') throw Error('Desk installation ownership unavailable');
@@ -29,7 +29,7 @@ export function createDeskApplication({openInstallation, installOfficeBridge}) {
         /** @type {any} */ let bridge;
         try {
             installation = storage ?? await openInstallation({wire});
-            const desk = createDesk({wire})({identity: installation.identity, adapters, defaultExposition,
+            const desk = createDesk({wire})({identity: installation.identity, adapters, defaultExposition,logger,
                 state: installation.state, save: (/** @type {any} */ state) => installation.save(state), allowArguments});
             bridge = installOfficeBridge({desk, identity:installation.identity, wire, windowObject, trustedOfficeOrigins,
                 approveAttachment, announceAvailability});

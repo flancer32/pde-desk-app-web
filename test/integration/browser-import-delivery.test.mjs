@@ -8,6 +8,7 @@ import {parse} from 'acorn';
 import Assets from '../../src/Assets.mjs';
 
 const provider = Assets({readFile,path,fileURLToPath,findPackageJSON});
+const hostModules=new Set(['/pde/desk/log-policy.mjs','/pde/desk/desk-config.mjs']);
 
 function localDependencies(source, filename) {
     const tree = parse(source, {ecmaVersion:'latest',sourceType:'module'});
@@ -55,6 +56,9 @@ test('every local browser module URL in the shared import graph is delivered', a
         }
         return false;
     }
+    const logSource=staticSources.find(source=>source.prefix==='/pde/desk/log/');
+    assert.ok(logSource,'Desk has a static delivery namespace for the TeqFW Log Provider');
+    await readFile(path.join(logSource.root,'Provider.mjs'));
     while (pending.length) {
         const url = pending.pop();
         if (visited.has(url)) continue;
@@ -63,7 +67,8 @@ test('every local browser module URL in the shared import graph is delivered', a
         assert.ok(asset,`${url} has an HTTP delivery path`);
         for (const importedUrl of localDependencies(asset.body.toString('utf8'),url)) {
             const isDeliveredStatically = !assets.has(importedUrl) && await hasStaticDelivery(importedUrl);
-            assert.ok(importedUrl === '/own/application.mjs' || assets.has(importedUrl) || isDeliveredStatically,`${url} imports unresolved local module URL ${importedUrl}`);
+            assert.ok(hostModules.has(importedUrl)||importedUrl === '/own/application.mjs' || assets.has(importedUrl) || isDeliveredStatically,
+                `${url} imports unresolved local module URL ${importedUrl}`);
             if (assets.has(importedUrl) && importedUrl.endsWith('.mjs')) pending.push(importedUrl);
         }
     }

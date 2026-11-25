@@ -16,6 +16,7 @@ function staticSources(sourceFactory) {
         sourceFactory.create({root:ownRoot,prefix:'/pde/desk/src/',allow:{'.':['.']}}),
         sourceFactory.create({root:path.join(packageRoot('@flancer32/pde-desk-core'),'src'),prefix:'/pde/desk/core/src/',allow:{'.':['.']}}),
         sourceFactory.create({root:path.join(packageRoot('@flancer32/pde-wire'),'src'),prefix:'/pde/desk/wire/src/',allow:{'.':['.']}}),
+        sourceFactory.create({root:path.join(packageRoot('@teqfw/log'),'src'),prefix:'/pde/desk/log/',allow:{'.':['.']}}),
         sourceFactory.create({root:path.join(packageRoot('@teqfw/di'),'dist'),prefix:'/pde/desk/di/',allow:{'.':['esm.js']}}),
     ];
 }
