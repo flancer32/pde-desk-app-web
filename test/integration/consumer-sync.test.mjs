@@ -28,7 +28,7 @@ test('current Desk Core rejects version-3 stored state without mutating it', asy
     assert.deepEqual(legacyState.accesses, []);
 });
 
-test('authenticated host relays enrollment, live Discovery, Invocation and scoped deletion without Policy synchronization', async() => {
+test('authenticated host relays on-demand Discovery, Invocation and scoped deletion without Policy synchronization', async() => {
     const wire = createWire({crypto:globalThis.crypto});
     const deskIdentity = {...await wire.createIdentity(), deskId:crypto.randomUUID()};
     const officeIdentity = await wire.createIdentity();
@@ -95,11 +95,12 @@ test('authenticated host relays enrollment, live Discovery, Invocation and scope
 
     try {
         await attach();
-        const firstEnrollment = await send('consumer.enroll', firstConsumer, {attempt:'first', deskId:deskIdentity.deskId});
-        const enrollmentResult = await signedFromDesk('consumer.enrolled');
-        assert.equal(enrollmentResult.body.enrolled, true);
-        assert.equal(enrollmentResult.replyTo, wire.inspect(firstEnrollment.signed).id);
-        const correlatedReply = sent.find(value => value.id === firstEnrollment.id);
+        const firstDiscovery = await send('discovery.request', firstConsumer, {deskId:deskIdentity.deskId});
+        const discoveryResult = await signedFromDesk('discovery.result');
+        assert.equal(discoveryResult.body.ok, true);
+        assert.deepEqual(discoveryResult.body.operations.map(item => item.code), ['read']);
+        assert.equal(discoveryResult.replyTo, wire.inspect(firstDiscovery.signed).id);
+        const correlatedReply = sent.find(value => value.id === firstDiscovery.id);
         assert.equal(typeof correlatedReply?.content, 'string', 'the signed result reuses the incoming transport correlation');
         assert.equal(sent.some(value => value.content && ['policy.snapshot','consumer.inventory.request'].includes(wire.inspect(value.content).type)), false);
         assert.ok(sent.filter(value => value.content).every(value => typeof value.content === 'string'), 'signed payloads remain compact strings');
@@ -131,12 +132,12 @@ test('authenticated host relays enrollment, live Discovery, Invocation and scope
         assert.equal(wire.inspect(liveDiscovery.signed).type, 'discovery.request');
         assert.equal(sent.some(value => value.content && wire.inspect(value.content).type === 'policy.snapshot'), false,
             'local edits do not send a cached Policy snapshot');
-        await send('consumer.enroll', firstConsumer, {attempt:'repeat', deskId:deskIdentity.deskId});
+        await send('discovery.request', firstConsumer, {deskId:deskIdentity.deskId});
         assert.deepEqual(desk.listConsumerPolicies().find((/** @type {any} */ item) => item.context.consumer === firstConsumer).policy, [],
-            'repeat enrollment preserves the Desk-owned Policy');
+            'repeated Discovery preserves the Desk-owned Policy');
 
-        await send('consumer.enroll', secondConsumer, {attempt:'second', deskId:deskIdentity.deskId});
-        assert.equal(desk.listConsumerPolicies().length, 2, 'each enrollment retains its local Consumer Policy');
+        await send('discovery.request', secondConsumer, {deskId:deskIdentity.deskId});
+        assert.equal(desk.listConsumerPolicies().length, 2, 'each Consumer gets its own local Policy on first request');
 
         listener({source:parent, origin:'https://office.test', data:{type:'pde.channel.close', office,
             desk:deskRoute, deskId:deskIdentity.deskId, communication:currentCommunication}});

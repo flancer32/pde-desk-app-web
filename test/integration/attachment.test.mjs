@@ -59,6 +59,7 @@ test('Person-approved, mutually authenticated attachment binds Office key before
     const bridge=subject.bridge;
     await subject.port.onmessage({data:{id:'one',content:'bad'}});
     assert.equal(subject.sent.at(-1).error,'Desk request rejected');
+    assert.equal(subject.sent.at(-1).reason,'invalid');
     const gateIdentity = await wire.createIdentity(), gate=await wire.thumbprint(gateIdentity.publicJwk),
         request = await wire.sign(wire.message('discovery.request', {gate,account:crypto.randomUUID(),office:subject.event.data.office,
             consumer:crypto.randomUUID(),desk:'echo'}, {deskId:subject.desk.deskId}), gateIdentity);

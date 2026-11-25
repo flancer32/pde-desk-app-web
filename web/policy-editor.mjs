@@ -14,10 +14,10 @@ export function mountPolicyEditor({container, document, operations, operationNot
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
     const form = document.createElement('form');
-    const enrollmentLabel = document.createElement('label');
-    enrollmentLabel.textContent = 'Enrolled Consumer';
-    const enrollmentSelect = document.createElement('select');
-    enrollmentLabel.append(enrollmentSelect);
+    const consumerLabel = document.createElement('label');
+    consumerLabel.textContent = 'Consumer relationship';
+    const consumerSelect = document.createElement('select');
+    consumerLabel.append(consumerSelect);
     const provenance = document.createElement('dl');
     const currentHeading = document.createElement('h3');
     currentHeading.textContent = 'Current saved Policy';
@@ -31,18 +31,18 @@ export function mountPolicyEditor({container, document, operations, operationNot
     const buttons = document.createElement('div');
     const all = document.createElement('button');
     all.type = 'button';
-    all.textContent = 'Select all Operations for this enrollment';
+    all.textContent = 'Select all Operations for this Consumer';
     const clear = document.createElement('button');
     clear.type = 'button';
-    clear.textContent = 'Clear all for this enrollment';
+    clear.textContent = 'Clear all for this Consumer';
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.textContent = 'Remove local enrollment';
+    remove.textContent = 'Remove local Consumer relationship';
     const save = document.createElement('button');
     save.type = 'submit';
     save.textContent = 'Confirm and save Policy';
     buttons.append(all, clear, remove, save);
-    form.append(enrollmentLabel, provenance, currentHeading, currentList, operationsHeading, operationList, buttons, stagedHeading, stagedList);
+    form.append(consumerLabel, provenance, currentHeading, currentList, operationsHeading, operationList, buttons, stagedHeading, stagedList);
     root.append(title, status, form);
     container.append(root);
 
@@ -106,23 +106,23 @@ export function mountPolicyEditor({container, document, operations, operationNot
         checkboxes.set(operation.code, checkbox);
     }
     const render = () => {
-        enrollmentSelect.replaceChildren();
+        consumerSelect.replaceChildren();
         provenance.replaceChildren();
         records.forEach((record, index) => {
             const option = document.createElement('option');
             option.value = String(index);
             option.textContent = `${record.officeLabel} · ${record.context.gate} · ${record.context.account} · ${record.context.consumer}`;
             option.selected = record === selected;
-            enrollmentSelect.append(option);
+            consumerSelect.append(option);
         });
         if (!selected && records.length) {
             const placeholder = document.createElement('option');
             placeholder.value = '';
-            placeholder.textContent = 'Choose an enrolled Consumer';
+            placeholder.textContent = 'Choose a Consumer relationship';
             placeholder.selected = true;
-            enrollmentSelect.prepend(placeholder);
+            consumerSelect.prepend(placeholder);
         }
-        enrollmentSelect.disabled = !stateAvailable || saving || records.length === 0;
+        consumerSelect.disabled = !stateAvailable || saving || records.length === 0;
         const available = Boolean(selected) && stateAvailable && !saving;
         all.disabled = !available;
         clear.disabled = !available;
@@ -144,7 +144,6 @@ export function mountPolicyEditor({container, document, operations, operationNot
         addDetail(provenance, 'Consumer', selected.context.consumer);
         addDetail(provenance, 'Office', `${selected.officeLabel} (${selected.context.office})`);
         addDetail(provenance, 'Desk route', selected.context.desk);
-        addDetail(provenance, 'Local enrollment', selected.enrollmentStatus);
         addDetail(provenance, 'Gate OAuth activity', selected.gateOAuthStatus);
         if (stateAvailable) renderCodes(selected.policy, currentList);
         else {
@@ -163,9 +162,9 @@ export function mountPolicyEditor({container, document, operations, operationNot
             stateAvailable = true;
             selected = records.find(record => contextKey(record) === previousKey) ?? (previousKey ? null : selectFirst ? records[0] : null);
             staged = selected ? keepDraft && contextKey(selected) === previousKey ? previousDraft : [...selected.policy] : previousDraft;
-            status.textContent = selected ? 'Local enrollment state refreshed.'
-                : records.length ? 'The previous enrollment is unavailable. Choose an enrollment to continue.'
-                    : 'No locally enrolled Consumer Access records are available.';
+            status.textContent = selected ? 'Local Consumer relationships refreshed.'
+                : records.length ? 'The previous Consumer relationship is unavailable. Choose a Consumer to continue.'
+                    : 'No local Consumer relationships are available.';
         } catch {
             stateAvailable = false;
             status.textContent = 'Policy state is unavailable from the active Desk Runtime Owner.';
@@ -173,21 +172,21 @@ export function mountPolicyEditor({container, document, operations, operationNot
         render();
         return {available:stateAvailable, selected};
     };
-    enrollmentSelect.addEventListener('change', () => {
-        selected = enrollmentSelect.value === '' ? null : records[Number(enrollmentSelect.value)] ?? null;
+    consumerSelect.addEventListener('change', () => {
+        selected = consumerSelect.value === '' ? null : records[Number(consumerSelect.value)] ?? null;
         staged = selected ? [...selected.policy] : [];
-        status.textContent = selected ? 'Review the selected enrollment and Operations before saving.'
-            : 'Choose an enrolled Consumer Access to review its Policy.';
+        status.textContent = selected ? 'Review the selected Consumer Policy and Operations before saving.'
+            : 'Choose a Consumer relationship Access to review its Policy.';
         render();
     });
     all.addEventListener('click', () => {
         staged = operations.map(operation => operation.code).sort();
-        status.textContent = 'All Operations for this selected enrollment are staged locally and have not been saved.';
+        status.textContent = 'All Operations for this Consumer are staged locally and have not been saved.';
         render();
     });
     clear.addEventListener('click', () => {
         staged = [];
-        status.textContent = 'No Operations for this selected enrollment are staged locally and have not been saved.';
+        status.textContent = 'No Operations for this Consumer are staged locally and have not been saved.';
         render();
     });
     remove.addEventListener('click', async () => {
@@ -195,15 +194,15 @@ export function mountPolicyEditor({container, document, operations, operationNot
             typeof confirmRemoval !== 'function' || !confirmRemoval(selected.context)) return;
         const target=selected;
         saving=true;
-        status.textContent='Removing the selected local enrollment…';
+        status.textContent='Removing the local Consumer relationship…';
         render();
         try {
             await removePolicy(target.context);
             await refresh({selectFirst:false});
-            status.textContent='Enrollment removed locally. Gate may still retain its Consumer authority.';
+            status.textContent='Consumer relationship removed locally. Gate may still retain its authority.';
         } catch {
             await refresh({selectFirst:false,preserveStaged:true});
-            status.textContent='Local removal failed or is unconfirmed. Review the current enrollment list before retrying.';
+            status.textContent='Local removal failed or is unconfirmed. Review the current Consumer list before retrying.';
         } finally {
             saving=false;
             render();
@@ -235,7 +234,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
             } else {
                 const current = records.find(record => contextKey(record) === contextKey(target));
                 if (!current) {
-                    status.textContent = 'The selected enrollment is no longer available. Its staged edits remain isolated; choose another enrollment deliberately.';
+                    status.textContent = 'The selected Consumer is no longer available. Its staged edits remain isolated; choose another Consumer deliberately.';
                 } else if (sameCodes(current.policy, submitted)) {
                     status.textContent = 'Save result is unconfirmed. The current Policy matches the staged edits; review the state before any deliberate retry.';
                 } else if (!sameCodes(current.policy, target.policy)) {

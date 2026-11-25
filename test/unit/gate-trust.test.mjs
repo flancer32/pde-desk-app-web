@@ -26,7 +26,8 @@ test('Desk verifies Gate publisher evidence bound to the active Office, Desk and
         identityUrl:origin+'/api/publisher/identity',fingerprint:value.gate.id});
     await assert.rejects(verifyGateDeskTrustEvidence({...value,expected:{...expected,officeId:deskId},wire,now:value.now}),/context invalid/);
     await assert.rejects(verifyGateDeskTrustEvidence({...value,expected:{...expected,origin:'https://other-gate.example'},wire,now:value.now}),/context invalid/);
-    await assert.rejects(verifyGateDeskTrustEvidence({...value,proof:{...value.proof,attempt:expected.attempt.slice(0,-1)+'A'},expected,wire,now:value.now}),
+    const substitutedAttempt=(expected.attempt[0]==='A'?'B':'A')+expected.attempt.slice(1);
+    await assert.rejects(verifyGateDeskTrustEvidence({...value,proof:{...value.proof,attempt:substitutedAttempt},expected,wire,now:value.now}),
         /context invalid|signature failed/);
     await assert.rejects(verifyGateDeskTrustEvidence({...value,expected,wire,now:value.proof.expiresAt}),/expired/);
 });

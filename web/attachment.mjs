@@ -264,14 +264,13 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 let content;
                 let type='invalid';
                 try {type=wire.inspect(value.content).type;} catch {}
-                if (type==='consumer.enroll') log.info('Gate Consumer enrollment received.',{office:m.office,desk:m.desk});
                 try {
                     content = await desk.receive(value.content, delivery);
-                    if (type==='consumer.enroll') log.info('Gate Consumer enrollment completed.',{office:m.office,desk:m.desk});
                 }
                 catch(error) {
                     log.error('Gate request was rejected by Desk.',{office:m.office,desk:m.desk,type,err:error});
-                    if (!closed && bindings.get(m.office) === binding) port.postMessage({id:value.id, error:'Desk request rejected'});
+                    if (!closed && bindings.get(m.office) === binding) port.postMessage({id:value.id, error:'Desk request rejected',
+                        reason:error instanceof Error ? error.message : 'Unknown Desk request failure'});
                     return;
                 }
                 if (closed || bindings.get(m.office) !== binding) return;

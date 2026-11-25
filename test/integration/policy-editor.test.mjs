@@ -39,50 +39,50 @@ const document = {
 /** @param {Element} element @returns {Element[]} */
 const descendants = element => [element, ...element.children.flatMap(child => child instanceof Element ? descendants(child) : [])];
 
-const enrollments = [
+const consumers = [
     {context:{deskId:'desk-id',gate:'gate-a',account:'account-a',consumer:'access-a',office:'office-a',desk:'desk'},
-        officeLabel:'Office A',enrollmentStatus:'enrolled',gateOAuthStatus:'unknown',policy:['read']},
+        officeLabel:'Office A',gateOAuthStatus:'unknown',policy:['read']},
     {context:{deskId:'desk-id',gate:'gate-b',account:'account-b',consumer:'access-b',office:'office-b',desk:'desk'},
-        officeLabel:'Office B',enrollmentStatus:'enrolled',gateOAuthStatus:'unknown',policy:[]},
+        officeLabel:'Office B',gateOAuthStatus:'unknown',policy:[]},
 ];
 const operations = [{code:'read',description:'Read a record.'},{code:'send',description:'Send a message.'}];
 
 test('Desk administration can manually remove a stale local Consumer relationship',async()=>{
-    let records=[enrollments[0]],removed;
+    let records=[consumers[0]],removed;
     const container=new Element('main');
     const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),operations,
         listPolicies:()=>records,confirmRemoval:()=>true,
         removePolicy:async context=>{removed=context;records=[];}});
     await editor.ready;
-    const button=descendants(container).find(item=>item.tag==='button'&&item.textContent==='Remove local enrollment');
+    const button=descendants(container).find(item=>item.tag==='button'&&item.textContent==='Remove local Consumer relationship');
     assert.ok(button);
     await button.dispatch('click');
-    assert.deepEqual(removed,enrollments[0].context);
+    assert.deepEqual(removed,consumers[0].context);
     assert.match(descendants(container).find(item=>item.attributes.role==='status')?.textContent??'',/removed locally/);
 });
 
-test('Policy editor defaults to saved codes and saves Select all only for the selected enrollment', async() => {
+test('Policy editor defaults to saved codes and saves Select all only for the selected Consumer', async() => {
     /** @type {any[]} */ const calls = [];
     const container = new Element('main');
     const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations, operationNotes:{send:'This sends a message.'},
-        listPolicies:() => enrollments,
+        listPolicies:() => consumers,
         savePolicy:async input => {calls.push(input); return {status:'saved', operationCodes:[...input.codes]};}});
     await editor.ready;
     const tree = descendants(container);
     const checks = tree.filter(item => item.tag === 'input');
     assert.deepEqual(checks.map(item => [item.value, item.checked]), [['read', true], ['send', false]]);
     const buttons = tree.filter(item => item.tag === 'button');
-    buttons.find(item => item.textContent === 'Select all Operations for this enrollment')?.dispatch('click');
+    buttons.find(item => item.textContent === 'Select all Operations for this Consumer')?.dispatch('click');
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
-    const clear = buttons.find(item => item.textContent === 'Clear all for this enrollment');
+    const clear = buttons.find(item => item.textContent === 'Clear all for this Consumer');
     clear?.dispatch('click');
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, false]);
-    buttons.find(item => item.textContent === 'Select all Operations for this enrollment')?.dispatch('click');
+    buttons.find(item => item.textContent === 'Select all Operations for this Consumer')?.dispatch('click');
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
     const form = descendants(container).find(item => item.tag === 'form');
     assert.ok(form);
     await form.dispatch('submit');
-    assert.deepEqual(calls, [{context:enrollments[0].context, expected:['read'], codes:['read','send']}]);
+    assert.deepEqual(calls, [{context:consumers[0].context, expected:['read'], codes:['read','send']}]);
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /saved by the Desk Runtime Owner/);
 });
 
@@ -90,7 +90,7 @@ test('Operation selection preserves focused checkbox nodes and keyboard editing 
     const container = new Element('main');
     /** @type {any[]} */ const saves = [];
     const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
-        listPolicies:() => enrollments,
+        listPolicies:() => consumers,
         savePolicy:async input => {saves.push(input); return {status:'saved', operationCodes:[...input.codes]};}});
     await editor.ready;
     const checks = descendants(container).filter(item => item.tag === 'input');
@@ -117,13 +117,13 @@ test('confirmed stale Policy refresh keeps the submitted draft for deliberate co
     const container = new Element('main');
     let reads = 0;
     /** @type {any[]} */ const saves = [];
-    const changed = {...enrollments[0], policy:['send']};
+    const changed = {...consumers[0], policy:['send']};
     const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
-        listPolicies:() => reads++ === 0 ? enrollments : [changed, enrollments[1]],
+        listPolicies:() => reads++ === 0 ? consumers : [changed, consumers[1]],
         savePolicy:async input => {saves.push(input); if (saves.length === 1) throw Error('arbitrary persistence message'); return {status:'saved', operationCodes:[...input.codes]};}});
     await editor.ready;
     const tree = descendants(container);
-    tree.find(item => item.tag === 'button' && item.textContent === 'Select all Operations for this enrollment')?.dispatch('click');
+    tree.find(item => item.tag === 'button' && item.textContent === 'Select all Operations for this Consumer')?.dispatch('click');
     await descendants(container).find(item => item.tag === 'form')?.dispatch('submit');
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /Policy changed/);
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
@@ -132,12 +132,12 @@ test('confirmed stale Policy refresh keeps the submitted draft for deliberate co
     assert.deepEqual(saves.map(input => input.expected), [['read'], ['send']]);
 });
 
-test('removed enrollment requires deliberate selection and does not transfer its draft', async() => {
+test('removed Consumer requires deliberate selection and does not transfer its draft', async() => {
     const container = new Element('main');
     let reads = 0;
     /** @type {any[]} */ const saves = [];
     const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
-        listPolicies:() => reads++ === 0 ? enrollments : [enrollments[1]],
+        listPolicies:() => reads++ === 0 ? consumers : [consumers[1]],
         savePolicy:async input => {saves.push(input); throw Error('conditional update rejected');}});
     await editor.ready;
     descendants(container).filter(item => item.tag === 'input')[1].checked = true;
@@ -162,11 +162,11 @@ test('removed enrollment requires deliberate selection and does not transfer its
 test('a matching refreshed Policy does not turn a lost save acknowledgment into confirmed success', async() => {
     const container = new Element('main');
     let reads = 0;
-    let current = enrollments;
+    let current = consumers;
     const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
         listPolicies:() => reads++ === 0 ? current : current,
         savePolicy:async input => {
-            current = [{...enrollments[0], policy:[...input.codes]}, enrollments[1]];
+            current = [{...consumers[0], policy:[...input.codes]}, consumers[1]];
             throw Error('acknowledgment lost');
         }});
     await editor.ready;
@@ -183,7 +183,7 @@ test('persistence failure and unavailable refresh report only observed state and
     let reads = 0;
     let available = true;
     const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
-        listPolicies:() => {reads++; if (!available) throw Error('runtime unavailable'); return enrollments;},
+        listPolicies:() => {reads++; if (!available) throw Error('runtime unavailable'); return consumers;},
         savePolicy:async() => {throw Error('database unavailable');}});
     await editor.ready;
     const send = descendants(container).filter(item => item.tag === 'input')[1];

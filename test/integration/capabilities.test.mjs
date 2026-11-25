@@ -13,7 +13,7 @@ function fixture({embedded = false} = {}) {
         snapshot:() => ({attachments:[], gates:[], consumers:[]}),
         trustGate:async key => {calls.gate.push(key); return 'gate-id';},
         listConsumerPolicies:() => {calls.policyReads++; return [{context:{deskId:'desk-id',gate:'gate-id',account:'account-id',
-            consumer:'consumer-id',office:'office-id',desk:'desk'},officeLabel:'Office',enrollmentStatus:'enrolled',
+            consumer:'consumer-id',office:'office-id',desk:'desk'},officeLabel:'Office',
         gateOAuthStatus:'unknown',policy:['call']}];},
         updateConsumerPolicy:async(context, expected, codes) => {calls.policies.push({context,expected,codes});}};
     const presentationWindow = {documentToken:embedded ? {} : null, renewChannel:() => {calls.reset++; return true;}};
