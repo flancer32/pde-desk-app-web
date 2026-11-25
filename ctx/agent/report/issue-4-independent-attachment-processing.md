@@ -3,7 +3,7 @@
 - Path: `ctx/agent/report/issue-4-independent-attachment-processing.md`
 - Date: `2026-11-25`
 - Issue: https://github.com/flancer32/pde-desk-app-web/issues/4
-- Status: Implementation and local verification complete; commit, push, issue update/closure and Telegram handoff are pending.
+- Status: Implemented, verified and pushed in commit `d23f26dd8512e7b102a23b4f7165f216b675449a`.
 
 ## Decision and Plan
 
@@ -13,7 +13,7 @@ Issue #4 belongs to this repository: the affected host is `web/attachment.mjs`, 
 2. Verify sustained traffic and previously seen transport IDs using a controlled host fixture; verify independent same-Consumer/same-Operation Invocation progress and out-of-order correlation through the installed Desk Core and Wire v4.
 3. Preserve and rerun enrollment, inventory, reconnect snapshots, refresh, deletion and current-channel checks.
 4. Update accepted architecture context, implementation verification notes and package user documentation.
-5. Run focused and package checks, record limits, then commit/push and report delivery in the issue and Agents Info Telegram chat.
+5. Run focused and package checks, record limits, commit/push, and report delivery in the issue and Agents Info Telegram chat.
 
 ## Changes
 
@@ -33,6 +33,7 @@ Issue #4 belongs to this repository: the affected host is `web/attachment.mjs`, 
 - [x] User-facing package documentation and accepted architecture/verification context updated.
 - [x] `npm test`: passed, 77 tests; includes ESM validation and import checks.
 - [x] `npm run check:context`: passed with 0 errors and 4 link-anchor validation warnings.
+- [x] Changes committed and pushed to `main` in `d23f26dd8512e7b102a23b4f7165f216b675449a`.
 - [ ] `npm run typecheck`: not clean. The command reports package, dependency and test typing diagnostics; no diagnostics point to `web/attachment.mjs` or the changed Consumer synchronization test. This manual check is not an ordinary project gate per `ctx/docs/code/testing.md`.
 - [ ] `npm run check:platform`: not clean because it reports two orphan unit-test mappings (`test/unit/gate-trust.test.mjs` and `test/unit/resource-application.test.mjs`); neither concerns the changed host contract.
 - [ ] Live Gate→Office→Desk→Resource browser acceptance and downstream Echo integration were not run. No live Telegram transport or downstream Telegram Consumer behavior was tested.
