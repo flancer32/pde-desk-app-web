@@ -23,7 +23,7 @@ export function createDeskApplication({openInstallation, installOfficeBridge,log
     /** @param {any} options */
     return async function create({wire, createDesk, adapters, defaultExposition = [], allowArguments,
         storage, windowObject = window, lockManager=windowObject.navigator?.locks, trustedOfficeOrigins = [], approveAttachment,
-        announceAvailability = true}) {
+        announceAvailability = true,logger}) {
         const owner=await acquireOwner(lockManager);
         /** @type {any} */ let installation;
         /** @type {any} */ let bridge;
