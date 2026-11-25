@@ -269,8 +269,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 }
                 catch(error) {
                     log.error('Gate request was rejected by Desk.',{office:m.office,desk:m.desk,type,err:error});
-                    if (!closed && bindings.get(m.office) === binding) port.postMessage({id:value.id, error:'Desk request rejected',
-                        reason:error instanceof Error ? error.message : 'Unknown Desk request failure'});
+                    if (!closed && bindings.get(m.office) === binding) port.postMessage({id:value.id,
+                        error:error instanceof Error ? error.message : 'Unknown Desk request failure'});
                     return;
                 }
                 if (closed || bindings.get(m.office) !== binding) return;
