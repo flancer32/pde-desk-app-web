@@ -14,6 +14,10 @@
 
 `npm run typecheck` is available separately for manual investigation and is not an ordinary CI gate. Its current diagnostics include project code and source contracts from installed dependencies; resolve them at their owning package boundaries.
 
+## Diagnostic execution acceptance
+
+Apply the [canonical diagnostic and test visibility contract](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/verification-and-compatibility.md#diagnostic-execution-and-test-visibility) to Desk receipt, admission, Resource handoff, state and failure. A deliberately rejected request must expose its useful safe local cause to the assembled browser test, even if Office receives a generic response; use existing correlation identifiers and preserve execution uncertainty. Cover relevant frames/workers and failure output, test source filtering through the actual host configuration, and record baseline failure before implementation. Document how to inspect Desk-local browser output. These are target expectations, not a claim of current conformance.
+
 ## Verification Target Boundary
 
 Keep executable test organization, framework conventions, fixtures, and isolation at the code level. A durable specification under `ctx/docs/verification/` states its primary declared target, observable expectation, applicability, interpretation limits, and blind spots. Distinguish project health checks from product verification; use the project-specific scope and limits above and the `adsm-ctx` testing and verification guidance.
