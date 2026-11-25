@@ -3,10 +3,11 @@ import {verifyGateDeskTrustEvidence} from './gate-trust.mjs';
 /** Attachments authenticate both browser installations before opening the Core channel. */
 /** @param {any} options */
 export function installOfficeBridge({desk, identity, wire, windowObject = window, trustedOfficeOrigins = [], approveAttachment,
-    crypto = globalThis.crypto, proofTimeoutMs = 150000, announceAvailability = true}) {
+    crypto = globalThis.crypto, proofTimeoutMs = 150000, announceAvailability = true, logger}) {
     if (typeof approveAttachment !== 'function' || !identity?.privateKey || identity.publicJwk?.kty !== 'OKP' ||
         identity.publicJwk?.crv !== 'Ed25519' || typeof identity.publicJwk.x !== 'string' || identity.publicJwk.d !== undefined)
         throw Error('Person approval and persistent Desk signing identity required');
+    const log = logger?.forSource('Pde_Desk_Web_Attachment') ?? Object.freeze({info() {},error() {}});
     const bindings = new Map(), attempts = new Map(), launches = new Map();
     let closed = false, generation = 0;
     /** @param {any} value */ const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -261,8 +262,15 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 if (closed || bindings.get(m.office) !== binding || typeof value?.id !== 'string' ||
                     typeof value.content !== 'string') return;
                 let content;
-                try {content = await desk.receive(value.content, delivery);}
-                catch {
+                let type='invalid';
+                try {type=wire.inspect(value.content).type;} catch {}
+                if (type==='consumer.enroll') log.info('Gate Consumer enrollment received.',{office:m.office,desk:m.desk});
+                try {
+                    content = await desk.receive(value.content, delivery);
+                    if (type==='consumer.enroll') log.info('Gate Consumer enrollment completed.',{office:m.office,desk:m.desk});
+                }
+                catch(error) {
+                    log.error('Gate request was rejected by Desk.',{office:m.office,desk:m.desk,type,err:error});
                     if (!closed && bindings.get(m.office) === binding) port.postMessage({id:value.id, error:'Desk request rejected'});
                     return;
                 }
@@ -320,4 +328,4 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         attempts.clear();
     }, announceAvailability:announce};
 }
-export const __deps__ = Object.freeze({installOfficeBridge:Object.freeze({})});
+export const __deps__ = Object.freeze({installOfficeBridge:Object.freeze({logger:'TeqFw_Log_Provider$'})});
