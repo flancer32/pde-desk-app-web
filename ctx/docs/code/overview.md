@@ -2,7 +2,7 @@
 
 - Path: `ctx/docs/code/overview.md`
 - Template Version: `20260605`
-- Changed: `20261125`
+- Changed: `20261126`
 
 `src/Application.mjs` composes browser dependencies through DI; `src/Assets.mjs`, `DevelopmentHost.mjs` and `ProductionHost.mjs` provide Node delivery components. The Resource host renders the shared `tmpl/web/` document and injects Resource assets into the closed map. Node delivers the browser application and holds no Desk Runtime. There is no Desk Web CLI start command.
 
@@ -18,7 +18,7 @@ The trust view does not open installation storage or create Core. The owner reta
 
 ## Settings lifecycle and administrative availability
 
-Desk Web enforces standalone owner eligibility for Gate-key approval and Policy save, and embedded eligibility for Presentation reset. Resource configuration remains Resource-owned; route navigation grants no authority.
+Desk Web enforces standalone owner eligibility for Gate-key approval, clean-install reset and Policy save, and embedded eligibility for Presentation reset. Clean-install reset closes the application and deletes the current and obsolete Desk databases before reloading. Resource configuration and storage remain Resource-owned; route navigation grants no authority.
 
 ## Monitor implementation
 

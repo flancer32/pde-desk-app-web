@@ -49,3 +49,17 @@ export async function openInstallation({wire, indexedDB = globalThis.indexedDB, 
         }, close() {db.close();}};
     } catch (error) {db.close(); throw error;}
 }
+
+/** Delete only the Desk installation database. Resource-owned databases are independent. */
+/** @param {{indexedDB?:IDBFactory;onBlocked?:()=>void}} [options] */
+export async function deleteInstallation({indexedDB = globalThis.indexedDB, onBlocked = () => {}} = {}) {
+    if (!indexedDB) throw Error('Desk storage unavailable');
+    for (const name of ['pde-desk', 'pde-desk-v3']) {
+        await new Promise((resolve, reject) => {
+            const request = indexedDB.deleteDatabase(name);
+            request.onsuccess = () => resolve(undefined);
+            request.onerror = () => reject(Error('Desk storage reset failed'));
+            request.onblocked = () => onBlocked();
+        });
+    }
+}

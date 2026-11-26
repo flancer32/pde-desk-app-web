@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {openInstallation} from '../../web/storage.mjs';
+import {deleteInstallation,openInstallation} from '../../web/storage.mjs';
 import {createWire} from '../Runtime.mjs';
 
 function indexedDbWithPersistentRecord() {
@@ -87,4 +87,19 @@ test('failed installation state write leaves the last committed state intact', a
     assert.equal(reopened.identity.id,identity.id);
     assert.deepEqual(reopened.state,committed);
     reopened.close();
+});
+
+test('clean installation deletes only the PDE database and waits for blocked connections', async() => {
+    const deleted=[];
+    const indexedDB={deleteDatabase(name) {
+        deleted.push(name);
+        const request={};
+        queueMicrotask(() => {request.onblocked?.(); request.onsuccess?.();});
+        return request;
+    }};
+    let blockedCount=0;
+    const blocked=()=>{blockedCount++;};
+    await deleteInstallation({indexedDB, onBlocked:blocked});
+    assert.deepEqual(deleted,['pde-desk','pde-desk-v3']);
+    assert.equal(blockedCount,2);
 });

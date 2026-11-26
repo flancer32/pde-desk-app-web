@@ -1,6 +1,6 @@
 /** Browser composition owns persistence and channel capabilities; Core owns all PDE decisions. */
 /** @param {any} deps */
-export function createDeskApplication({openInstallation, installOfficeBridge,logger}) {
+export function createDeskApplication({openInstallation, deleteInstallation, installOfficeBridge,logger}) {
     /** Acquire the installation lock before reading or creating its IndexedDB record. @param {any} lockManager @returns {Promise<any>} */
     async function acquireOwner(lockManager) {
         if (!lockManager || typeof lockManager.request!=='function') throw Error('Desk installation ownership unavailable');
@@ -33,8 +33,12 @@ export function createDeskApplication({openInstallation, installOfficeBridge,log
                 state:installation.state,save:(/** @type {any} */ state)=>installation.save(state),allowArguments});
             bridge = installOfficeBridge({desk, identity:installation.identity, wire, windowObject, trustedOfficeOrigins,
                 approveAttachment, announceAvailability});
+            let closed = false;
+            const close = () => {if (closed) return; closed = true; bridge.close();installation.close?.();void owner.release();};
             return Object.freeze({desk, announceAvailability:bridge.announceAvailability,
-                close() {bridge.close();installation.close?.();void owner.release();}});
+                close,
+                /** @param {any} [options] */
+                async resetDeskInstallation(options) {close(); await deleteInstallation(options);}});
         } catch(error) {
             try {bridge?.close();} finally {try {installation?.close?.();} finally {await owner.release();}}
             throw error;
@@ -43,5 +47,6 @@ export function createDeskApplication({openInstallation, installOfficeBridge,log
 }
 export const __deps__ = Object.freeze({createDeskApplication:Object.freeze({
     openInstallation:'Pde_Desk_Web_Browser_storage__openInstallation',
+    deleteInstallation:'Pde_Desk_Web_Browser_storage__deleteInstallation',
     installOfficeBridge:'Pde_Desk_Web_Browser_attachment__installOfficeBridge',
 })});

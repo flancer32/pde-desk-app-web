@@ -2,7 +2,7 @@
 
 - Path: `ctx/docs/architecture/integration.md`
 - Template Version: `20260605`
-- Changed: `20261125`
+- Changed: `20261126`
 
 The [canonical URL namespace](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/url-namespace.md) places standard Desk routes and infrastructure under `/pde/` and Resource assets under `/own/`. Coordinate Presentation v2 (`pv:2` on every message), the five route values, direct HTTP delivery and the standalone Trust launch with Office; preserve other message fields, security and Wire v4.
 
@@ -48,7 +48,7 @@ The Resource owns its complete UI, navigation and five route presentations; Desk
 
 ## Settings capability and migration boundary
 
-`web/capabilities.mjs` exposes `readLocalInstallation`, `requestOfficeAttachmentApproval`, `approveGateKey`, `saveLocalPolicy`, `resetPresentationChannel`, `mountResourceSettings` and `getAdminAvailability`. Observations include bounded public installation, saved attachment/Gate summaries, aggregate Policy counts and adapter Operations, with unavailable live observations. They do not disclose individual Policies, secrets, arbitrary Core or storage. Attachment approval follows the validated attachment event. Gate-key approval requires an independently verified public key, standalone owner and Person confirmation; local Policy save requires that owner and Core validation. Presentation reset requires an eligible embedded binding. None of these routes or capabilities creates Consumer authorization.
+`web/capabilities.mjs` exposes `readLocalInstallation`, `requestOfficeAttachmentApproval`, `approveGateKey`, `saveLocalPolicy`, `resetDeskInstallation`, `resetPresentationChannel`, `mountResourceSettings` and `getAdminAvailability`. Observations include bounded public installation, saved attachment/Gate summaries, aggregate Policy counts and adapter Operations, with unavailable live observations. They do not disclose individual Policies, secrets, arbitrary Core or storage. Attachment approval follows the validated attachment event. Gate-key approval requires an independently verified public key, standalone owner and Person confirmation; local Policy save requires that owner and Core validation. `resetDeskInstallation` requires standalone ownership and Person confirmation, closes the active Desk application, deletes `pde-desk` and obsolete `pde-desk-v3`, and reloads. It never removes Resource-owned databases. Presentation reset requires an eligible embedded binding. None of these routes or capabilities creates Consumer authorization.
 
 Applications compose their controls and may override the shared Consumer Policy editor; Desk Web enforces the owner/context boundaries. `mountResourceSettings` invokes the Resource's `presentation.settings` with its container, document, Operation definitions and unavailable observations; successful mounting is once per document and a failed mount can be retried. The dedicated Gate Trust View retains its separate evidence and owner protocol. Additional discovery views receive no general owner-state projection or mutation interface.
 

@@ -18,11 +18,11 @@ test('DI resolves browser application composition and creates a Desk Core runtim
     const container = createContainer();
     container.enableTestMode();
     const wire=createWire({crypto:globalThis.crypto}), identity={...await wire.createIdentity(),deskId:crypto.randomUUID()};
-    let attachedDesk;
-    container.register('Pde_Desk_Web_Browser_storage__openInstallation', async()=>({identity, state:null, save:async()=>{}, close(){}}));
+    let attachedDesk,storageCloses=0,bridgeCloses=0;
+    container.register('Pde_Desk_Web_Browser_storage__openInstallation', async()=>({identity, state:null, save:async()=>{}, close(){storageCloses++;}}));
     container.register('Pde_Desk_Web_Browser_attachment__installOfficeBridge', /** @param {{desk:any}} input */ ({desk})=>{
         attachedDesk = desk;
-        return {announceAvailability(){}, close(){}};
+        return {announceAvailability(){}, close(){bridgeCloses++;}};
     });
 
     const application = await container.get('Pde_Desk_Web_Application$');
@@ -33,7 +33,9 @@ test('DI resolves browser application composition and creates a Desk Core runtim
     assert.equal(runtime.desk.snapshot().version,4);
     assert.equal(typeof runtime.desk.receive, 'function');
     assert.equal(typeof runtime.announceAvailability, 'function');
-    runtime.close();
+    runtime.close();runtime.close();
+    assert.equal(storageCloses,1);
+    assert.equal(bridgeCloses,1);
 });
 
 test('Desk startup refuses historical v3 state without changing or removing it',async()=>{

@@ -28,8 +28,9 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
     };
 
     const requireStandaloneOwner = () => {
-        requireRuntimeOwner();
+        const application = requireRuntimeOwner();
         if (windowObject.parent !== windowObject) throw Error('Open this Desk directly to administer its local state');
+        return application;
     };
 
     /** @param {JsonWebKey} value @returns {JsonWebKey} */
@@ -56,6 +57,18 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         if (context?.deskId !== application.desk.deskId) throw Error('The selected Policy belongs to another Desk');
         await application.desk.updateConsumerPolicy(context, expectedPolicy, operationCodes);
         return Object.freeze({status:'saved', operationCodes:Object.freeze([...operationCodes])});
+    };
+
+    /** Delete this standalone Desk installation after closing its owner. Resource storage is not touched. */
+    const resetDeskInstallation = async ({onBlocked = () => {}} = {}) => {
+        const application = requireStandaloneOwner();
+        if (!windowObject.confirm('Reset PDE data for this Desk? This removes its identity, Office relationships, Gate trust, Consumer Access and Policies. Telegram account settings and session are stored separately and will remain.'))
+            return Object.freeze({status:'cancelled'});
+        if (typeof application.resetDeskInstallation !== 'function') throw Error('Desk installation reset is unavailable');
+
+        await application.resetDeskInstallation({onBlocked});
+        windowObject.location.reload();
+        return Object.freeze({status:'reset'});
     };
 
     /** Mount Desk Web's replaceable Policy editor inside a Resource-owned Settings view.
@@ -121,6 +134,7 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         requestOfficeAttachmentApproval,
         approveGateKey,
         saveLocalPolicy,
+        resetDeskInstallation,
         mountPolicyEditor,
         resetPresentationChannel,
         mountResourceSettings,

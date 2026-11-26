@@ -7,7 +7,8 @@ function fixture({embedded = false} = {}) {
     let lifecycle = {status:'available'};
     let confirmation = true;
     const windowObject = /** @type {any} */ ({parent:null, crypto:{subtle:{digest:async() => new Uint8Array(32)}},
-        confirm:message => {calls.confirmations.push(message); return confirmation;}});
+        indexedDB:{deleteDatabase:name => {calls.resetDatabase=name; const request={}; queueMicrotask(() => request.onsuccess()); return request;}},
+        location:{reload:() => {calls.reload=true;}}, confirm:message => {calls.confirmations.push(message); return confirmation;}});
     windowObject.parent = embedded ? {} : windowObject;
     const desk = {deskId:'desk-id', publicJwk:{kty:'OKP', crv:'Ed25519', x:'public'},
         snapshot:() => ({attachments:[], gates:[], consumers:[]}),
@@ -20,7 +21,10 @@ function fixture({embedded = false} = {}) {
     const state = {mounted:false, mounting:false};
     const policyContext = {deskId:'desk-id',gate:'gate-id',account:'account-id',consumer:'consumer-id',office:'office-id',desk:'desk'};
     const presentation = {settings:input => {calls.settings = input; input.container.append(input.document.createElement('form'));}};
-    const capabilities = createDeskCapabilities({getLifecycle:() => lifecycle, getApplication:() => ({desk}),
+    const application = {desk, async resetDeskInstallation({onBlocked}) {
+        calls.closed=true;calls.resetDatabase='pde-desk';onBlocked?.();
+    }};
+    const capabilities = createDeskCapabilities({getLifecycle:() => lifecycle, getApplication:() => application,
         getAdapters:() => [{operations:[{code:'call', definition:{document:{description:'Call', inputSchema:{type:'object'}}}}]}],
         getPresentationWindow:() => presentationWindow, trustedOfficeOrigins:['https://office.example'], windowObject,
         presentation, getPresentation:() => ({settingsReady() {calls.settingsReady = true;}}), settingsState:state});
@@ -30,7 +34,7 @@ function fixture({embedded = false} = {}) {
 test('Resource receives only the bounded infrastructure capability surface', async() => {
     const {capabilities,calls,policyContext,setConfirmation} = fixture();
     assert.deepEqual(Object.keys(capabilities).sort(), ['approveGateKey','getAdminAvailability','mountResourceSettings',
-        'mountPolicyEditor','readLocalInstallation','requestOfficeAttachmentApproval','resetPresentationChannel','saveLocalPolicy'].sort());
+        'mountPolicyEditor','readLocalInstallation','requestOfficeAttachmentApproval','resetDeskInstallation','resetPresentationChannel','saveLocalPolicy'].sort());
     const model = capabilities.readLocalInstallation();
     assert.equal(model.status, 'available');
     assert.equal(model.installation.id, 'desk-id');
@@ -56,6 +60,11 @@ test('Resource receives only the bounded infrastructure capability surface', asy
         {status:'saved', operationCodes:[]});
     assert.deepEqual(calls.policies, [{context:policyContext, expected:['call'], codes:[]}]);
     assert.equal(capabilities.resetPresentationChannel(), false, 'standalone documents cannot reset a presentation channel');
+    assert.deepEqual(await capabilities.resetDeskInstallation(), {status:'reset'});
+    assert.equal(calls.resetDatabase, 'pde-desk');
+    assert.equal(calls.closed, true);
+    assert.equal(calls.reload, true);
+    assert.match(calls.confirmations.at(-1), /Telegram account settings and session are stored separately/);
     const container = {children:[], replaceChildren(...children) {this.children = children;}, append(child) {this.children.push(child);}};
     const document = {createElement:tag => ({tag})};
     assert.equal(capabilities.mountResourceSettings({container, document}), 'mounted');
@@ -74,6 +83,16 @@ test('embedded Runtime Owner may administer local Policy while Gate trust remain
     assert.deepEqual(calls.policies.at(-1), {context:policyContext, expected:['call'], codes:[]});
     assert.equal(capabilities.resetPresentationChannel(), true);
     assert.equal(calls.reset, 1);
+    await assert.rejects(capabilities.resetDeskInstallation(), /Open this Desk directly/);
+});
+
+test('cancelled Desk reset leaves the installation and storage untouched', async() => {
+    const {capabilities,calls,setConfirmation} = fixture();
+    setConfirmation(false);
+    assert.deepEqual(await capabilities.resetDeskInstallation(), {status:'cancelled'});
+    assert.equal(calls.closed, undefined);
+    assert.equal(calls.resetDatabase, undefined);
+    assert.equal(calls.reload, undefined);
 });
 
 test('a non-owner view cannot read or update the Runtime Owner Policy state', async() => {
