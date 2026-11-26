@@ -3,7 +3,7 @@
 export async function openInstallation({wire, indexedDB = globalThis.indexedDB, cryptoObject = globalThis.crypto}) {
     if (!indexedDB) throw Error('Desk storage unavailable');
     const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open('pde-desk-v3', 1);
+        const request = indexedDB.open('pde-desk', 1);
         request.onupgradeneeded = () => request.result.createObjectStore('installation');
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(Error('Desk storage failed'));

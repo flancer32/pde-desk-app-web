@@ -47,8 +47,10 @@ test('Desk startup refuses historical v3 state without changing or removing it',
     }});
     const createDesk=await container.get('Pde_Desk_Core_Desk__createDesk');
     await assert.rejects(application({wire,createDesk,adapters:[echoAdapter],defaultExposition:['call'],storage:installation,
-        windowObject:{navigator:{locks:{request(_name,_options,callback){return callback({});}}}},
-        lockManager:{request(_name,_options,callback){return callback({});}}}),/Invalid Desk state/);
+        windowObject:{navigator:{locks:{request(/** @type {string} */ _name,/** @type {any} */ _options,
+            /** @type {(lock:any)=>any} */ callback){return callback({});}}}},
+        lockManager:{request(/** @type {string} */ _name,/** @type {any} */ _options,
+            /** @type {(lock:any)=>any} */ callback){return callback({});}}}),/Invalid Desk state/);
     assert.deepEqual(installation.state,legacy);
     assert.equal(saveCalls,0);
     assert.equal(bridgeStarted,false);

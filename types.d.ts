@@ -46,7 +46,7 @@ export interface DeskWebCapabilities {
     };
 }
 export interface DeskWebPolicyContext {
-    deskId:string;gate:string;account:string;consumerAccess:string;office:string;desk:string;
+    deskId:string;gate:string;account:string;consumer:string;office:string;desk:string;
 }
 export interface DeskWebDashboardReadModel {
     status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable';
@@ -58,7 +58,7 @@ export interface DeskWebDashboardReadModel {
     policies?:{activeEntries:number;removedEntries:number;configuredOperationAssignments:number};
     operationCatalogSource?:'application-adapters';
     operations?:ReadonlyArray<{code:string;description:string;inputSchema:Record<string,unknown>;outputSchema:Record<string,unknown>|null}>;
-    observations?:{sessions:'unavailable';consumerAccess:'unavailable';invocations:'unavailable'};
+    observations?:{sessions:'unavailable';consumers:'unavailable';invocations:'unavailable'};
 }
 declare global {type Pde_Desk_Web_PackageInfo = import('./src/PackageInfo.mjs').default; type Pde_Desk_Web_PackageInfo__Class = typeof import('./src/PackageInfo.mjs').default;}
 export {createDeskApplication} from './web/Application.mjs';

@@ -1,28 +1,4 @@
 /** Browser composition owns persistence and channel capabilities; Core owns all PDE decisions. */
-const garageGateOrigin='https://garage.gate.pde.network';
-
-/** Convert only the verified Garage-local slice of historical Desk state. @param {any} state @param {any} identity */
-function migrateStoredState(state,identity) {
-    if (state===null||state===undefined) return {state,changed:false};
-    if (state.version===4) return {state,changed:false};
-    if (state.version!==3) throw Error('Unsupported Desk state version');
-    if (state.deskId!==identity?.deskId||!Array.isArray(state.attachments)||!Array.isArray(state.gates)||
-        !Array.isArray(state.accesses)) throw Error('Invalid legacy Desk state');
-    const gateOrigins=state.gateOrigins===undefined?[]:state.gateOrigins;
-    if (!Array.isArray(gateOrigins)) throw Error('Invalid legacy Desk Gate origins');
-    if (state.accesses.length) {
-        const garageGates=gateOrigins.filter((/** @type {any} */ mapping)=>mapping?.origin===garageGateOrigin)
-            .map((/** @type {any} */ mapping)=>mapping.gate);
-        if (garageGates.length!==1) throw Error('Cannot identify legacy Desk Access scope');
-        if (state.accesses.some((/** @type {any} */ access)=>!garageGates.includes(access?.gate)))
-            throw Error('Desk state contains Access outside Garage scope');
-    }
-    const migrated={version:4,deskId:state.deskId,
-        ...(state.attachmentRevision===undefined?{}:{attachmentRevision:state.attachmentRevision}),
-        attachments:structuredClone(state.attachments),gates:structuredClone(state.gates),
-        gateOrigins:structuredClone(gateOrigins),consumers:[]};
-    return {state:migrated,changed:true};
-}
 /** @param {any} deps */
 export function createDeskApplication({openInstallation, installOfficeBridge,logger}) {
     /** Acquire the installation lock before reading or creating its IndexedDB record. @param {any} lockManager @returns {Promise<any>} */
@@ -32,7 +8,7 @@ export function createDeskApplication({openInstallation, installOfficeBridge,log
         /** @type {(reason:unknown)=>void} */ let rejectAcquired=()=>{};
         /** @type {()=>void} */ let releaseHeld=()=>{};
         const acquired=new Promise((resolve,reject)=>{settle=resolve;rejectAcquired=reject;});
-        const request=lockManager.request('pde-desk-v3:installation',{mode:'exclusive',ifAvailable:true},async (/** @type {any} */ lock)=>{
+        const request=lockManager.request('pde-desk:installation',{mode:'exclusive',ifAvailable:true},async (/** @type {any} */ lock)=>{
             if (!lock) {settle(false);return;}
             /** @type {Promise<void>} */ const held=new Promise(resolve=>{releaseHeld=()=>resolve();});settle(true);await held;
         });
@@ -53,10 +29,8 @@ export function createDeskApplication({openInstallation, installOfficeBridge,log
         /** @type {any} */ let bridge;
         try {
             installation = storage ?? await openInstallation({wire});
-            const migration=migrateStoredState(installation.state,installation.identity);
             const desk = createDesk({wire})({identity: installation.identity, adapters, defaultExposition,logger,
-                state:migration.state,save:(/** @type {any} */ state)=>installation.save(state),allowArguments});
-            if (migration.changed) await installation.save(desk.snapshot());
+                state:installation.state,save:(/** @type {any} */ state)=>installation.save(state),allowArguments});
             bridge = installOfficeBridge({desk, identity:installation.identity, wire, windowObject, trustedOfficeOrigins,
                 approveAttachment, announceAvailability});
             return Object.freeze({desk, announceAvailability:bridge.announceAvailability,
