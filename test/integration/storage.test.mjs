@@ -5,32 +5,45 @@ import {createWire} from '../Runtime.mjs';
 
 function indexedDbWithPersistentRecord() {
     let record;
+    let failNextWrite=false;
     const database = {
         createObjectStore() {},
         close() {},
         transaction() {
-            const transaction = {objectStore() {
-                return {
-                    get() {
-                        const request = {};
-                        queueMicrotask(() => {
-                            request.result = record;
-                            request.onsuccess?.();
-                            queueMicrotask(() => transaction.oncomplete?.());
-                        });
-                        return request;
-                    },
-                    add(value) {record = value;},
-                    put(value) {
-                        record = value;
-                        queueMicrotask(() => transaction.oncomplete?.());
-                    },
-                };
-            }};
+            let pendingRecord=record;
+            let writeRequested=false;
+            let aborted=false;
+            let finished=false;
+            const finish=()=>{
+                if(finished)return;
+                finished=true;
+                if(aborted) {transaction.onabort?.();return;}
+                if(writeRequested&&failNextWrite) {failNextWrite=false;transaction.onabort?.();return;}
+                if(writeRequested) record=pendingRecord;
+                transaction.oncomplete?.();
+            };
+            const transaction = {
+                objectStore() {
+                    return {
+                        get() {
+                            const request = {};
+                            queueMicrotask(() => {
+                                request.result = record;
+                                request.onsuccess?.();
+                                queueMicrotask(finish);
+                            });
+                            return request;
+                        },
+                        add(value) {pendingRecord=value;writeRequested=true;queueMicrotask(finish);},
+                        put(value) {pendingRecord=value;writeRequested=true;queueMicrotask(finish);},
+                    };
+                },
+                abort() {aborted=true;queueMicrotask(finish);},
+            };
             return transaction;
         },
     };
-    return {open() {
+    const indexedDB={open() {
         const request = {result:database};
         queueMicrotask(() => {
             if (record === undefined) request.onupgradeneeded?.();
@@ -38,20 +51,40 @@ function indexedDbWithPersistentRecord() {
         });
         return request;
     }};
+    return {indexedDB,failNextWrite() {failNextWrite=true;}};
 }
 
-test('ordinary document termination and relaunch preserve the installation identity and state', async() => {
+test('ordinary document termination and relaunch preserve the installation identity and v4 state', async() => {
     const wire = createWire({crypto:globalThis.crypto});
-    const indexedDB = indexedDbWithPersistentRecord();
+    const storage = indexedDbWithPersistentRecord();
     const cryptoObject = {randomUUID:()=> '11111111-1111-4111-8111-111111111111', subtle:globalThis.crypto.subtle};
-    const first = await openInstallation({wire,indexedDB,cryptoObject});
+    const first = await openInstallation({wire,indexedDB:storage.indexedDB,cryptoObject});
     const identity = first.identity;
-    const state = {version:3, deskId:identity.deskId, attachments:[], gates:[], accesses:[]};
+    const state = {version:4,deskId:identity.deskId,attachments:[],gates:[],gateOrigins:[],consumers:[]};
     await first.save(state);
     first.close();
-    const relaunched = await openInstallation({wire,indexedDB,cryptoObject});
+    const relaunched = await openInstallation({wire,indexedDB:storage.indexedDB,cryptoObject});
     assert.equal(relaunched.identity.deskId,identity.deskId);
     assert.equal(relaunched.identity.id,identity.id);
     assert.deepEqual(relaunched.state,state);
     relaunched.close();
+});
+
+test('failed installation state write leaves the last committed state intact', async() => {
+    const wire=createWire({crypto:globalThis.crypto});
+    const storage=indexedDbWithPersistentRecord();
+    const initial=await openInstallation({wire,indexedDB:storage.indexedDB});
+    const identity=initial.identity;
+    const committed={version:4,deskId:identity.deskId,attachments:[],gates:[],gateOrigins:[],consumers:[]};
+    const candidate={...committed,attachmentRevision:1};
+    await initial.save(committed);
+    storage.failNextWrite();
+    await assert.rejects(initial.save(candidate),/Desk state commit failed/);
+    initial.close();
+
+    const reopened=await openInstallation({wire,indexedDB:storage.indexedDB});
+    assert.equal(reopened.identity.deskId,identity.deskId);
+    assert.equal(reopened.identity.id,identity.id);
+    assert.deepEqual(reopened.state,committed);
+    reopened.close();
 });
