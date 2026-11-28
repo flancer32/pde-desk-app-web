@@ -120,10 +120,10 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         const [{createWire},{createOffice},{default:Browser}]=await Promise.all([import('/Wire.mjs'),import('/Office.mjs'),import('/Browser.mjs')]);
         const wire=createWire({crypto}),officeFactory=createOffice({wire});
         const browser=Browser({createOffice:officeFactory,persistence:{},logger:{}});
-        const channels=[],offices=[];
+        const channels=[],offices=[],officeIdentities=[];
         for(let index=0;index<frames.length;index++){
           const identity=await wire.createIdentity(),records=[],office=officeFactory({identity,officeId:crypto.randomUUID(),attachmentRepository:{async list(){return {records};},async create({record}){records.push(record);return {record};},async delete(){records.length=0;}},restoredAttachments:[]});
-          offices.push(office);
+          offices.push(office);officeIdentities.push(identity);
           channels.push(await browser.attachFrame({office,identity,frame:frames[index],origin:'${deskOrigin}',desk:'echo',deskId:deskIds[index],label:'Worker smoke '+index,wire,approveDesk:async()=>true,approvalTimeoutMs:7000}));
         }
         const gate=await wire.createIdentity(),account=crypto.randomUUID(),gateOrigin='https://gate.example.test';
@@ -188,9 +188,13 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         await saveCase('as-is');
         const asIs=await invoke(0);if(asIs.outcome!=='success'||asIs.result?.text!=='MiXeD')throw Error('Invocation did not use saved as-is setting: '+JSON.stringify(asIs));
         standalone.close();frames[1].remove();
-        const afterClose=await invoke(0);if(afterClose.outcome!=='success'||afterClose.result?.text!=='MiXeD')throw Error('Echo execution failed after view closure: '+JSON.stringify(afterClose));
+        const readyAfterRestart=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Desk did not restart after its last client reloaded')),10000);const listener=event=>{if(event.source!==frames[0].contentWindow||event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-ready')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);};window.addEventListener('message',listener);});
+        frames[0].src='${deskOrigin}/pde/settings?restart='+Date.now();
+        const restartedDeskId=await readyAfterRestart;if(restartedDeskId!==deskIds[0])throw Error('Desk identity changed after last-view restart: '+restartedDeskId);
+        channels[0]=await browser.attachFrame({office:offices[0],identity:officeIdentities[0],frame:frames[0],origin:'${deskOrigin}',desk:'echo',deskId:restartedDeskId,label:'Worker smoke 0',wire,approveDesk:async()=>true,approvalTimeoutMs:7000});
+        const afterClose=await invoke(0);if(afterClose.outcome!=='success'||afterClose.result?.text!=='MiXeD')throw Error('Echo execution failed after standalone/peer close and Desk restart: '+JSON.stringify(afterClose));
         for(const channel of channels)channel.close();
-        await report('PASS:two shared Desk views; Gate trust; saved Echo setting propagated and survived view closure; Office Invocations verified');
+        await report('PASS:two shared Desk views; Gate trust; upper/lower/as-is settings; closed peers; persisted identity and invocation after last-view restart');
       }catch(error){await report('FAIL:'+String(error?.stack??error));}
     </script>`;
     const result=new Promise(resolve=>officeServer.on('request',(req,res)=>{
