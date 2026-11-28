@@ -1,4 +1,5 @@
 import Container from '/pde/desk/di/esm.js';
+import {requireConnectedClient} from './runtime-command-admission.mjs';
 
 /** Shared PDE owner. Resource modules are represented only by operation definitions and ports. */
 const scope = /** @type {any} */ (self);
@@ -223,7 +224,8 @@ scope.onconnect=(/** @type {MessageEvent} */ event)=>{
                 bridgeWindow?.dispatchMessage(message.data,message.origin,messageEvent.ports??[],clientId);return;
             }
             if(message?.type==='request' && typeof message.requestId==='string') {
-                try {const value=await command(message.action,message.args,clientId);port.postMessage({type:'response',requestId:message.requestId,value});
+                try {requireConnectedClient(clients,clientId,port);
+                    const value=await command(message.action,message.args,clientId);port.postMessage({type:'response',requestId:message.requestId,value});
                     if(message.action==='resetDeskInstallation' && resetState==='complete'){port.postMessage({type:'reset'});port.close();if(clientId)clients.delete(clientId);}}
                 catch(error){port.postMessage({type:'error',requestId:message.requestId,message:error instanceof Error?error.message:'Desk Runtime command failed'});}
                 return;

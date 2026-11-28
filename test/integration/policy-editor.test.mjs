@@ -132,6 +132,20 @@ test('confirmed stale Policy refresh keeps the submitted draft for deliberate co
     assert.deepEqual(saves.map(input => input.expected), [['read'], ['send']]);
 });
 
+test('peer Policy updates replace a pristine selection without creating a stale staged draft', async() => {
+    const container = new Element('main');
+    let current = consumers;
+    const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
+        listPolicies:() => current,
+        savePolicy:async input => ({status:'saved', operationCodes:[...input.codes]})});
+    await editor.ready;
+    current = [{...consumers[0], policy:['send']}, consumers[1]];
+    await editor.refresh({selectFirst:false, preserveStaged:true});
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, true]);
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.type === 'submit')?.disabled, true,
+        'a pristine peer view does not offer to save its previous Policy over the refreshed value');
+});
+
 test('removed Consumer requires deliberate selection and does not transfer its draft', async() => {
     const container = new Element('main');
     let reads = 0;

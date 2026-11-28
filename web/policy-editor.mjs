@@ -156,7 +156,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
     const refresh = async ({selectFirst = true, preserveStaged = false} = {}) => {
         const previousKey = selected ? contextKey(selected) : null;
         const previousDraft = [...staged];
-        const keepDraft = preserveStaged || !stateAvailable;
+        const keepDraft = (preserveStaged || !stateAvailable) && selected && !sameCodes(staged, selected.policy);
         try {
             records = listPolicies();
             stateAvailable = true;
