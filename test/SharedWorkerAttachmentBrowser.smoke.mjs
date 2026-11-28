@@ -210,6 +210,22 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         const restartedDeskId=await readyAfterRestart;if(restartedDeskId!==deskIds[0])throw Error('Desk identity changed after last-view restart: '+restartedDeskId);
         channels[0]=await browser.attachFrame({office:offices[0],identity:officeIdentities[0],frame:frames[0],origin:'${deskOrigin}',desk:'echo',deskId:restartedDeskId,label:'Worker smoke 0',wire,approveDesk:async()=>true,approvalTimeoutMs:7000});
         const afterClose=await invoke(0);if(afterClose.outcome!=='success'||afterClose.result?.text!=='MiXeD')throw Error('Echo execution failed after standalone/peer close and Desk restart: '+JSON.stringify(afterClose));
+        const echo2Origin='https://localhost:${deskHttpsPort}', waitReady=view=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo origin did not connect to SharedWorker')),10000);const listener=event=>{if(event.source!==view||event.origin!==echo2Origin||event.data?.type!=='worker-smoke-ready')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);};window.addEventListener('message',listener);}),
+          readCase=(view,origin)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo settings state was not rendered')),5000);const listener=event=>{if(event.source!==view||event.origin!==origin||event.data?.type!=='worker-smoke-case-state')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data);};window.addEventListener('message',listener);view.postMessage({type:'worker-smoke-read-case'},origin);});
+        const echo2=window.open('about:blank','worker-smoke-echo2');if(!echo2)throw Error('Echo2 popup was blocked');
+        const echo2Ready=waitReady(echo2);echo2.location.href=echo2Origin+'/pde/settings?worker-smoke=echo2';
+        const echo2DeskId=await echo2Ready;if(echo2DeskId===deskIds[0])throw Error('Separate Echo2 origin reused the Echo Desk identity');
+        const echo2Initial=await readCase(echo2,echo2Origin);if(echo2Initial.value!=='upper'||echo2Initial.selected!=='upper')throw Error('Echo2 did not have independent initial settings: '+JSON.stringify(echo2Initial));
+        const echo2Saved=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo2 settings save was not observed')),5000);const listener=event=>{if(event.source!==echo2||event.origin!==echo2Origin||event.data?.type!=='worker-smoke-case-saved')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data);};window.addEventListener('message',listener);});
+        echo2.postMessage({type:'worker-smoke-set-case',value:'lower'},echo2Origin);const echo2Save=await echo2Saved;
+        if(echo2Save.value!=='lower'||echo2Save.selected!=='lower')throw Error('Echo2 did not commit its independent lower setting: '+JSON.stringify(echo2Save));
+        const echo=window.open('about:blank','worker-smoke-echo');if(!echo)throw Error('Echo popup was blocked');
+        const echoReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo popup did not connect to its SharedWorker')),10000);const listener=event=>{if(event.source!==echo||event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-ready')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);};window.addEventListener('message',listener);});
+        echo.location.href='${deskOrigin}/pde/settings?worker-smoke=echo';const echoDeskId=await echoReady;
+        if(echoDeskId!==deskIds[0])throw Error('Echo origin changed its Desk installation identity');
+        const echoState=await readCase(echo,'${deskOrigin}');if(echoState.value!=='as-is'||echoState.selected!=='as-is')throw Error('Echo settings changed when Echo2 was saved: '+JSON.stringify(echoState));
+        const echoStillWorks=await invoke(0);if(echoStillWorks.outcome!=='success'||echoStillWorks.result?.text!=='MiXeD')throw Error('Echo invocation changed when Echo2 was saved: '+JSON.stringify(echoStillWorks));
+        echo2.close();echo.close();
         for(const channel of channels)channel.close();
         const resetPopup=window.open('about:blank','worker-smoke-reset');if(!resetPopup)throw Error('Reset owner popup was blocked');
         const resetOwnerReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Standalone reset owner did not connect')),10000);const listener=event=>{if(event.source!==resetPopup||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-ready'){clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);}};window.addEventListener('message',listener);});
@@ -220,7 +236,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         const recreatedReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Desk did not initialize after confirmed reset')),10000);const listener=event=>{if(event.source!==frames[0].contentWindow||event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-ready')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);};window.addEventListener('message',listener);});
         frames[0].src='${deskOrigin}/pde/settings?after-reset='+Date.now();
         const recreatedDeskId=await recreatedReady;if(recreatedDeskId===deskIds[0])throw Error('Confirmed reset retained the previous Desk identity');
-        await report('PASS:two shared Desk views; Gate trust; upper/lower/as-is settings; originating Office routing/no fallback; close and restart persistence; confirmed reset and fresh identity');
+        await report('PASS:two shared Desk views; distinct Echo/Echo2 identities and settings; Gate trust; upper/lower/as-is; originating Office routing/no fallback; close/restart persistence; confirmed reset and fresh identity');
       }catch(error){await report('FAIL:'+String(error?.stack??error));}
     </script>`;
     const result=new Promise(resolve=>officeServer.on('request',(req,res)=>{
