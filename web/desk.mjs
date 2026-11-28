@@ -27,7 +27,8 @@ function remoteApplication() {
         snapshot(){return runtimeClient?.getState()?.snapshot;},
         listConsumerPolicies(){return runtimeClient?.getState()?.consumerPolicies ?? [];},
         /** @param {JsonWebKey} publicJwk @param {any} options */
-        trustGate(publicJwk,options){return runtimeClient.request('trustGate',{publicJwk,options});},
+        trustGate(publicJwk,options){return runtimeClient.request('approveGateKey',{publicJwk,options,confirmed:true})
+            .then((/** @type {{gate:string}} */ result)=>result.gate);},
         /** @param {any} context @param {string[]} expected @param {string[]} operationCodes */
         updateConsumerPolicy(context,expected,operationCodes){return runtimeClient.request('saveLocalPolicy',
             {context,expectedPolicy:expected,operationCodes});},

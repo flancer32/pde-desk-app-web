@@ -30,6 +30,26 @@ test('Desk Runtime client waits for SharedWorker state and uses correlated bound
     client.close();
 });
 
+test('Runtime connection reports its own document parent relationship',async()=>{
+    const prior=globalThis.window;
+    try {
+        const standaloneWindow={};standaloneWindow.parent=standaloneWindow;
+        globalThis.window=/** @type {any} */ (standaloneWindow);
+        const standaloneMock=workerMock();
+        const standaloneClient=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (standaloneMock.SharedWorkerMock)});
+        assert.equal(standaloneMock.messages[0].message.standalone,true);
+        standaloneClient.close();
+
+        globalThis.window=/** @type {any} */ ({parent:{}});
+        const embeddedMock=workerMock();
+        const embeddedClient=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (embeddedMock.SharedWorkerMock)});
+        assert.equal(embeddedMock.messages[0].message.standalone,false);
+        embeddedClient.close();
+    } finally {
+        if(prior===undefined)delete globalThis.window;else globalThis.window=prior;
+    }
+});
+
 test('Office messages cross only the exact trusted parent boundary and allowed message shapes',async()=>{
     const mock=workerMock(),client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
     const parent={},channelPort={close(){this.closed=true;}},data={type:'pde.attach',office:'office',desk:'echo',deskId:'desk',

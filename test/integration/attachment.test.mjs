@@ -82,6 +82,15 @@ test('a surviving pinned attachment reconnects with fresh proof and no Person ap
     subject.bridge.close();
 });
 
+test('Runtime shutdown sends the exact attached channel tuple before closing its port',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
+        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,clientId:'closing-client'});
+    await approveChallenge(subject,office);
+    const {office:officeId,desk,deskId,communication}=subject.event.data;
+    subject.bridge.close();
+    assert.deepEqual(subject.sent.at(-1),{type:'pde.channel.closed',office:officeId,desk,deskId,communication});
+});
+
 test('an active attachment accepts sustained distinct messages beyond 1024',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),subject=setup({identity:deskIdentity,
         officePublicJwk:office.publicJwk});

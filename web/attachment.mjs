@@ -11,6 +11,10 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
     const log = logger?.forSource('Pde_Desk_Web_Attachment') ?? Object.freeze({info() {},error() {}});
     const bindings = new Map(), attempts = new Map(), launches = new Map();
     let closed = false, generation = 0;
+    /** @param {any} binding */ const notifyOfficeOfClosedChannel = binding => {
+        const {office,desk,communication}=binding.delivery;
+        try {binding.port.postMessage({type:'pde.channel.closed',office,desk,deskId:binding.deskId,communication});} catch {}
+    };
     /** @param {any} value */ const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
     /** @param {any} a @param {any} b */ const sameKey = (a, b) => a?.kty === 'OKP' && a?.crv === 'Ed25519' && typeof a.x === 'string' &&
         b?.kty === a.kty && b?.crv === a.crv && b?.x === a.x;
@@ -255,7 +259,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             const previous = bindings.get(m.office);
             desk.openCommunication(delivery);
             bindings.set(m.office, binding);
-        if (previous) {dropLaunches(m.office);desk.closeCommunication(previous.delivery);onBindingClose({delivery:previous.delivery,clientId:previous.clientId});previous.port.close();}
+        if (previous) {dropLaunches(m.office);desk.closeCommunication(previous.delivery);onBindingClose({delivery:previous.delivery,clientId:previous.clientId});
+            notifyOfficeOfClosedChannel(previous);previous.port.close();}
             port.onmessage = async (/** @type {MessageEvent} */ received) => {
                 const value = received.data;
                 if (typeof value?.type==='string' && value.type.startsWith('pde.desk.admin.')) {
@@ -300,7 +305,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             }
             for (const [office,binding] of bindings) if (binding.clientId===event.runtimeClientId) {
                 dropLaunches(office);bindings.delete(office);desk.closeCommunication(binding.delivery);
-                onBindingClose({delivery:binding.delivery,clientId:binding.clientId});binding.port.close();
+                onBindingClose({delivery:binding.delivery,clientId:binding.clientId});notifyOfficeOfClosedChannel(binding);binding.port.close();
             }
             return;
         }
@@ -343,7 +348,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         closed = true; windowObject.removeEventListener('message', listener);
         dropLaunches();
         for (const {port, delivery,clientId} of bindings.values()) {
-            desk.closeCommunication(delivery);onBindingClose({delivery,clientId});port.close();}
+            desk.closeCommunication(delivery);onBindingClose({delivery,clientId});
+            notifyOfficeOfClosedChannel({port,delivery,deskId:desk.deskId});port.close();}
         bindings.clear(); for (const attempt of attempts.values()) {
             attempt.cancelProof?.(Error('Desk document closed'));
             try {attempt.port.postMessage({type:'pde.attach.refused'});} catch {}

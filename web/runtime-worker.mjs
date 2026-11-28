@@ -1,9 +1,9 @@
 import Container from '/pde/desk/di/esm.js';
-import {requireConnectedClient} from './runtime-command-admission.mjs';
+import {requireCommandAuthority,requireConnectedClient} from './runtime-command-admission.mjs';
 
 /** Shared PDE owner. Resource modules are represented only by operation definitions and ports. */
 const scope = /** @type {any} */ (self);
-/** @type {Map<string,{port:MessagePort;operations:Map<string,any>}>} */ const clients = new Map();
+/** @type {Map<string,{port:MessagePort;operations:Map<string,any>;standalone:boolean}>} */ const clients = new Map();
 /** @type {Map<string,{clientId:string;communication:string}>} */ const endpoints = new Map();
 /** @type {Map<string,{resolve:(value:any)=>void;reject:(error:Error)=>void;clientId:string}>} */ const dispatches = new Map();
 /** @type {Map<string,{resolve:(value:boolean)=>void;clientId:string}>} */ const approvals = new Map();
@@ -154,10 +154,9 @@ async function command(action,args,client) {
         case 'listConsumerPolicies': return desk.listConsumerPolicies();
         case 'approveGateKey': {
             const key=args?.publicJwk;
-            if (!args?.confirmed || !publicKey(key)) throw Error('Gate approval was not confirmed');
-            return {status:'approved',gate:await desk.trustGate(key)};
+            if (args.confirmed !== true || !publicKey(key)) throw Error('Gate approval was not confirmed');
+            return {status:'approved',gate:await desk.trustGate(key,args.options)};
         }
-        case 'trustGate': return desk.trustGate(args.publicJwk,args.options);
         case 'saveLocalPolicy':
             await desk.updateConsumerPolicy(args.context,args.expectedPolicy,args.operationCodes);
             return {status:'saved',operationCodes:[...args.operationCodes]};
@@ -185,10 +184,10 @@ async function command(action,args,client) {
 
 /** @param {MessagePort} port @param {any} message */
 async function connect(port, message) {
-    const {clientId,operations,defaultExposition} = message;
+    const {clientId,standalone,operations,defaultExposition} = message;
     if(resetState==='complete'){port.postMessage({type:'reset'});return;}
     if(resetState!=='active'){port.postMessage({type:'error',message:'Desk installation reset is in progress or unavailable'});return;}
-    if (typeof clientId!=='string' || !Array.isArray(operations)) throw Error('Invalid Desk Runtime connection');
+    if (typeof clientId!=='string' || typeof standalone!=='boolean' || !Array.isArray(operations)) throw Error('Invalid Desk Runtime connection');
     if (!Array.isArray(defaultExposition) || defaultExposition.some(code=>typeof code!=='string')) throw Error('Invalid Desk Operation exposition');
     const key=catalogKey(operations);
     if (runtimePromise && (key!==acceptedCatalog || JSON.stringify(defaultExposition)!==JSON.stringify(acceptedDefaultExposition)))
@@ -197,7 +196,7 @@ async function connect(port, message) {
     await runtimePromise;
     const state=currentState();
     const endpointMap=new Map(operations.map(item=>[item.code,true]));
-    clients.set(clientId,{port,operations:endpointMap});
+    clients.set(clientId,{port,operations:endpointMap,standalone});
     port.postMessage({type:'connected',clientId,state});
 }
 
@@ -224,7 +223,8 @@ scope.onconnect=(/** @type {MessageEvent} */ event)=>{
                 bridgeWindow?.dispatchMessage(message.data,message.origin,messageEvent.ports??[],clientId);return;
             }
             if(message?.type==='request' && typeof message.requestId==='string') {
-                try {requireConnectedClient(clients,clientId,port);
+                try {const client=requireConnectedClient(clients,clientId,port);
+                    requireCommandAuthority(client,message.action,message.args);
                     const value=await command(message.action,message.args,clientId);port.postMessage({type:'response',requestId:message.requestId,value});
                     if(message.action==='resetDeskInstallation' && resetState==='complete'){port.postMessage({type:'reset'});port.close();if(clientId)clients.delete(clientId);}}
                 catch(error){port.postMessage({type:'error',requestId:message.requestId,message:error instanceof Error?error.message:'Desk Runtime command failed'});}

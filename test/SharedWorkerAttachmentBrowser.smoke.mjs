@@ -74,7 +74,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
           if(!window.confirm('Reset PDE data for this Desk?')){sendResourceEvent('worker-smoke-reset-cancelled',{});return;}
           const worker=window.__workerSmokeWorker;if(!worker){sendResourceEvent('worker-smoke-reset-failed',{});return;}
           worker.port.addEventListener('message',message=>{if(message.data?.type==='reset')sendResourceEvent('worker-smoke-reset-complete',{});});
-          worker.port.postMessage({type:'request',requestId:'worker-smoke-reset',action:'resetDeskInstallation',args:{}});return;
+          worker.port.postMessage({type:'request',requestId:'worker-smoke-reset',action:'resetDeskInstallation',args:{confirmed:true}});return;
         }
         if(event.data?.type==='worker-smoke-read-case'){
           let select;for(let i=0;i<200&&!select;i++){select=document.querySelector('#echo-text-case');if(!select)await new Promise(resolve=>setTimeout(resolve,25));}

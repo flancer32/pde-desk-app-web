@@ -1,7 +1,15 @@
 /** Resolve the presentation that owns a Runtime request port. */
-/** @param {Map<string,{port:MessagePort}>} clients @param {string|null} clientId @param {MessagePort} port */
+/** @param {Map<string,{port:MessagePort;standalone:boolean}>} clients @param {string|null} clientId @param {MessagePort} port */
 export function requireConnectedClient(clients, clientId, port) {
     const client = typeof clientId === 'string' ? clients.get(clientId) : null;
     if (!client || client.port !== port) throw Error('Desk Runtime client is not connected');
     return client;
+}
+
+/** Require the active Desk document's standalone context and its Person confirmation. */
+/** @param {{standalone:boolean}} client @param {string} action @param {any} args */
+export function requireCommandAuthority(client, action, args) {
+    if (!['approveGateKey', 'resetDeskInstallation'].includes(action)) return;
+    if (!client.standalone) throw Error('This command requires a standalone Desk document');
+    if (args?.confirmed !== true) throw Error('This command requires Person confirmation');
 }

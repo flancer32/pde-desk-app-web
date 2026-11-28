@@ -14,6 +14,7 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
     const connected=new Promise((resolve,reject)=>{resolveConnected=resolve;rejectConnected=reject;});
     worker.addEventListener('error',()=>rejectConnected(Error('Desk SharedWorker failed to load')),{once:true});
     const clientId = crypto.randomUUID();
+    const standalone = globalThis.window?.parent === globalThis.window;
     /** @param {any} value */ const notify = value => {state = Object.freeze(value);onState(state);};
     port.onmessage = event => {
         const message = event.data;
@@ -91,12 +92,12 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
         endpoints.set(operation.code,operation);
         descriptors.push({code:operation.code,definition:structuredClone(operation.definition)});
     }
-    port.postMessage({type:'connect',clientId,operations:descriptors,defaultExposition});
+    port.postMessage({type:'connect',clientId,standalone,operations:descriptors,defaultExposition});
     try {await connected;} catch(error) {port.close();throw error;}
     return Object.freeze({
         clientId,
         request,
-        resetDeskInstallation({onBlocked=()=>{}}={}) {resetBlockedHandler=onBlocked;return request('resetDeskInstallation',{});},
+        resetDeskInstallation({onBlocked=()=>{}}={}) {resetBlockedHandler=onBlocked;return request('resetDeskInstallation',{confirmed:true});},
         forwardOfficeMessage,
         readLocalInstallation(){return state;},
         getState(){return state;},
