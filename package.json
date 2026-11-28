@@ -33,6 +33,7 @@
   ],
   "scripts": {
     "test": "npm run check:esm && npm run check:imports && node --test test/unit/*.test.mjs test/integration/*.test.mjs",
+    "test:browser:attachment": "node --test test/SharedWorkerAttachmentBrowser.smoke.mjs",
     "typecheck": "tsc -p jsconfig.json --noEmit",
     "check:context": "adsm-ctx validate",
     "check:platform": "teqfw-platform .",
