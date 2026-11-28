@@ -1,0 +1,237 @@
+import Container from '/pde/desk/di/esm.js';
+
+/** Shared PDE owner. Resource modules are represented only by operation definitions and ports. */
+const scope = /** @type {any} */ (self);
+/** @type {Map<string,{port:MessagePort;operations:Map<string,any>}>} */ const clients = new Map();
+/** @type {Map<string,{clientId:string;communication:string}>} */ const endpoints = new Map();
+/** @type {Map<string,{resolve:(value:any)=>void;reject:(error:Error)=>void;clientId:string}>} */ const dispatches = new Map();
+/** @type {Map<string,{resolve:(value:boolean)=>void;clientId:string}>} */ const approvals = new Map();
+let runtimePromise = null;
+let operationCatalog = null;
+let acceptedCatalog = null;
+let acceptedDefaultExposition = null;
+let runtime = null;
+let bridgeWindow = null;
+let resetState = 'active';
+let endpointSequence = 0;
+let approvalSequence = 0;
+
+const copy = value => structuredClone(value);
+const publicKey = key => key?.kty === 'OKP' && key?.crv === 'Ed25519' && typeof key.x === 'string'
+    ? {kty:'OKP',crv:'Ed25519',x:key.x} : null;
+
+function currentState(candidate) {
+    if (!runtime) return {status:'initializing',source:'sharedworker-runtime'};
+    const state = candidate ?? runtime.desk.snapshot();
+    const policies = state.consumers.filter(item => item.removed === false);
+    const observedSnapshot={attachments:state.attachments.map(item=>({...item,officePublicJwk:publicKey(item.officePublicJwk)})),
+        gates:state.gates.map(item=>({gate:item.gate,publicJwk:publicKey(item.publicJwk)})),
+        consumers:state.consumers.map(item=>copy(item))};
+    const consumerPolicies=policies.map(item=>({context:{deskId:runtime.desk.deskId,gate:item.gate,account:item.account,
+        consumer:item.consumer,office:item.office,desk:item.desk},
+        officeLabel:state.attachments.find(attachment=>attachment.office===item.office)?.label ?? item.desk,
+        gateOAuthStatus:'unknown',policy:[...item.policy]}));
+    return {
+        status:'available',source:'runtime-owner-local-snapshot',observedAt:new Date().toISOString(),
+        installation:{id:runtime.desk.deskId,publicKey:publicKey(runtime.desk.publicJwk)},
+        attachments:state.attachments.map(item=>({office:item.office,desk:item.desk,label:item.label,publicKey:publicKey(item.officePublicJwk)})),
+        trustedGates:state.gates.map(item=>({id:item.gate,publicKey:publicKey(item.publicJwk)})),
+        policies:{activeEntries:policies.length,removedEntries:state.consumers.length-policies.length,
+            configuredOperationAssignments:policies.reduce((sum,item)=>sum+item.policy.length,0)},
+        snapshot:observedSnapshot,consumerPolicies,
+        operationCatalogSource:'application-adapters',
+        operations:operationCatalog ?? [],
+        observations:{sessions:'unavailable',consumers:'unavailable',invocations:'unavailable'},
+    };
+}
+
+function broadcastState(candidate) {
+    const state=currentState(candidate);
+    for (const {port} of clients.values()) try {port.postMessage({type:'state',state});} catch {}
+}
+
+function createBridgeWindow() {
+    const listeners=new Map(), parent=Object.freeze({});
+    bridgeWindow={parent,location:scope.location,navigator:scope.navigator,crypto:scope.crypto,
+        addEventListener(type,listener){if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(listener);},
+        removeEventListener(type,listener){listeners.get(type)?.delete(listener);},
+        dispatchMessage(data,origin,ports=[],clientId){
+            const source=data?.type==='pde.desk.view.hello'?Object.freeze({clientId}):parent;
+            const event={data,origin,ports,source,runtimeClientId:clientId};
+            for(const listener of listeners.get('message')??[]) listener(event);
+        }};
+    return bridgeWindow;
+}
+
+function operationAdapter(descriptors) {
+    const operations=descriptors.map(item=>({code:item.code,definition:item.definition,
+        async execute(){throw Error('Resource execution must use the originating iframe endpoint');}}));
+    return {operations};
+}
+
+async function dispatchOperation({operation,arguments:args,executionContext,delivery}) {
+    const target=endpoints.get(delivery.office);
+    if (!target || target.communication!==delivery.communication) return {
+        outcome:'not-executed',evidence:{origin:'desk',effects:'none',reason:'The originating Resource endpoint is unavailable'},
+    };
+    const client=clients.get(target.clientId);
+    if (!client) return {outcome:'not-executed',evidence:{origin:'desk',effects:'none',reason:'The originating Resource endpoint is unavailable'}};
+    const requestId=`endpoint-${++endpointSequence}`;
+    const promise=new Promise((resolve,reject)=>dispatches.set(requestId,{resolve,reject,clientId:target.clientId}));
+    try {
+        client.port.postMessage({type:'endpoint-dispatch',requestId,operation:operation.code,arguments:args,executionContext});
+    } catch {
+        dispatches.delete(requestId);
+        return {outcome:'not-executed',evidence:{origin:'desk',effects:'none',reason:'The originating Resource endpoint is unavailable'}};
+    }
+    return promise;
+}
+
+function requestAttachmentApproval({office,desk,label,origin,publicJwk,continuity,clientId}) {
+    const client=clients.get(clientId);
+    if(!client)return Promise.resolve(false);
+    const requestId=`approval-${++approvalSequence}`;
+    const digestPromise=scope.crypto.subtle.digest('SHA-256',new TextEncoder().encode(publicJwk.x));
+    return digestPromise.then(digest=>{
+        const fingerprint=[...new Uint8Array(digest).slice(0,8)].map(byte=>byte.toString(16).padStart(2,'0')).join(':');
+        const promise=new Promise(resolve=>approvals.set(requestId,{resolve,clientId}));
+        client.port.postMessage({type:'attachment-approval',requestId,office,desk,label,origin,fingerprint,continuity});
+        return promise;
+    });
+}
+
+async function startRuntime(descriptors, defaultExposition) {
+    operationCatalog=descriptors.map(item=>({code:item.code,description:item.definition.document.description,
+        inputSchema:copy(item.definition.document.inputSchema),
+        outputSchema:item.definition.document.outputSchema?copy(item.definition.document.outputSchema):null}));
+    const container=new Container({namespaces:[
+        {prefix:'Pde_Desk_Web_',target:new URL('/pde/desk/src/',import.meta.url).href,defaultExt:'.mjs'},
+        {prefix:'Pde_Desk_Web_Browser_',target:new URL('/pde/desk/',import.meta.url).href,defaultExt:'.mjs'},
+        {prefix:'Pde_Desk_Core_',target:new URL('/pde/desk/core/src/',import.meta.url).href,defaultExt:'.mjs'},
+        {prefix:'Pde_Wire_',target:new URL('/pde/desk/wire/src/',import.meta.url).href,defaultExt:'.mjs'},
+        {prefix:'TeqFw_Log_',target:new URL('/pde/desk/log/',import.meta.url).href,defaultExt:'.mjs'},
+    ]});
+    const logger=await container.get('TeqFw_Log_Provider$');
+    const {default:logPolicyRules}=await import('/pde/desk/log-policy.mjs');
+    const {default:deskConfig}=await import('./desk-config.mjs');
+    logger.policy.setRules(logPolicyRules);
+    const composition=await container.get('Pde_Desk_Web_Application$');
+    const windowObject=createBridgeWindow();
+    runtime=await composition.start({adapters:[operationAdapter(descriptors)],defaultExposition,
+        windowObject,cryptoObject:scope.crypto,dispatchOperation,onStateChanged:broadcastState,
+        onBindingOpen:({delivery,clientId})=>endpoints.set(delivery.office,{clientId,communication:delivery.communication}),
+        onBindingClose:({delivery,clientId})=>{const current=endpoints.get(delivery.office);
+            if(current?.clientId===clientId && current.communication===delivery.communication)endpoints.delete(delivery.office);},
+        approveAttachment:requestAttachmentApproval,
+        trustedOfficeOrigins:deskConfig.trustedOfficeOrigins,announceAvailability:false,logger});
+    broadcastState();
+    return currentState();
+}
+
+function catalogKey(descriptors) {
+    return JSON.stringify([...descriptors].sort((a,b)=>a.code.localeCompare(b.code)));
+}
+
+async function command(action,args,client) {
+    if(resetState!=='active')throw Error('Desk installation is resetting or unavailable');
+    const desk=runtime?.desk;
+    if (!desk) throw Error('Desk Runtime is unavailable');
+    switch(action) {
+        case 'readLocalInstallation': return currentState();
+        case 'listConsumerPolicies': return desk.listConsumerPolicies();
+        case 'approveGateKey': {
+            const key=args?.publicJwk;
+            if (!args?.confirmed || !publicKey(key)) throw Error('Gate approval was not confirmed');
+            return {status:'approved',gate:await desk.trustGate(key)};
+        }
+        case 'trustGate': return desk.trustGate(args.publicJwk,args.options);
+        case 'saveLocalPolicy':
+            await desk.updateConsumerPolicy(args.context,args.expectedPolicy,args.operationCodes);
+            return {status:'saved',operationCodes:[...args.operationCodes]};
+        case 'removeConsumer':
+            await desk.removeConsumer(args.context);return {status:'removed'};
+        case 'resetDeskInstallation':
+            resetState='resetting';
+            try {
+                await runtime.resetDeskInstallation({onBlocked:()=>clients.get(client)?.port.postMessage({type:'reset-blocked'})});
+                resetState='complete';
+                for(const item of dispatches.values())item.reject(Error('Desk installation was reset'));
+                dispatches.clear();endpoints.clear();
+                for(const item of approvals.values())item.resolve(false);
+                approvals.clear();
+                for(const [id,view] of clients)if(id!==client){view.port.postMessage({type:'reset'});view.port.close();clients.delete(id);}
+                return {status:'reset'};
+            } catch {
+                resetState='failed';
+                for(const {port} of clients.values())port.postMessage({type:'state',state:{status:'unavailable',source:'sharedworker-runtime',reason:'reset-failed'}});
+                throw Error('Desk installation reset failed; the owner remains unavailable');
+            }
+        default: throw Error('Unsupported Desk Runtime command');
+    }
+}
+
+async function connect(port, message) {
+    const {clientId,operations,defaultExposition} = message;
+    if(resetState==='complete'){port.postMessage({type:'reset'});return;}
+    if(resetState!=='active'){port.postMessage({type:'error',message:'Desk installation reset is in progress or unavailable'});return;}
+    if (typeof clientId!=='string' || !Array.isArray(operations)) throw Error('Invalid Desk Runtime connection');
+    if (!Array.isArray(defaultExposition) || defaultExposition.some(code=>typeof code!=='string')) throw Error('Invalid Desk Operation exposition');
+    const key=catalogKey(operations);
+    if (runtimePromise && (key!==acceptedCatalog || JSON.stringify(defaultExposition)!==JSON.stringify(acceptedDefaultExposition)))
+        throw Error('Desk Resource Operation catalog changed');
+    if (!runtimePromise) {acceptedCatalog=key;acceptedDefaultExposition=[...defaultExposition];runtimePromise=startRuntime(operations,defaultExposition);}
+    await runtimePromise;
+    const state=currentState();
+    const endpointMap=new Map(operations.map(item=>[item.code,true]));
+    clients.set(clientId,{port,operations:endpointMap});
+    port.postMessage({type:'connected',clientId,state});
+}
+
+scope.onconnect=event=>{
+    const port=event.ports[0];
+    let clientId=null;
+    port.onmessage=async messageEvent=>{
+        const message=messageEvent.data;
+        try {
+            if(message?.type==='connect') {clientId=message.clientId;await connect(port,message);return;}
+            if(message?.type==='endpoint-result') {
+                const pending=dispatches.get(message.requestId);
+                if(!pending || pending.clientId!==clientId)return;
+                dispatches.delete(message.requestId);
+                if(message.error)pending.reject(Error(message.error));else pending.resolve(message.result);
+                return;
+            }
+            if(message?.type==='attachment-approval-result') {
+                const pending=approvals.get(message.requestId);
+                if(pending?.clientId===clientId){approvals.delete(message.requestId);pending.resolve(message.approved===true);}
+                return;
+            }
+            if(message?.type==='office-window-message' && message.clientId===clientId) {
+                bridgeWindow?.dispatchMessage(message.data,message.origin,messageEvent.ports??[],clientId);return;
+            }
+            if(message?.type==='request' && typeof message.requestId==='string') {
+                try {const value=await command(message.action,message.args,clientId);port.postMessage({type:'response',requestId:message.requestId,value});
+                    if(message.action==='resetDeskInstallation' && resetState==='complete'){port.postMessage({type:'reset'});port.close();clients.delete(clientId);}}
+                catch(error){port.postMessage({type:'error',requestId:message.requestId,message:error instanceof Error?error.message:'Desk Runtime command failed'});}
+                return;
+            }
+            if(message?.type==='close') {
+                if(clientId){
+                    bridgeWindow?.dispatchMessage({type:'pde.runtime.client.closed'},scope.location.origin,[],clientId);
+                    clients.delete(clientId);
+                    for(const [office,target] of endpoints)if(target.clientId===clientId)endpoints.delete(office);
+                    for(const [id,item] of dispatches)if(item.clientId===clientId){dispatches.delete(id);item.reject(Error('Resource endpoint closed'));}
+                    for(const [id,item] of approvals)if(item.clientId===clientId){approvals.delete(id);item.resolve(false);}
+                }
+                port.close();
+            }
+        } catch(error) {
+            try {port.postMessage({type:'error',requestId:message?.requestId,message:error instanceof Error?error.message:'Desk Runtime failed'});} catch {}
+        }
+    };
+    port.onmessageerror=()=>{if(clientId){bridgeWindow?.dispatchMessage({type:'pde.runtime.client.closed'},scope.location.origin,[],clientId);
+        clients.delete(clientId);for(const [office,target] of endpoints)if(target.clientId===clientId)endpoints.delete(office);
+        for(const [id,item] of dispatches)if(item.clientId===clientId){dispatches.delete(id);item.reject(Error('Resource endpoint closed'));}
+        for(const [id,item] of approvals)if(item.clientId===clientId){approvals.delete(id);item.resolve(false);}}};
+    port.start();
+};

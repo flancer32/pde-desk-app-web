@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {connectDeskRuntime} from '../../web/runtime-client.mjs';
+
+const snapshot={status:'available',source:'runtime-owner-local-snapshot',installation:{id:'desk-id'}};
+
+function workerMock() {
+    const messages=[];
+    class SharedWorkerMock {
+        addEventListener() {}
+        constructor() {
+            this.port={onmessage:null,onmessageerror:null,start(){},close(){},postMessage(message,transfer=[]){
+                messages.push({message,transfer});
+                queueMicrotask(()=>this.onmessage?.({data:message.type==='connect'?{type:'connected',state:snapshot}:
+                    {type:'response',requestId:message.requestId,value:snapshot}}));
+            }};
+            worker=this;
+        }
+    }
+    let worker;
+    return {SharedWorkerMock,messages,get worker(){return worker;}};
+}
+
+test('Desk Runtime client waits for SharedWorker state and uses correlated bounded requests',async()=>{
+    const mock=workerMock();
+    const client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
+    assert.equal(client.getState().installation.id,'desk-id');
+    assert.deepEqual(await client.request('readLocalInstallation'),snapshot);
+    assert.equal(mock.messages[1].message.action,'readLocalInstallation');
+    client.close();
+});
+
+test('Office messages cross only the exact trusted parent boundary and allowed message shapes',async()=>{
+    const mock=workerMock(),client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
+    const parent={},channelPort={close(){this.closed=true;}},data={type:'pde.attach',office:'office',desk:'echo',deskId:'desk',
+        label:'Echo',communication:'communication',nonceOffice:'nonce',publicJwk:{kty:'OKP',crv:'Ed25519',x:'public'}};
+    assert.equal(client.forwardOfficeMessage({source:{},origin:'https://office.test',data,ports:[channelPort]},parent,['https://office.test']),false);
+    assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://attacker.test',data,ports:[channelPort]},parent,['https://office.test']),false);
+    assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://office.test',data,ports:[channelPort]},parent,['https://office.test']),true);
+    const forwarded=mock.messages.at(-1);
+    assert.equal(forwarded.message.type,'office-window-message');
+    assert.deepEqual(forwarded.transfer,[channelPort]);
+    assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://office.test',data:{...data,extra:true},ports:[channelPort]},
+        parent,['https://office.test']),false);
+    client.close();
+});
+
+
+test('attachment approval displays the Worker-computed fingerprint',async()=>{
+    const mock=workerMock(),prompts=[];
+    const prior=globalThis.window;
+    globalThis.window={confirm(message){prompts.push(message);return true;}};
+    try {
+        const client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
+        mock.worker.port.onmessage({data:{type:'attachment-approval',requestId:'approval-1',office:'office-id',desk:'echo',
+            origin:'https://office.test',fingerprint:'12:34:56:78:9a:bc:de:f0',continuity:'first-authenticated-key'}});
+        await new Promise(resolve=>setImmediate(resolve));
+        assert.match(prompts[0],/12:34:56:78:9a:bc:de:f0/);
+        assert.equal(mock.messages.at(-1).message.type,'attachment-approval-result');
+        assert.equal(mock.messages.at(-1).message.requestId,'approval-1');
+        assert.equal(mock.messages.at(-1).message.approved,true);
+        client.close();
+    } finally {
+        if(prior===undefined)delete globalThis.window;else globalThis.window=prior;
+    }
+});
+
+
+test('Desk Runtime forwards a same-origin trust view hello only from a non-parent Window',async()=>{
+    const mock=workerMock(),prior=globalThis.location,parent={},popup={},channelPort={close(){}};
+    globalThis.location={origin:'https://desk.test'};
+    try {
+        const client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
+        const hello={type:'pde.desk.view.hello',v:1,launch:'launch-token',nonce:'nonce-token'};
+        assert.equal(client.forwardOfficeMessage({source:popup,origin:'https://desk.test',data:hello,ports:[channelPort]},parent,[]),true);
+        assert.equal(mock.messages.at(-1).message.type,'office-window-message');
+        assert.equal(mock.messages.at(-1).message.clientId,client.clientId);
+        assert.deepEqual(mock.messages.at(-1).transfer,[channelPort]);
+        assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://desk.test',data:hello,ports:[channelPort]},parent,[]),false);
+        assert.equal(client.forwardOfficeMessage({source:popup,origin:'https://other.test',data:hello,ports:[channelPort]},parent,[]),false);
+        client.close();
+    } finally {
+        if(prior===undefined)delete globalThis.location;else globalThis.location=prior;
+    }
+});

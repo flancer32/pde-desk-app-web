@@ -19,11 +19,11 @@ test('Resource composition requires its full contract and rejects malformed or d
     assert.throws(() => validateResourceComposition({adapters:[{operations:[operation]}], defaultExposition:['missing'], presentation:{mount(){}}}), /invalid Default Exposition/);
 });
 
-test('Desk validates composition before creating the Runtime composition root and announces after listener setup and local readiness', async() => {
+test('Desk validates Resource composition, connects to SharedWorker before mounting, and announces after listener setup', async() => {
     const source = await fs.readFile(new URL('../../web/desk.mjs', import.meta.url), 'utf8');
     const startup = source.slice(source.indexOf('async function startDesk()'));
     assert.ok(startup.indexOf('validateResourceComposition(resourceApplication)') < startup.indexOf('new Container('));
-    assert.ok(startup.indexOf('new Container(') < startup.indexOf('composition.start('));
+    assert.ok(startup.indexOf('connectDeskRuntime(') < startup.indexOf('presentation.mount('));
     assert.ok(startup.indexOf('connectPresentationWindow({') < startup.indexOf('readiness.mountComplete()'));
     assert.match(startup, /createReadinessGate\(\(\)\s*=>\s*\{[\s\S]*?application\.announceAvailability\(\);[\s\S]*?window\.__pdeDeskReady/);
 });

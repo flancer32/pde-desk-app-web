@@ -1,6 +1,6 @@
 import Container from '/pde/desk/di/esm.js';
 import * as resourceApplication from '/own/application.mjs';
-import {connectOwnerBroker} from './owner-broker.mjs';
+import {connectDeskRuntime} from './runtime-client.mjs';
 import {createDeskCapabilities} from './capabilities.mjs';
 import {createReadinessGate} from './readiness.mjs';
 import {validateResourceComposition} from './resource-composition.mjs';
@@ -19,46 +19,27 @@ const lifecycle = createDocumentLifecycle(window, {
     onRetire:() => {dashboardLifecycle = {status:'initialization-failed'};},
     onBfcacheRestore:() => window.__pdeDeskFail?.('lifecycle'),
 });
-const ownerBroker = lifecycle.track(connectOwnerBroker());
+/** @type {any} */ let runtimeClient;
+function remoteApplication() {
+    const desk = {
+        get deskId(){return runtimeClient?.getState()?.installation?.id;},
+        get publicJwk(){return runtimeClient?.getState()?.installation?.publicKey;},
+        snapshot(){return runtimeClient?.getState()?.snapshot;},
+        listConsumerPolicies(){return runtimeClient?.getState()?.consumerPolicies ?? [];},
+        trustGate(publicJwk,options){return runtimeClient.request('trustGate',{publicJwk,options});},
+        updateConsumerPolicy(context,expected,operationCodes){return runtimeClient.request('saveLocalPolicy',
+            {context,expectedPolicy:expected,operationCodes});},
+        removeConsumer(context){return runtimeClient.request('removeConsumer',{context});},
+    };
+    return {desk,announceAvailability(){
+        if(window.parent!==window)for(const origin of config.trustedOfficeOrigins)
+            window.parent.postMessage?.({type:'pde.desk.available'},origin);
+    },resetDeskInstallation(options){return runtimeClient.resetDeskInstallation(options);}};
+}
 const capabilities = createDeskCapabilities({getLifecycle:() => dashboardLifecycle, getApplication:() => application,
     getAdapters:() => adapters, getPresentationWindow:() => presentationWindow,
     trustedOfficeOrigins:config.trustedOfficeOrigins, windowObject:window, presentation,
     getPresentation:() => applicationPresentation, settingsState:{mounted:false, mounting:false}});
-
-async function connectToExistingOwner() {
-    dashboardLifecycle = {status:'another-runtime-owner'};
-    if (!ownerBroker) {
-        window.__pdeDeskFail?.('owner-unavailable');
-        return;
-    }
-    const broker = ownerBroker;
-    let verified = false, disconnected = false;
-    broker.onState(message => {
-        if (message?.type !== 'disconnected') return;
-        disconnected = true;
-        if (verified) window.__pdeDeskOwner?.('disconnected');
-    });
-    try {
-        const discovered = await broker.discover();
-        if (lifecycle.retired) return;
-        if (!discovered?.runtimeId) {
-            lifecycle.close(broker);
-            window.__pdeDeskFail?.('owner-not-found');
-            return;
-        }
-        const loadingStatus = document.getElementById('desk-loading-status');
-        if (loadingStatus) loadingStatus.textContent = 'Desk Runtime Owner found. Verifying its availability…';
-        const runtimeId = await broker.ping();
-        if (lifecycle.retired) return;
-        if (disconnected || !runtimeId || runtimeId !== discovered.runtimeId) throw Error('Desk Runtime Owner verification failed');
-        verified = true;
-        window.__pdeDeskOwner?.('verified', runtimeId);
-    } catch {
-        if (lifecycle.retired) return;
-        lifecycle.close(broker);
-        window.__pdeDeskFail?.('owner-unavailable');
-    }
-}
 
 /** @param {string} stage @param {unknown} error */
 function reportInitializationFailure(stage, error) {
@@ -82,34 +63,25 @@ async function startDesk() {
     const container = new Container({namespaces: [
         {prefix:'Pde_Desk_Web_', target:new URL('/pde/desk/src/', import.meta.url).href, defaultExt:'.mjs'},
         {prefix:'Pde_Desk_Web_Browser_', target:new URL('/pde/desk/', import.meta.url).href, defaultExt:'.mjs'},
-        {prefix:'Pde_Desk_Core_', target:new URL('/pde/desk/core/src/', import.meta.url).href, defaultExt:'.mjs'},
-        {prefix:'Pde_Wire_', target:new URL('/pde/desk/wire/src/', import.meta.url).href, defaultExt:'.mjs'},
-        {prefix:'TeqFw_Log_', target:new URL('/pde/desk/log/', import.meta.url).href, defaultExt:'.mjs'},
     ]});
-    startupStage = 'initializing Desk installation and attachment listener';
+    startupStage = 'connecting to Desk SharedWorker Runtime';
     try {
         if (lifecycle.retired) return;
-        startupStage = 'loading Desk log policy';
-        const logger=await container.get('TeqFw_Log_Provider$');
-        // @ts-expect-error The Desk host serves this policy module at runtime.
-        const {default:logPolicyRules}=await import('/pde/desk/log-policy.mjs');
-        logger.policy.setRules(logPolicyRules);
-        startupStage = 'initializing Desk installation and attachment listener';
-        const composition = await container.get('Pde_Desk_Web_Application$');
+        runtimeClient = await lifecycle.acquire(async() => {
+            const client=await connectDeskRuntime({adapters,defaultExposition,onState:state=>{
+                dashboardLifecycle={status:state.status==='available'?'available':state.status==='initializing'?'initializing':'unavailable'};
+                applicationPresentation?.refreshDashboard?.();
+            }});
+            const relay=event=>client.forwardOfficeMessage(event,window.parent,config.trustedOfficeOrigins);
+            window.addEventListener('message',relay);
+            return Object.freeze({...client,close(){window.removeEventListener('message',relay);client.close();}});
+        });
         if (lifecycle.retired) return;
-        application = await lifecycle.acquire(() => composition.start({adapters, defaultExposition, trustedOfficeOrigins:config.trustedOfficeOrigins,
-            approveAttachment:capabilities.requestOfficeAttachmentApproval, announceAvailability:false}));
-        if (lifecycle.retired) return;
+        application=remoteApplication();
     } catch (error) {
         if (lifecycle.retired) return;
-        const owner = error instanceof Error && /** @type {Error & {code?:string}} */ (error).code === 'DESK_ALREADY_RUNNING';
         reportInitializationFailure(startupStage, error);
-        if (owner) {
-            await connectToExistingOwner();
-            return;
-        }
-        lifecycle.close(ownerBroker);
-        throw Object.assign(Error('Desk Runtime initialization failed'), {deskFailure:'runtime'});
+        throw Object.assign(Error('Desk SharedWorker Runtime is unavailable'), {deskFailure:'runtime'});
     }
     dashboardLifecycle = {status:'available'};
     let presentationListenerReady = false;
@@ -124,11 +96,6 @@ async function startDesk() {
         window.__pdeDeskReady?.('desk');
     });
     readiness.runtimeReady();
-    if (ownerBroker) {
-        void ownerBroker.register(crypto.randomUUID()).catch(error => {
-            reportInitializationFailure('registering SharedWorker owner discovery', error);
-        });
-    }
     try {
         const createDeskRouter = await container.get('Pde_Desk_Web_Browser_router__createDeskRouter');
         const connectPresentationWindow = await container.get('Pde_Desk_Web_Browser_presentation__connectPresentationWindow');

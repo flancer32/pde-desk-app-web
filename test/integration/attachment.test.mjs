@@ -7,7 +7,7 @@ const wire = createWire({crypto:globalThis.crypto});
 const transcript = (value, role) => new TextEncoder().encode(JSON.stringify(['pde.office-desk.attach.v1', role, value.office,
     value.desk, value.deskId, value.communication, value.nonceOffice, value.nonceDesk]));
 
-function setup({identity, officePublicJwk, approve = async () => true, prior = null,logger}) {
+function setup({identity, officePublicJwk, approve = async () => true, prior = null,logger,clientId = null}) {
     const listeners=new Map(),parent = {}, events = [], deliveries = [], sent = [];
     /** @type {string[]} */ const received = [];
     const officeId='11111111-1111-4111-8111-111111111111';
@@ -21,7 +21,7 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
         async receive(compact) {received.push(compact); if(compact==='bad') throw Error('invalid'); return 'signed-result';}};
     const bridge=installOfficeBridge({desk,identity,wire,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve,logger});
     /** @type {any} */ const port={postMessage(m){sent.push(m);},start(){},close(){}};
-    const event={source:parent,origin:'https://office.test',ports:[port],data:{type:'pde.attach',office:officeId,desk:'echo',deskId:'11111111-1111-4111-8111-222222222222',
+    const event={source:parent,origin:'https://office.test',ports:[port],runtimeClientId:clientId,data:{type:'pde.attach',office:officeId,desk:'echo',deskId:'11111111-1111-4111-8111-222222222222',
         label:'Echo',communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:officePublicJwk}};
     return {bridge,desk,identity,events,deliveries,sent,received,port,event,trustCalls,receive(value){listeners.get('message')?.(value);}};
 }
@@ -99,17 +99,20 @@ test('an active attachment accepts sustained distinct messages beyond 1024',asyn
 
 test('Desk arms one Office launch and sends its identity only over the exact-origin transferred port',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
-        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk});
+        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,clientId:'origin-client'});
     await approveChallenge(subject,office);
     const randomToken=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
         .replaceAll('+','-').replaceAll('/','_').replace(/=+$/,''),launch=randomToken(),nonce=randomToken(),
         account='99999999-9999-4999-8999-999999999999';
     subject.port.onmessage({data:{type:'pde.desk.admin.launch',v:1,launch,expiresAt:Date.now()+60000,account}});
     assert.deepEqual(subject.sent.at(-1),{type:'pde.desk.admin.armed',v:1,launch});
-    const viewMessages=[],viewPort={postMessage(value){viewMessages.push(value);},start(){},close(){}};
-    subject.receive({source:{},origin:'https://attacker.test',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
+    const viewMessages=[],viewPort={postMessage(value){viewMessages.push(value);},start(){},close(){this.closed=true;}};
+    subject.receive({source:{},origin:'https://attacker.test',runtimeClientId:'origin-client',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
     assert.equal(viewMessages.length,0);
-    subject.receive({source:{},origin:'https://desk.test',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
+    const wrongClientPort={...viewPort,closed:false};
+    subject.receive({source:{},origin:'https://desk.test',runtimeClientId:'other-client',ports:[wrongClientPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
+    assert.equal(wrongClientPort.closed,true,'a sibling Desk view cannot claim this Office-bound launch');
+    subject.receive({source:{},origin:'https://desk.test',runtimeClientId:'origin-client',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
     for (let i=0;i<100 && !viewMessages.length;i++) await new Promise(resolve=>setTimeout(resolve,2));
     assert.equal(viewMessages[0]?.type,'pde.desk.view.ready');
     const ready=viewMessages[0],key=await crypto.subtle.importKey('jwk',ready.publicJwk,'Ed25519',false,['verify']);

@@ -29,7 +29,14 @@ test('Desk bootstrap delegates application composition through bounded capabilit
     const capabilities = await readFile(new URL('web/capabilities.mjs', root), 'utf8');
     assert.match(startup, /createDeskCapabilities/);
     assert.match(startup, /presentation\.mount\(\{document, container:mount, capabilities, route:/);
-    assert.match(startup, /approveAttachment:capabilities\.requestOfficeAttachmentApproval/);
+    assert.match(startup, /connectDeskRuntime\(\{adapters,defaultExposition/);
+    assert.doesNotMatch(startup, /Pde_Desk_Core_|Pde_Wire_|openInstallation/,
+        'document presentation does not compose Core, Wire or installation storage');
+    const worker = await readFile(new URL('web/runtime-worker.mjs', root), 'utf8');
+    assert.match(worker, /composition\.start\(/);
+    assert.match(worker, /dispatchOperation/);
+    assert.doesNotMatch(worker, /\/own\/application\.mjs|resourceApplication/,
+        'the SharedWorker does not import Resource modules');
     assert.doesNotMatch(startup, /querySelectorAll\('\[data-route-view\]'/);
     assert.doesNotMatch(startup, /application\.desk\.(?:trustGate|setPolicy)/);
     for (const capability of ['readLocalInstallation', 'requestOfficeAttachmentApproval', 'approveGateKey',
@@ -46,8 +53,7 @@ test('Resource presentation failures remain distinct and preserve an initialized
     assert.match(presentationFailure, /deskFailure:'presentation'/);
     assert.doesNotMatch(presentationFailure, /application\??\.close\(/);
     assert.match(startup, /createDocumentLifecycle\(window,\s*\{[\s\S]*?onRetire:/);
-    assert.match(startup, /lifecycle\.track\(connectOwnerBroker\(\)\)/);
-    assert.match(startup, /lifecycle\.acquire\(\(\)\s*=>\s*composition\.start/);
+    assert.match(startup, /lifecycle\.acquire\(async\(\)\s*=>\s*\{\s*const client=await connectDeskRuntime/);
     assert.match(startup, /if \(lifecycle\.retired\) return/);
     assert.match(startup, /if \(deskReady\) window\.__pdeDeskFail\?\.\('presentation-late'\)/);
     assert.match(html, /Desk view could not be displayed\. The Desk Runtime, channels, and in-flight work remain active\./);

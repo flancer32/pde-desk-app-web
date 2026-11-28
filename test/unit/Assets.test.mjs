@@ -15,8 +15,8 @@ test('asset provider rejects unapproved Resource paths and serves approved ones'
  assert.equal(assets.get('/pde/desk/dashboard.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/resource-settings-mount.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/readiness.mjs')?.type,'text/javascript; charset=utf-8');
- assert.equal(assets.get('/pde/desk/owner-broker.mjs').body.toString(),'ok');
- assert.equal(assets.get('/pde/desk/owner-broker-worker.mjs').type,'text/javascript; charset=utf-8');
+ assert.equal(assets.get('/pde/desk/runtime-client.mjs').body.toString(),'ok');
+ assert.equal(assets.get('/pde/desk/runtime-worker.mjs').type,'text/javascript; charset=utf-8');
  assert.equal(assets.has('/pde/desk/document-lifecycle.mjs'),true);
  assert.equal(assets.get('/pde/desk/document-lifecycle.mjs').type,'text/javascript; charset=utf-8');
  for (const path of ['/echo.mjs','/echo-definition.mjs','/lib/echo.mjs','/lib/echo-definition.mjs'])

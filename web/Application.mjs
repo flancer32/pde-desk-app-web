@@ -1,6 +1,6 @@
 /** Browser composition owns persistence and channel capabilities; Core owns all PDE decisions. */
 /** @param {any} deps */
-export function createDeskApplication({openInstallation, deleteInstallation, installOfficeBridge,logger}) {
+export function createDeskApplication({openInstallation, deleteInstallation, installOfficeBridge,logger, dispatchOperation, onStateChanged}) {
     /** Acquire the installation lock before reading or creating its IndexedDB record. @param {any} lockManager @returns {Promise<any>} */
     async function acquireOwner(lockManager) {
         if (!lockManager || typeof lockManager.request!=='function') throw Error('Desk installation ownership unavailable');
@@ -22,7 +22,10 @@ export function createDeskApplication({openInstallation, deleteInstallation, ins
     }
     /** @param {any} options */
     return async function create({wire, createDesk, adapters, defaultExposition = [], allowArguments,
-        storage, windowObject = window, lockManager=windowObject.navigator?.locks, trustedOfficeOrigins = [], approveAttachment,
+            storage, windowObject = window, lockManager=windowObject.navigator?.locks, trustedOfficeOrigins = [], approveAttachment,
+        dispatchOperation:dispatch = dispatchOperation,
+        onStateChanged:stateChanged = onStateChanged,
+        onBindingOpen = () => {}, onBindingClose = () => {},
         announceAvailability = true,logger}) {
         const owner=await acquireOwner(lockManager);
         /** @type {any} */ let installation;
@@ -30,15 +33,21 @@ export function createDeskApplication({openInstallation, deleteInstallation, ins
         try {
             installation = storage ?? await openInstallation({wire});
             const desk = createDesk({wire})({identity: installation.identity, adapters, defaultExposition,logger,
-                state:installation.state,save:(/** @type {any} */ state)=>installation.save(state),allowArguments});
+                state:installation.state,save:async(/** @type {any} */ state)=>{await installation.save(state);stateChanged?.(state);},allowArguments,
+                ...(dispatch ? {dispatchOperation:dispatch} : {})});
             bridge = installOfficeBridge({desk, identity:installation.identity, wire, windowObject, trustedOfficeOrigins,
-                approveAttachment, announceAvailability});
-            let closed = false;
+                approveAttachment, announceAvailability,onBindingOpen,onBindingClose});
+            let closed = false, resetStarted = false;
             const close = () => {if (closed) return; closed = true; bridge.close();installation.close?.();void owner.release();};
             return Object.freeze({desk, announceAvailability:bridge.announceAvailability,
                 close,
                 /** @param {any} [options] */
-                async resetDeskInstallation(options) {close(); await deleteInstallation(options);}});
+                async resetDeskInstallation(options) {
+                    if (resetStarted || closed) throw Error('Desk installation reset is already in progress');
+                    resetStarted=true;closed=true;bridge.close();installation.close?.();
+                    await deleteInstallation(options);
+                    await owner.release();
+                }});
         } catch(error) {
             try {bridge?.close();} finally {try {installation?.close?.();} finally {await owner.release();}}
             throw error;

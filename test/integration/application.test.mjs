@@ -38,6 +38,19 @@ test('DI resolves browser application composition and creates a Desk Core runtim
     assert.equal(bridgeCloses,1);
 });
 
+test('clean installation holds the Web Lock through successful database deletion',async()=>{
+    const wire=createWire({crypto:globalThis.crypto}),identity={...await wire.createIdentity(),deskId:crypto.randomUUID()};
+    let lockReleased=false,deletionHeldLock=false;
+    const lockManager={request(_name,_options,callback){return Promise.resolve(callback({})).then(()=>{lockReleased=true;});}};
+    const application=createDeskApplication({openInstallation:async()=>({identity,state:null,save:async()=>{},close(){}}),
+        deleteInstallation:async()=>{deletionHeldLock=!lockReleased;},installOfficeBridge:()=>({close(){},announceAvailability(){}})});
+    const runtime=await application({wire,createDesk:()=>()=>({deskId:identity.deskId}),adapters:[],lockManager,
+        windowObject:{navigator:{locks:lockManager}}});
+    await runtime.resetDeskInstallation();
+    assert.equal(deletionHeldLock,true);
+    assert.equal(lockReleased,true);
+});
+
 test('Desk startup refuses historical v3 state without changing or removing it',async()=>{
     const container=createContainer();container.enableTestMode();
     const wire=createWire({crypto:globalThis.crypto}),identity={...await wire.createIdentity(),deskId:crypto.randomUUID()};

@@ -7,7 +7,7 @@ const document = Buffer.from('<html><head><script type="importmap">{}</script></
 const inlineScripts = [...document.toString().matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
     .filter(([,attributes])=>!/\bsrc\s*=/i.test(attributes)).map(([, ,content])=>
         `'sha256-${createHash('sha256').update(Buffer.from(content,'utf8')).digest('base64')}'`).join(' ');
-const expectedPolicy = `default-src 'none'; script-src 'self' ${inlineScripts}; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
+const expectedPolicy = `default-src 'none'; script-src 'self' ${inlineScripts}; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
 
 for (const mode of ['development','production']) {
     test(`${mode} host retains its default CSP without Resource extensions`,async()=>{

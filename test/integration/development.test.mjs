@@ -18,7 +18,7 @@ test('public development host starts the closed Browser app graph and restricts 
             .map(([, ,content])=>`'sha256-${createHash('sha256').update(Buffer.from(content,'utf8')).digest('base64')}'`);
         assert.ok(inlineHashes.length,'the loading bootstrap is inline');
         const policy=html.headers.get('content-security-policy') ?? '';
-        assert.equal(policy,`default-src 'none'; script-src 'self' ${inlineHashes.join(' ')}; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; frame-ancestors http://127.0.0.1:3000; base-uri 'none'; form-action 'none'`);
+        assert.equal(policy,`default-src 'none'; script-src 'self' ${inlineHashes.join(' ')}; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; frame-ancestors http://127.0.0.1:3000; base-uri 'none'; form-action 'none'`);
         assert.doesNotMatch(policy,/wasm-unsafe-eval|web\.telegram\.org/);
         const config=await fetch(host.origin+'/pde/desk/desk-config.mjs');assert.match(await config.text(),/http:\/\/127.0.0.1:3000/);
         for (const path of ['/pde/desk/src/Application.mjs','/pde/desk/wire/src/Wire.mjs','/pde/desk/core/src/Desk.mjs','/pde/desk/log/Provider.mjs','/pde/desk/log-policy.mjs','/pde/desk/di/esm.js','/pde/desk/Application.mjs','/pde/desk/capabilities.mjs'])

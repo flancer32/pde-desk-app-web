@@ -116,7 +116,7 @@ test('settingsReady reentrancy cannot mount recursively or conceal a failed moun
 
 test('Desk initializes the Runtime owner before handing Resource settings integration to the UI', async() => {
     const startup = await readFile(new URL('../../web/desk.mjs', import.meta.url), 'utf8');
-    const runtimeStart = startup.indexOf('application = await lifecycle.acquire(');
+    const runtimeStart = startup.indexOf('runtimeClient = await lifecycle.acquire(');
     const resourceMount = startup.indexOf('applicationPresentation = presentation.mount(');
     assert.ok(runtimeStart >= 0 && resourceMount > runtimeStart,
         'the Resource UI cannot mount until the Runtime owner has initialized');

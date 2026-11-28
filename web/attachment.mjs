@@ -3,7 +3,8 @@ import {verifyGateDeskTrustEvidence} from './gate-trust.mjs';
 /** Attachments authenticate both browser installations before opening the Core channel. */
 /** @param {any} options */
 export function installOfficeBridge({desk, identity, wire, windowObject = window, trustedOfficeOrigins = [], approveAttachment,
-    crypto = globalThis.crypto, proofTimeoutMs = 150000, announceAvailability = true, logger}) {
+    crypto = globalThis.crypto, proofTimeoutMs = 150000, announceAvailability = true, logger,
+    onBindingOpen = () => {},onBindingClose = () => {}}) {
     if (typeof approveAttachment !== 'function' || !identity?.privateKey || identity.publicJwk?.kty !== 'OKP' ||
         identity.publicJwk?.crv !== 'Ed25519' || typeof identity.publicJwk.x !== 'string' || identity.publicJwk.d !== undefined)
         throw Error('Person approval and persistent Desk signing identity required');
@@ -152,7 +153,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             !exact(m,'launch,nonce,type,v') || m.v!==1 || !validToken(m.launch) || !validToken(m.nonce) ||
             event.ports?.length!==1) return true;
         const entry=launches.get(m.launch);
-        if (!entry || entry.used || entry.expiresAt<=Date.now() || bindings.get(entry.office)!==entry.binding ||
+        if (!entry || (entry.binding.clientId ?? null)!==(event.runtimeClientId ?? null) || entry.used || entry.expiresAt<=Date.now() || bindings.get(entry.office)!==entry.binding ||
             entry.binding.generation!==entry.generation || !entry.officeOrigin) {event.ports[0].close();return true;}
         entry.used=true;clearTimeout(entry.timer);entry.expiresAt=Number.MAX_SAFE_INTEGER;entry.source=event.source;entry.port=event.ports[0];
         const viewPort=entry.port;
@@ -185,7 +186,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         const port = event.ports[0], initialState = desk.snapshot();
         const prior = initialState.attachments.find((/** @type {any} */ a) => a.office === m.office);
         const initialAttachmentRevision = initialState.attachmentRevision ?? 0;
-        /** @type {any} */ const attempt = {port, office:m.office, desk:m.desk, deskId:m.deskId, communication:m.communication, cancelProof:null};
+        /** @type {any} */ const attempt = {port, office:m.office, desk:m.desk, deskId:m.deskId, communication:m.communication,
+            clientId:event.runtimeClientId ?? null,cancelProof:null};
         if (attempts.get(m.office)?.committing) {port.close(); return;}
         attempts.set(m.office, attempt);
         const live = () => !closed && attempts.get(m.office) === attempt;
@@ -203,7 +205,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             // A surviving pinned relationship already has Person approval; fresh proof still authenticates this channel.
             if (!prior?.officePublicJwk && !await approveAttachment({office:m.office, desk:m.desk, label:m.label ?? m.desk,
                 origin:event.origin, existing:prior ?? null, publicJwk:m.publicJwk,
-                continuity:prior?.officePublicJwk ? 'matched' : 'first-authenticated-key'})) throw Error('Attachment declined');
+                continuity:prior?.officePublicJwk ? 'matched' : 'first-authenticated-key',clientId:attempt.clientId}))
+                throw Error('Attachment declined');
             if (!live()) throw Error('Attachment attempt replaced');
             const proof = await crypto.subtle.sign('Ed25519', identity.privateKey, transcriptFor(transcriptValue, 'desk'));
             if (!live()) throw Error('Attachment attempt replaced');
@@ -247,11 +250,12 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 (committed.relationshipRevision ?? 0) !== (expectedRelationshipRevision ?? 0))
                 throw Error('Office attachment changed before channel activation');
             const delivery = {office:m.office, desk:m.desk, communication:m.communication};
-        /** @type {any} */ const binding = {port, delivery,deskId:m.deskId,origin:event.origin,generation:++generation};
+        /** @type {any} */ const binding = {port, delivery,deskId:m.deskId,origin:event.origin,generation:++generation,
+            clientId:event.runtimeClientId ?? null};
             const previous = bindings.get(m.office);
             desk.openCommunication(delivery);
             bindings.set(m.office, binding);
-        if (previous) {dropLaunches(m.office);desk.closeCommunication(previous.delivery); previous.port.close();}
+        if (previous) {dropLaunches(m.office);desk.closeCommunication(previous.delivery);onBindingClose({delivery:previous.delivery,clientId:previous.clientId});previous.port.close();}
             port.onmessage = async (/** @type {MessageEvent} */ received) => {
                 const value = received.data;
                 if (typeof value?.type==='string' && value.type.startsWith('pde.desk.admin.')) {
@@ -283,23 +287,38 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             };
             port.postMessage({...transcriptValue, type:'pde.attached'});
             bindings.set(m.office, binding);
+            onBindingOpen({delivery,clientId:binding.clientId});
         } catch {refuse();}
         finally {if (attempts.get(m.office) === attempt) attempts.delete(m.office);}
     };
     const listener = (/** @type {MessageEvent} */ event) => {
         const m = event.data;
+        if (event.source === windowObject.parent && m?.type==='pde.runtime.client.closed' &&
+            typeof event.runtimeClientId==='string') {
+            for (const [office,attempt] of attempts) if (attempt.clientId===event.runtimeClientId) {
+                attempts.delete(office);attempt.cancelProof?.(Error('Desk view closed'));attempt.port.close();
+            }
+            for (const [office,binding] of bindings) if (binding.clientId===event.runtimeClientId) {
+                dropLaunches(office);bindings.delete(office);desk.closeCommunication(binding.delivery);
+                onBindingClose({delivery:binding.delivery,clientId:binding.clientId});binding.port.close();
+            }
+            return;
+        }
         if (event.source === windowObject.parent && trustedOfficeOrigins.includes(event.origin) && m?.type === 'pde.channel.close') {
             const attempt = attempts.get(m.office);
-            if (attempt && attempt.desk === m.desk && attempt.deskId === m.deskId && attempt.communication === m.communication) {
+            if (attempt && (event.runtimeClientId===undefined || attempt.clientId===event.runtimeClientId) &&
+                attempt.desk === m.desk && attempt.deskId === m.deskId && attempt.communication === m.communication) {
                 attempts.delete(m.office);
                 attempt.cancelProof?.(Error('Attachment attempt closed'));
                 attempt.port.close();
             }
             const binding = bindings.get(m.office);
-            if (m.deskId === desk.deskId && binding?.delivery.desk === m.desk &&
+            if ((event.runtimeClientId===undefined || binding?.clientId===event.runtimeClientId) &&
+                m.deskId === desk.deskId && binding?.delivery.desk === m.desk &&
                 binding.delivery.communication === m.communication) {
                 dropLaunches(m.office);
-                bindings.delete(m.office); desk.closeCommunication(binding.delivery); binding.port.close();
+                bindings.delete(m.office); desk.closeCommunication(binding.delivery);
+                onBindingClose({delivery:binding.delivery,clientId:binding.clientId});binding.port.close();
             }
             return;
         }
@@ -323,7 +342,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
     return {close() {
         closed = true; windowObject.removeEventListener('message', listener);
         dropLaunches();
-        for (const {port, delivery} of bindings.values()) {desk.closeCommunication(delivery); port.close();}
+        for (const {port, delivery,clientId} of bindings.values()) {
+            desk.closeCommunication(delivery);onBindingClose({delivery,clientId});port.close();}
         bindings.clear(); for (const attempt of attempts.values()) {
             attempt.cancelProof?.(Error('Desk document closed'));
             try {attempt.port.postMessage({type:'pde.attach.refused'});} catch {}
