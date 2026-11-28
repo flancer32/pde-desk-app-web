@@ -6,7 +6,7 @@
 
 `src/Application.mjs` composes browser dependencies through DI; `src/Assets.mjs`, `DevelopmentHost.mjs` and `ProductionHost.mjs` provide Node delivery components. The Resource host renders the shared `tmpl/web/` document and injects Resource assets into the closed map. Node delivers the browser application and holds no Desk Runtime. There is no Desk Web CLI start command.
 
-The target splits the application into a worker Runtime entry and a document presentation entry. The worker composes Core, Wire, installation storage and Resource adapters using resolvable module URLs; the document owns early fragment clearing, Window bridge, routing and presentation. Validate Resource composition before installation acquisition. Readiness requires Runtime and local presentation readiness independently of Office or Gate availability.
+The target splits the application into a worker Runtime entry and a document presentation entry. The worker composes PDE Core, Wire and installation storage using resolvable module URLs; the Desk developer selects Resource Runtime placement, with Echo and Telegram worker-hosted for this iteration; the document owns early fragment clearing, Window bridge, routing and presentation. Validate Resource composition before installation acquisition. Readiness requires Runtime and local presentation readiness independently of Office or Gate availability.
 
 The worker holds the exclusive installation Web Lock and owns Core and Office ports. Document capabilities are asynchronous, scoped commands, queries and events. The document validates parent origin, Window and generation before transferring a MessagePort and metadata; the worker retains cryptographic proof, approval and authority decisions. A binding loss closes only that binding. See [integration](../architecture/integration.md#sharedworker-runtime-integration).
 
@@ -18,7 +18,7 @@ The trust view does not open installation storage or create Core. The worker ret
 
 ## Settings lifecycle and administrative availability
 
-Desk Web enforces standalone presentation eligibility for Gate-key approval, clean-install reset and Policy save, and embedded eligibility for Presentation reset. Clean-install reset closes the application and deletes the current and obsolete Desk databases before reloading. Resource configuration and storage remain Resource-owned; route navigation grants no authority.
+Desk Web enforces standalone presentation eligibility for Gate-key approval, clean-install reset and Policy save, and embedded eligibility for Presentation reset. Clean-install reset invalidates all affected connections and closes installation storage, retaining the lock until current and obsolete Desk databases have been deleted successfully; failure stays visible and a fresh initialization is deliberate. Resource configuration and storage remain Resource-owned; route navigation grants no authority.
 
 ## Monitor implementation
 
