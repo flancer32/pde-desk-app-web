@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createServer as createHttpServer} from 'node:http';
+import {createServer as createHttpServer,request as httpRequest} from 'node:http';
 import {createServer as createHttpsServer} from 'node:https';
 import {execFileSync,spawn} from 'node:child_process';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
@@ -16,19 +16,23 @@ const projectRoot=fileURLToPath(new URL('../',import.meta.url));
 const workspace=path.resolve(projectRoot,'..');
 const listen=async(server)=>{server.listen({port:0,host:'127.0.0.1'});await new Promise(resolve=>server.once('listening',resolve));return server.address().port;};
 
-test('Chromium SharedWorker runs Gate trust and Office-routed Echo invocation',{timeout:35000},async t=>{
+test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed invocation',{timeout:35000},async t=>{
     const chromePath=process.env.CHROME_PATH??'/snap/bin/chromium';
     if(!existsSync(chromePath)){t.skip('Chromium unavailable');return;}
     const profile=await mkdtemp(path.join(os.tmpdir(),'pde-desk-worker-'));
     const keyFile=path.join(profile,'office.key'),certFile=path.join(profile,'office.crt');
     execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',keyFile,'-out',certFile,
         '-days','1','-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1'],{stdio:'ignore'});
-    const officeServer=createHttpsServer({key:await readFile(keyFile),cert:await readFile(certFile)}),officePort=await listen(officeServer),officeOrigin=`https://127.0.0.1:${officePort}`;
-    let desk,chrome;
+    const tls={key:await readFile(keyFile),cert:await readFile(certFile)};
+    const officeServer=createHttpsServer(tls),officePort=await listen(officeServer),officeOrigin=`https://127.0.0.1:${officePort}`;
+    let desk,deskProxy,chrome;
     t.after(async()=>{if(chrome&&chrome.exitCode===null&&chrome.signalCode===null)await new Promise(resolve=>{chrome.once('close',resolve);chrome.kill('SIGTERM');});
-        officeServer.closeAllConnections();if(officeServer.listening)await new Promise(resolve=>officeServer.close(resolve));if(desk)await desk.close();await rm(profile,{recursive:true,force:true});});
+        officeServer.closeAllConnections();if(officeServer.listening)await new Promise(resolve=>officeServer.close(resolve));
+        if(deskProxy){deskProxy.closeAllConnections();if(deskProxy.listening)await new Promise(resolve=>deskProxy.close(resolve));}
+        if(desk)await desk.close();await rm(profile,{recursive:true,force:true});});
     const deskPortServer=createHttpServer();const deskPort=await listen(deskPortServer);await new Promise(resolve=>deskPortServer.close(resolve));
-    const deskOrigin=`http://127.0.0.1:${deskPort}`;
+    const deskHttpsPortServer=createHttpServer();const deskHttpsPort=await listen(deskHttpsPortServer);await new Promise(resolve=>deskHttpsPortServer.close(resolve));
+    const deskOrigin=`https://127.0.0.1:${deskHttpsPort}`;
     const roots={'@flancer32/pde-desk-app-web':`${projectRoot}`,'@flancer32/pde-desk-core':`${workspace}/pde-desk-core`,
         '@flancer32/pde-wire':`${workspace}/pde-wire`};
     const resolvePackage=(name,from)=>roots[name]?path.join(roots[name],'package.json'):findPackageJSON(name,from);
@@ -43,20 +47,40 @@ test('Chromium SharedWorker runs Gate trust and Office-routed Echo invocation',{
         ['/own/resource/Adapter.mjs',new URL(`file://${echo}/src/Adapter.mjs`)],
         ['/own/application.css',new URL(`file://${echo}/web/application.css`)],
         ['/own/application-mark.png',new URL(`file://${echo}/web/application-mark.png`)],
+        ['/own/application-icon-192.png',new URL(`file://${echo}/web/application-icon-192.png`)],
         ['/own/manifest.webmanifest',new URL(`file://${echo}/web/manifest.webmanifest`)],
     ]));
     let document=(await readFile(`${projectRoot}/tmpl/web/document.html`,'utf8')).replace(
         'window.__pdeDeskReady = view => {',
-        `window.confirm=()=>true;window.__workerSmokeErrors=[];const error=console.error.bind(console);console.error=(...args)=>{window.__workerSmokeErrors.push(args.map(String).join(' '));error(...args);};`+
+        `window.confirm=()=>true;if(localStorage.getItem('pde-desk-echo:textCase')===null)localStorage.setItem('pde-desk-echo:textCase','upper');`+
+        `window.__workerSmokeErrors=[];const error=console.error.bind(console);console.error=(...args)=>{window.__workerSmokeErrors.push(args.map(String).join(' '));error(...args);};`+
         `const NativeSharedWorker=window.SharedWorker;window.SharedWorker=function(...args){`+
         `const worker=new NativeSharedWorker(...args),port=new Proxy(worker.port,{get(target,key){const value=Reflect.get(target,key,target);`+
         `return key==='onmessage'&&typeof value==='function'?value.bind(target):typeof value==='function'?value.bind(target):value;},`+
         `set(target,key,value){if(key==='onmessage')target.onmessage=event=>{if(event.data?.type==='connected'){`+
-        `window.parent.postMessage({type:'worker-smoke-ready',deskId:event.data.state?.installation?.id},'${officeOrigin}');}`+
+        `(window.opener||window.parent).postMessage({type:'worker-smoke-ready',deskId:event.data.state?.installation?.id},'${officeOrigin}');}`+
         `return value?.call(target,event);};else target[key]=value;return true;}});return {port,addEventListener:worker.addEventListener.bind(worker)};};window.__pdeDeskReady = view => {`)
         .replace('window.__pdeDeskFail = kind => {',
-            `window.__pdeDeskFail = kind => {window.parent.postMessage({type:'worker-smoke-fail',kind,errors:window.__workerSmokeErrors},'${officeOrigin}');`);
+            `window.__pdeDeskFail = kind => {(window.opener||window.parent).postMessage({type:'worker-smoke-fail',kind,errors:window.__workerSmokeErrors},'${officeOrigin}');`);
     const trustHook=`<script>
+      const officeWindow=()=>window.opener||window.parent;
+      const sendResourceEvent=(type,data)=>officeWindow().postMessage({type,...data},'${officeOrigin}');
+      window.addEventListener('message',async event=>{
+        if(event.origin!=='${officeOrigin}'||event.source!==officeWindow())return;
+        if(event.data?.type==='worker-smoke-read-case'){
+          let select;for(let i=0;i<200&&!select;i++){select=document.querySelector('#echo-text-case');if(!select)await new Promise(resolve=>setTimeout(resolve,25));}
+          sendResourceEvent('worker-smoke-case-state',{value:localStorage.getItem('pde-desk-echo:textCase'),selected:select?.value});
+          return;
+        }
+        if(event.data?.type==='worker-smoke-set-case'){
+          let select;for(let i=0;i<200&&!select;i++){select=document.querySelector('#echo-text-case');if(!select)await new Promise(resolve=>setTimeout(resolve,25));}
+          if(!select){sendResourceEvent('worker-smoke-resource-failure',{reason:'Echo settings form unavailable'});return;}
+          select.value=event.data.value;select.closest('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+          setTimeout(()=>sendResourceEvent('worker-smoke-case-saved',{value:localStorage.getItem('pde-desk-echo:textCase'),selected:select.value}),0);
+        }
+      });
+      window.addEventListener('storage',event=>{if(event.key==='pde-desk-echo:textCase'||event.key===null)
+        setTimeout(()=>sendResourceEvent('worker-smoke-storage-observed',{value:localStorage.getItem('pde-desk-echo:textCase'),selected:document.querySelector('#echo-text-case')?.value}),0);});
       window.addEventListener('message',async event=>{
         if(event.origin!=='${officeOrigin}'||event.source!==window.opener||event.data?.type!=='worker-smoke-start-trust')return;
         const send=(type,status)=>window.opener.postMessage({type,status},'${officeOrigin}');
@@ -74,6 +98,13 @@ test('Chromium SharedWorker runs Gate trust and Office-routed Echo invocation',{
     document=document.replace('</body>',trustHook+'</body>');
     const host=await container.get('Pde_Desk_Web_DevelopmentHost$');
     desk=await host.startDevelopment({host:'127.0.0.1',port:deskPort,assets,document:Buffer.from(document),trustedOfficeOrigins:[officeOrigin]});
+    deskProxy=createHttpsServer(tls,(req,res)=>{
+        const upstream=httpRequest({host:'127.0.0.1',port:deskPort,path:req.url,method:req.method,headers:{...req.headers,host:`127.0.0.1:${deskPort}`}},reply=>{
+            res.writeHead(reply.statusCode??502,reply.headers);reply.pipe(res);
+        });
+        upstream.on('error',()=>{if(!res.headersSent)res.writeHead(502);res.end();});req.pipe(upstream);
+    });
+    await new Promise((resolve,reject)=>{deskProxy.once('error',reject);deskProxy.listen(deskHttpsPort,'127.0.0.1',resolve);});
     const officeFiles=new Map([
         ['/Wire.mjs',`${workspace}/pde-wire/src/Wire.mjs`],
         ['/Office.mjs',`${workspace}/pde-office-core/src/Office.mjs`],
@@ -128,17 +159,38 @@ test('Chromium SharedWorker runs Gate trust and Office-routed Echo invocation',{
         popup.location.href='${deskOrigin}/pde/settings#'+launchParams.toString();
         const trust=await Promise.race([gateResult,new Promise((_,reject)=>setTimeout(()=>reject(Error('Gate trust flow timed out')),15000))]);
         if(!trust.ok)throw Error('Gate trust failed: '+trust.status);
-        const invoke=async index=>{
+        const invoke=async(index,text='MiXeD')=>{
           const office=offices[index],delivery={gate:gate.id,account,communication:channels[index].communication};office.connect(delivery);
           const request=wire.message('invocation.request',{gate:gate.id,account,office:office.id,consumer:crypto.randomUUID(),desk:'echo'},
-            {deskId:deskIds[index],invocation:crypto.randomUUID(),operation:'call',arguments:{text:'MiXeD'}});
+            {deskId:deskIds[index],invocation:crypto.randomUUID(),operation:'call',arguments:{text}});
           const signed=await office.receive(await wire.sign(request,gate),delivery),deskKey=office.snapshot().desks.find(item=>item.desk==='echo').publicJwk;
           return wire.correlate(await wire.verify(signed,deskKey),request).body;
         };
-        const invocations=await Promise.all([invoke(0),invoke(1)]);
-        if(invocations.some(body=>body.outcome!=='success'||body.result?.text!=='MiXeD'))throw Error('Echo Invocation failed: '+JSON.stringify(invocations));
-        popup.close();for(const channel of channels)channel.close();
-        await report('PASS:two Office Browser attachments; Gate trust persisted; two signed Echo Invocations succeeded');
+        popup.close();
+        const standalone=window.open('about:blank','worker-smoke-standalone');if(!standalone)throw Error('Standalone Desk tab was blocked');
+        const standaloneReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Standalone view did not connect to SharedWorker')),10000);window.addEventListener('message',event=>{if(event.source!==standalone||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-ready'){clearTimeout(timer);resolve(event.data.deskId);}if(event.data?.type==='worker-smoke-fail'){clearTimeout(timer);reject(Error('Standalone Desk failed: '+event.data.kind));}});});
+        standalone.location.href='${deskOrigin}/pde/settings?worker-smoke=standalone';
+        const standaloneDeskId=await standaloneReady;if(standaloneDeskId!==deskIds[0])throw Error('Standalone Desk reached a different SharedWorker installation');
+        const caseStatePromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Standalone Echo state was not rendered')),5000);window.addEventListener('message',event=>{if(event.source!==standalone||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-case-state'){clearTimeout(timer);resolve(event.data);}});});
+        standalone.postMessage({type:'worker-smoke-read-case'},'${deskOrigin}');
+        const initial=await caseStatePromise;if(initial.value!=='upper'||initial.selected!=='upper')throw Error('Existing Echo upper setting did not survive Runtime startup: '+JSON.stringify(initial));
+        const initialCalls=await Promise.all([invoke(0),invoke(1)]);
+        if(initialCalls.some(body=>body.outcome!=='success'||body.result?.text!=='MIXED'))throw Error('Echo upper Invocation failed: '+JSON.stringify(initialCalls));
+        const saveCase=async value=>{
+          const savedPromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Standalone Echo save was not observed')),5000);window.addEventListener('message',event=>{if(event.source!==standalone||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-case-saved'){clearTimeout(timer);resolve(event.data);}if(event.data?.type==='worker-smoke-resource-failure'){clearTimeout(timer);reject(Error(event.data.reason));}});});
+          const storagePromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Embedded Echo setting did not refresh from storage')),5000);window.addEventListener('message',event=>{if(event.source!==frames[0].contentWindow||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-storage-observed'){clearTimeout(timer);resolve(event.data);}});});
+          standalone.postMessage({type:'worker-smoke-set-case',value},'${deskOrigin}');
+          const [saved,stored]=await Promise.all([savedPromise,storagePromise]);
+          if(saved.value!==value||saved.selected!==value||stored.value!==value||stored.selected!==value)throw Error('Echo views did not reflect saved setting: '+JSON.stringify({saved,stored}));
+        };
+        await saveCase('lower');
+        const afterSave=await invoke(0);if(afterSave.outcome!=='success'||afterSave.result?.text!=='mixed')throw Error('Invocation did not use standalone saved lower setting: '+JSON.stringify(afterSave));
+        await saveCase('as-is');
+        const asIs=await invoke(0);if(asIs.outcome!=='success'||asIs.result?.text!=='MiXeD')throw Error('Invocation did not use saved as-is setting: '+JSON.stringify(asIs));
+        standalone.close();frames[1].remove();
+        const afterClose=await invoke(0);if(afterClose.outcome!=='success'||afterClose.result?.text!=='MiXeD')throw Error('Echo execution failed after view closure: '+JSON.stringify(afterClose));
+        for(const channel of channels)channel.close();
+        await report('PASS:two shared Desk views; Gate trust; saved Echo setting propagated and survived view closure; Office Invocations verified');
       }catch(error){await report('FAIL:'+String(error?.stack??error));}
     </script>`;
     const result=new Promise(resolve=>officeServer.on('request',(req,res)=>{
