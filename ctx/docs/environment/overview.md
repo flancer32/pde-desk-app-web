@@ -10,4 +10,4 @@ Browser code uses the host-composed Web, CMS and Tmpl delivery stack. Desk Web p
 
 Direct browser startup restores installation identity independently. Office iframe
 readiness uses actual MessageEvent origin/source; no referrer or saved Office configuration is required.
-Cross-site storage partitions remain a material restriction: origin, browser profile and effective partition are distinct boundaries. The SharedWorker experiment supports multiple documents discovering one owner only where the broker is available and the partition is actually shared; general multi-Office communication is not implemented. The installation lock and identity are independent of Gate Account selection.
+Cross-site storage partitions remain a material restriction. The SharedWorker, IndexedDB and Web Lock must be available in the actual shared effective partition; origin and browser profile alone do not prove continuity. Worker modules and Resource dependencies must resolve without document import maps and satisfy deployed CSP. Separate partitions remain separate installations. Browser and deployment qualification remains required.
