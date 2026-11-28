@@ -2,7 +2,7 @@
 /** @param {{container:HTMLElement;document:Document;operations:readonly {code:string;description:string}[];
  * operationNotes?:Record<string,string>;listPolicies:()=>any[];confirmRemoval?:(context:any)=>boolean;removePolicy?:(context:any)=>Promise<void>;
  * savePolicy:(input:{context:any;expected:string[];codes:string[]})=>Promise<{status:'saved';operationCodes:readonly string[]}|{status:'cancelled'}>}} options
- * @returns {{ready:Promise<void>;refresh:()=>Promise<void>}} */
+ * @returns {{ready:Promise<{available:boolean;selected:any}>;refresh:(options?:{selectFirst?:boolean;preserveStaged?:boolean})=>Promise<{available:boolean;selected:any}>}} */
 export function mountPolicyEditor({container, document, operations, operationNotes = {}, listPolicies, confirmRemoval, removePolicy, savePolicy}) {
     container.replaceChildren();
     const root = document.createElement('section');

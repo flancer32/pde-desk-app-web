@@ -26,15 +26,18 @@ function remoteApplication() {
         get publicJwk(){return runtimeClient?.getState()?.installation?.publicKey;},
         snapshot(){return runtimeClient?.getState()?.snapshot;},
         listConsumerPolicies(){return runtimeClient?.getState()?.consumerPolicies ?? [];},
+        /** @param {JsonWebKey} publicJwk @param {any} options */
         trustGate(publicJwk,options){return runtimeClient.request('trustGate',{publicJwk,options});},
+        /** @param {any} context @param {string[]} expected @param {string[]} operationCodes */
         updateConsumerPolicy(context,expected,operationCodes){return runtimeClient.request('saveLocalPolicy',
             {context,expectedPolicy:expected,operationCodes});},
+        /** @param {any} context */
         removeConsumer(context){return runtimeClient.request('removeConsumer',{context});},
     };
     return {desk,announceAvailability(){
         if(window.parent!==window)for(const origin of config.trustedOfficeOrigins)
             window.parent.postMessage?.({type:'pde.desk.available'},origin);
-    },resetDeskInstallation(options){return runtimeClient.resetDeskInstallation(options);}};
+    },resetDeskInstallation(/** @type {any} */ options){return runtimeClient.resetDeskInstallation(options);}};
 }
 const capabilities = createDeskCapabilities({getLifecycle:() => dashboardLifecycle, getApplication:() => application,
     getAdapters:() => adapters, getPresentationWindow:() => presentationWindow,
@@ -72,7 +75,7 @@ async function startDesk() {
                 dashboardLifecycle={status:state.status==='available'?'available':state.status==='initializing'?'initializing':'unavailable'};
                 applicationPresentation?.refreshDashboard?.();
             }});
-            const relay=event=>client.forwardOfficeMessage(event,window.parent,config.trustedOfficeOrigins);
+            const relay=(/** @type {MessageEvent} */ event)=>client.forwardOfficeMessage(event,window.parent,config.trustedOfficeOrigins);
             window.addEventListener('message',relay);
             return Object.freeze({...client,close(){window.removeEventListener('message',relay);client.close();}});
         });
@@ -102,7 +105,8 @@ async function startDesk() {
         const routes = await container.get('Pde_Desk_Web_Browser_router__deskRoutes');
         if (lifecycle.retired) return;
         startupStage = 'starting Desk router';
-        router = lifecycle.track(createDeskRouter({changed:({route}) => {
+        router = lifecycle.track(createDeskRouter({changed:(/** @type {{route:string}} */ change) => {
+            const {route}=change;
             try {
                 applicationPresentation?.render({route});
             } catch (error) {
@@ -122,7 +126,7 @@ async function startDesk() {
         startupStage = 'registering Presentation listener';
         try {
             presentationWindow = lifecycle.track(connectPresentationWindow({router, routes, deskId:application.desk.deskId,
-                trustedOfficeOrigins:config.trustedOfficeOrigins, changed:event => {
+                trustedOfficeOrigins:config.trustedOfficeOrigins, changed:(/** @type {{type:string}} */ event) => {
                     if (event.type === 'ready') applicationPresentation?.presentationChanged?.(event);
                 }}));
             presentationListenerReady = true;

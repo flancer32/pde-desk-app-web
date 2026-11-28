@@ -1,4 +1,5 @@
 /** Validate the Resource-owned browser composition before Desk startup touches local state. */
+/** @param {any} application */
 export function validateResourceComposition(application) {
     if (!application || typeof application !== 'object') throw Error('Resource application module is unavailable');
     if (application.missingResourceComposition === true)

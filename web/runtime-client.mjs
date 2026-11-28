@@ -9,11 +9,12 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
     /** @type {Map<string,any>} */ const endpoints = new Map();
     let sequence = 0, closed = false, connectedState=false, state = Object.freeze({status:'initializing',source:'sharedworker-runtime'});
     let resetBlockedHandler=()=>{};
-    let resolveConnected, rejectConnected;
+    /** @type {(value?:void) => void} */ let resolveConnected;
+    /** @type {(error:Error) => void} */ let rejectConnected;
     const connected=new Promise((resolve,reject)=>{resolveConnected=resolve;rejectConnected=reject;});
     worker.addEventListener('error',()=>rejectConnected(Error('Desk SharedWorker failed to load')),{once:true});
     const clientId = crypto.randomUUID();
-    const notify = (value) => {state = Object.freeze(value);onState(state);};
+    /** @param {any} value */ const notify = value => {state = Object.freeze(value);onState(state);};
     port.onmessage = event => {
         const message = event.data;
         if (message?.type === 'reset') {
@@ -59,7 +60,7 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
         pending.clear();
     };
     port.start();
-    const request = (action, args = {}) => {
+    /** @param {string} action @param {Record<string,any>} [args] */ const request = (action, args = {}) => {
         if (closed) return Promise.reject(Error('Desk SharedWorker connection is closed'));
         const requestId = `${clientId}:${++sequence}`;
         return new Promise((resolve,reject)=>{
@@ -67,6 +68,7 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
             port.postMessage({type:'request',requestId,action,args});
         });
     };
+    /** @param {MessageEvent} event @param {Window} parentWindow @param {string[]} trustedOrigins */
     const forwardOfficeMessage = (event,parentWindow,trustedOrigins) => {
         const message=event?.data,type=message?.type;
         const parentOffice=event?.source===parentWindow && trustedOrigins.includes(event.origin);

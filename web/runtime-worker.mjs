@@ -6,38 +6,39 @@ const scope = /** @type {any} */ (self);
 /** @type {Map<string,{clientId:string;communication:string}>} */ const endpoints = new Map();
 /** @type {Map<string,{resolve:(value:any)=>void;reject:(error:Error)=>void;clientId:string}>} */ const dispatches = new Map();
 /** @type {Map<string,{resolve:(value:boolean)=>void;clientId:string}>} */ const approvals = new Map();
-let runtimePromise = null;
-let operationCatalog = null;
-let acceptedCatalog = null;
-let acceptedDefaultExposition = null;
-let runtime = null;
-let bridgeWindow = null;
+/** @type {Promise<any>|null} */ let runtimePromise = null;
+/** @type {any[]|null} */ let operationCatalog = null;
+/** @type {string|null} */ let acceptedCatalog = null;
+/** @type {string[]|null} */ let acceptedDefaultExposition = null;
+/** @type {any|null} */ let runtime = null;
+/** @type {any|null} */ let bridgeWindow = null;
 let resetState = 'active';
 let endpointSequence = 0;
 let approvalSequence = 0;
 
-const copy = value => structuredClone(value);
-const publicKey = key => key?.kty === 'OKP' && key?.crv === 'Ed25519' && typeof key.x === 'string'
+/** @param {any} value */ const copy = value => structuredClone(value);
+/** @param {any} key */ const publicKey = key => key?.kty === 'OKP' && key?.crv === 'Ed25519' && typeof key.x === 'string'
     ? {kty:'OKP',crv:'Ed25519',x:key.x} : null;
 
+/** @param {any} [candidate] */
 function currentState(candidate) {
     if (!runtime) return {status:'initializing',source:'sharedworker-runtime'};
     const state = candidate ?? runtime.desk.snapshot();
-    const policies = state.consumers.filter(item => item.removed === false);
-    const observedSnapshot={attachments:state.attachments.map(item=>({...item,officePublicJwk:publicKey(item.officePublicJwk)})),
-        gates:state.gates.map(item=>({gate:item.gate,publicJwk:publicKey(item.publicJwk)})),
-        consumers:state.consumers.map(item=>copy(item))};
-    const consumerPolicies=policies.map(item=>({context:{deskId:runtime.desk.deskId,gate:item.gate,account:item.account,
+    const policies = state.consumers.filter((/** @type {any} */ item) => item.removed === false);
+    const observedSnapshot={attachments:state.attachments.map((/** @type {any} */ item)=>({...item,officePublicJwk:publicKey(item.officePublicJwk)})),
+        gates:state.gates.map((/** @type {any} */ item)=>({gate:item.gate,publicJwk:publicKey(item.publicJwk)})),
+        consumers:state.consumers.map((/** @type {any} */ item)=>copy(item))};
+    const consumerPolicies=policies.map((/** @type {any} */ item)=>({context:{deskId:runtime.desk.deskId,gate:item.gate,account:item.account,
         consumer:item.consumer,office:item.office,desk:item.desk},
-        officeLabel:state.attachments.find(attachment=>attachment.office===item.office)?.label ?? item.desk,
+        officeLabel:state.attachments.find((/** @type {any} */ attachment)=>attachment.office===item.office)?.label ?? item.desk,
         gateOAuthStatus:'unknown',policy:[...item.policy]}));
     return {
         status:'available',source:'runtime-owner-local-snapshot',observedAt:new Date().toISOString(),
         installation:{id:runtime.desk.deskId,publicKey:publicKey(runtime.desk.publicJwk)},
-        attachments:state.attachments.map(item=>({office:item.office,desk:item.desk,label:item.label,publicKey:publicKey(item.officePublicJwk)})),
-        trustedGates:state.gates.map(item=>({id:item.gate,publicKey:publicKey(item.publicJwk)})),
+        attachments:state.attachments.map((/** @type {any} */ item)=>({office:item.office,desk:item.desk,label:item.label,publicKey:publicKey(item.officePublicJwk)})),
+        trustedGates:state.gates.map((/** @type {any} */ item)=>({id:item.gate,publicKey:publicKey(item.publicJwk)})),
         policies:{activeEntries:policies.length,removedEntries:state.consumers.length-policies.length,
-            configuredOperationAssignments:policies.reduce((sum,item)=>sum+item.policy.length,0)},
+            configuredOperationAssignments:policies.reduce((/** @type {number} */ sum,/** @type {any} */ item)=>sum+item.policy.length,0)},
         snapshot:observedSnapshot,consumerPolicies,
         operationCatalogSource:'application-adapters',
         operations:operationCatalog ?? [],
@@ -45,16 +46,21 @@ function currentState(candidate) {
     };
 }
 
+/** @param {any} [candidate] */
 function broadcastState(candidate) {
     const state=currentState(candidate);
     for (const {port} of clients.values()) try {port.postMessage({type:'state',state});} catch {}
 }
 
 function createBridgeWindow() {
-    const listeners=new Map(), parent=Object.freeze({});
+    /** @type {Map<string,Set<(event:any)=>void>>} */ const listeners=new Map();
+    const parent=Object.freeze({});
     bridgeWindow={parent,location:scope.location,navigator:scope.navigator,crypto:scope.crypto,
-        addEventListener(type,listener){if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(listener);},
+        /** @param {string} type @param {(event:any)=>void} listener */
+        addEventListener(type,listener){if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type)?.add(listener);},
+        /** @param {string} type @param {(event:any)=>void} listener */
         removeEventListener(type,listener){listeners.get(type)?.delete(listener);},
+        /** @param {any} data @param {string} origin @param {MessagePort[]} [ports] @param {string} [clientId] */
         dispatchMessage(data,origin,ports=[],clientId){
             const source=data?.type==='pde.desk.view.hello'?Object.freeze({clientId}):parent;
             const event={data,origin,ports,source,runtimeClientId:clientId};
@@ -63,12 +69,14 @@ function createBridgeWindow() {
     return bridgeWindow;
 }
 
+/** @param {any[]} descriptors */
 function operationAdapter(descriptors) {
-    const operations=descriptors.map(item=>({code:item.code,definition:item.definition,
+    const operations=descriptors.map((/** @type {any} */ item)=>({code:item.code,definition:item.definition,
         async execute(){throw Error('Resource execution must use the originating iframe endpoint');}}));
     return {operations};
 }
 
+/** @param {{operation:{code:string},arguments:any,executionContext:any,delivery:{office:string,communication:string}}} request */
 async function dispatchOperation({operation,arguments:args,executionContext,delivery}) {
     const target=endpoints.get(delivery.office);
     if (!target || target.communication!==delivery.communication) return {
@@ -87,12 +95,13 @@ async function dispatchOperation({operation,arguments:args,executionContext,deli
     return promise;
 }
 
+/** @param {{office:string,desk:string,label:string,origin:string,publicJwk:JsonWebKey,continuity:string,clientId:string}} request */
 function requestAttachmentApproval({office,desk,label,origin,publicJwk,continuity,clientId}) {
     const client=clients.get(clientId);
     if(!client)return Promise.resolve(false);
     const requestId=`approval-${++approvalSequence}`;
-    const digestPromise=scope.crypto.subtle.digest('SHA-256',new TextEncoder().encode(publicJwk.x));
-    return digestPromise.then(digest=>{
+    const digestPromise=/** @type {Promise<ArrayBuffer>} */ (scope.crypto.subtle.digest('SHA-256',new TextEncoder().encode(publicJwk.x)));
+    return digestPromise.then((digest)=>{
         const fingerprint=[...new Uint8Array(digest).slice(0,8)].map(byte=>byte.toString(16).padStart(2,'0')).join(':');
         const promise=new Promise(resolve=>approvals.set(requestId,{resolve,clientId}));
         client.port.postMessage({type:'attachment-approval',requestId,office,desk,label,origin,fingerprint,continuity});
@@ -100,8 +109,9 @@ function requestAttachmentApproval({office,desk,label,origin,publicJwk,continuit
     });
 }
 
+/** @param {any[]} descriptors @param {string[]} defaultExposition */
 async function startRuntime(descriptors, defaultExposition) {
-    operationCatalog=descriptors.map(item=>({code:item.code,description:item.definition.document.description,
+    operationCatalog=descriptors.map((/** @type {any} */ item)=>({code:item.code,description:item.definition.document.description,
         inputSchema:copy(item.definition.document.inputSchema),
         outputSchema:item.definition.document.outputSchema?copy(item.definition.document.outputSchema):null}));
     const container=new Container({namespaces:[
@@ -119,19 +129,21 @@ async function startRuntime(descriptors, defaultExposition) {
     const windowObject=createBridgeWindow();
     runtime=await composition.start({adapters:[operationAdapter(descriptors)],defaultExposition,
         windowObject,cryptoObject:scope.crypto,dispatchOperation,onStateChanged:broadcastState,
-        onBindingOpen:({delivery,clientId})=>endpoints.set(delivery.office,{clientId,communication:delivery.communication}),
-        onBindingClose:({delivery,clientId})=>{const current=endpoints.get(delivery.office);
-            if(current?.clientId===clientId && current.communication===delivery.communication)endpoints.delete(delivery.office);},
+        onBindingOpen:(/** @type {any} */ {delivery,clientId})=>endpoints.set(delivery.office,{clientId,communication:delivery.communication}),
+        onBindingClose:(/** @type {any} */ {delivery,clientId})=>{const current=endpoints.get(delivery.office);
+            if(current && current.clientId===clientId && current.communication===delivery.communication)endpoints.delete(delivery.office);},
         approveAttachment:requestAttachmentApproval,
         trustedOfficeOrigins:deskConfig.trustedOfficeOrigins,announceAvailability:false,logger});
     broadcastState();
     return currentState();
 }
 
+/** @param {any[]} descriptors */
 function catalogKey(descriptors) {
     return JSON.stringify([...descriptors].sort((a,b)=>a.code.localeCompare(b.code)));
 }
 
+/** @param {string} action @param {any} args @param {string|null} client */
 async function command(action,args,client) {
     if(resetState!=='active')throw Error('Desk installation is resetting or unavailable');
     const desk=runtime?.desk;
@@ -153,7 +165,7 @@ async function command(action,args,client) {
         case 'resetDeskInstallation':
             resetState='resetting';
             try {
-                await runtime.resetDeskInstallation({onBlocked:()=>clients.get(client)?.port.postMessage({type:'reset-blocked'})});
+                await runtime.resetDeskInstallation({onBlocked:()=>{if(client)clients.get(client)?.port.postMessage({type:'reset-blocked'});}});
                 resetState='complete';
                 for(const item of dispatches.values())item.reject(Error('Desk installation was reset'));
                 dispatches.clear();endpoints.clear();
@@ -170,6 +182,7 @@ async function command(action,args,client) {
     }
 }
 
+/** @param {MessagePort} port @param {any} message */
 async function connect(port, message) {
     const {clientId,operations,defaultExposition} = message;
     if(resetState==='complete'){port.postMessage({type:'reset'});return;}
@@ -187,10 +200,10 @@ async function connect(port, message) {
     port.postMessage({type:'connected',clientId,state});
 }
 
-scope.onconnect=event=>{
+scope.onconnect=(/** @type {MessageEvent} */ event)=>{
     const port=event.ports[0];
-    let clientId=null;
-    port.onmessage=async messageEvent=>{
+    /** @type {string|null} */ let clientId=null;
+    port.onmessage=async (/** @type {MessageEvent} */ messageEvent)=>{
         const message=messageEvent.data;
         try {
             if(message?.type==='connect') {clientId=message.clientId;await connect(port,message);return;}
@@ -203,7 +216,7 @@ scope.onconnect=event=>{
             }
             if(message?.type==='attachment-approval-result') {
                 const pending=approvals.get(message.requestId);
-                if(pending?.clientId===clientId){approvals.delete(message.requestId);pending.resolve(message.approved===true);}
+                if(pending && pending.clientId===clientId){approvals.delete(message.requestId);pending.resolve(message.approved===true);}
                 return;
             }
             if(message?.type==='office-window-message' && message.clientId===clientId) {
@@ -211,7 +224,7 @@ scope.onconnect=event=>{
             }
             if(message?.type==='request' && typeof message.requestId==='string') {
                 try {const value=await command(message.action,message.args,clientId);port.postMessage({type:'response',requestId:message.requestId,value});
-                    if(message.action==='resetDeskInstallation' && resetState==='complete'){port.postMessage({type:'reset'});port.close();clients.delete(clientId);}}
+                    if(message.action==='resetDeskInstallation' && resetState==='complete'){port.postMessage({type:'reset'});port.close();if(clientId)clients.delete(clientId);}}
                 catch(error){port.postMessage({type:'error',requestId:message.requestId,message:error instanceof Error?error.message:'Desk Runtime command failed'});}
                 return;
             }

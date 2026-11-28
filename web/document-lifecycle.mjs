@@ -8,6 +8,7 @@ export function createDocumentLifecycle(windowObject = globalThis.window, {onRet
     /** @type {Map<object,{state:'active'|'closing'|'closed';promise?:Promise<void>}>} */
     const resources = new Map();
 
+    /** @param {any} resource */
     function closeResource(resource) {
         const entry = resources.get(resource);
         if (!entry || entry.state !== 'active') return;
@@ -30,6 +31,7 @@ export function createDocumentLifecycle(windowObject = globalThis.window, {onRet
         return whenClosed();
     }
 
+    /** @param {any} resource */
     function track(resource) {
         if (resource === null || resource === undefined) return resource;
         if (!resource || typeof resource.close !== 'function') throw Error('Desk lifecycle resource must provide close()');
@@ -38,12 +40,14 @@ export function createDocumentLifecycle(windowObject = globalThis.window, {onRet
         return resource;
     }
 
+    /** @param {any} resource */
     function close(resource) {
         if (resource === null || resource === undefined) return;
         track(resource);
         closeResource(resource);
     }
 
+    /** @param {() => Promise<any>} factory */
     async function acquire(factory) {
         if (retired) return null;
         const resource = await factory();
@@ -61,7 +65,7 @@ export function createDocumentLifecycle(windowObject = globalThis.window, {onRet
     }
 
     windowObject.addEventListener('pagehide', () => {void retire();});
-    windowObject.addEventListener('pageshow', event => {
+    windowObject.addEventListener('pageshow', (/** @type {PageTransitionEvent} */ event) => {
         if (!event.persisted) return;
         void retire();
         onBfcacheRestore();
