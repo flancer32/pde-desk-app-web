@@ -114,7 +114,10 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             let saved=false;
             try {
                 const gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,confirmed:true,expectedAttachment:{office:entry.office,
-                    desk:entry.desk,relationshipRevision:entry.attachment.relationshipRevision},expectedGateState:candidate.expectedGateState});
+                    desk:entry.desk,relationshipRevision:entry.attachment.relationshipRevision},expectedGateState:candidate.expectedGateState,
+                    validateCurrent:()=>!closed && launches.get(entry.launch)===entry && entry.pending===pending && entry.port===port &&
+                        bindings.get(entry.office)===entry.binding && entry.binding.generation===entry.generation &&
+                        pending.expiresAt>Date.now() && candidate.expiresAt>Date.now()});
                 saved=true;
                 clearTimeout(pending.timer);entry.pending=null;entry.candidate=null;
                 try {port.postMessage({type:'pde.desk.trust.result',v:1,request:value.request,gateId:gate,status:'trusted'});}
