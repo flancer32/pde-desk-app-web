@@ -28,6 +28,7 @@ function currentState(candidate) {
     const policies = state.consumers.filter((/** @type {any} */ item) => item.removed === false);
     const observedSnapshot={attachments:state.attachments.map((/** @type {any} */ item)=>({...item,officePublicJwk:publicKey(item.officePublicJwk)})),
         gates:state.gates.map((/** @type {any} */ item)=>({gate:item.gate,publicJwk:publicKey(item.publicJwk)})),
+        gateOrigins:(state.gateOrigins??[]).map((/** @type {any} */ item)=>copy(item)),
         consumers:state.consumers.map((/** @type {any} */ item)=>copy(item))};
     const consumerPolicies=policies.map((/** @type {any} */ item)=>({context:{deskId:runtime.desk.deskId,gate:item.gate,account:item.account,
         consumer:item.consumer,office:item.office,desk:item.desk},
