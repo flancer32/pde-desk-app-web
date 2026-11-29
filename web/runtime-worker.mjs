@@ -38,7 +38,7 @@ function currentState(candidate) {
         status:'available',source:'runtime-owner-local-snapshot',observedAt:new Date().toISOString(),
         installation:{id:runtime.desk.deskId,publicKey:publicKey(runtime.desk.publicJwk)},
         attachments:state.attachments.map((/** @type {any} */ item)=>({office:item.office,desk:item.desk,label:item.label,origin:item.origin ?? null,
-            relationshipRevision:item.relationshipRevision,fingerprint:item.officePublicJwk?.x ?? null,publicKey:publicKey(item.officePublicJwk)})),
+            relationshipRevision:item.relationshipRevision,fingerprint:item.officeFingerprint ?? null,publicKey:publicKey(item.officePublicJwk)})),
         trustedGates:state.gates.map((/** @type {any} */ item)=>{
             const origins=(state.gateOrigins??[]).filter((/** @type {any} */ mapping)=>mapping.gate===item.gate).map((/** @type {any} */ mapping)=>mapping.origin);
             return {origin:origins.length?origins.join(', '):'Not recorded',id:item.gate,fingerprint:item.gate,publicKey:publicKey(item.publicJwk)};

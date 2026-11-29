@@ -35,7 +35,7 @@ export function createDashboardReader({getLifecycle, getApplication, getAdapters
                 installation:{id:application.desk.deskId, publicKey:publicKey(application.desk.publicJwk)},
                 attachments:state.attachments.map((/** @type {any} */ item) => ({
                     office:item.office, desk:item.desk, label:item.label, origin:item.origin ?? null,
-                    relationshipRevision:item.relationshipRevision, fingerprint:item.officePublicJwk?.x ?? null,
+                    relationshipRevision:item.relationshipRevision, fingerprint:item.officeFingerprint ?? null,
                     publicKey:publicKey(item.officePublicJwk),
                 })),
                 trustedGates:state.gates.map((/** @type {any} */ item) => {
