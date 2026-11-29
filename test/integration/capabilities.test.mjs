@@ -11,7 +11,7 @@ function fixture({embedded = false} = {}) {
         location:{reload:() => {calls.reload=true;}}, confirm:message => {calls.confirmations.push(message); return confirmation;}});
     windowObject.parent = embedded ? {} : windowObject;
     const desk = {deskId:'desk-id', publicJwk:{kty:'OKP', crv:'Ed25519', x:'public'},
-        snapshot:() => ({attachments:[], gates:[], consumers:[]}),
+        snapshot:() => ({attachments:[], gates:[], gateOrigins:[], consumers:[]}),
         trustGate:async key => {calls.gate.push(key); return 'gate-id';},
         listConsumerPolicies:() => {calls.policyReads++; return [{context:{deskId:'desk-id',gate:'gate-id',account:'account-id',
             consumer:'consumer-id',office:'office-id',desk:'desk'},officeLabel:'Office',

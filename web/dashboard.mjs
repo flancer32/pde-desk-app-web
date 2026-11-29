@@ -18,7 +18,8 @@ export function createDashboardReader({getLifecycle, getApplication, getAdapters
         if (!application) return Object.freeze({status:'initializing', source:'browser-runtime', observedAt:now()});
         try {
             const state = application.desk.snapshot();
-            if (!Array.isArray(state.attachments) || !Array.isArray(state.gates) || !Array.isArray(state.consumers))
+            if (!Array.isArray(state.attachments) || !Array.isArray(state.gates) || !Array.isArray(state.gateOrigins) ||
+                !Array.isArray(state.consumers))
                 throw Error('Invalid local snapshot');
             const publicKey = /** @param {any} key */ key => key && key.kty === 'OKP' && key.crv === 'Ed25519' && typeof key.x === 'string'
                 ? Object.freeze({kty:key.kty, crv:key.crv, x:key.x}) : null;
@@ -35,9 +36,10 @@ export function createDashboardReader({getLifecycle, getApplication, getAdapters
                 attachments:state.attachments.map((/** @type {any} */ item) => ({
                     office:item.office, desk:item.desk, label:item.label, publicKey:publicKey(item.officePublicJwk),
                 })),
-                trustedGates:state.gates.map((/** @type {any} */ item) => ({
-                    id:item.gate, publicKey:publicKey(item.publicJwk),
-                })),
+                trustedGates:state.gateOrigins.flatMap((/** @type {any} */ mapping) => {
+                    const item=state.gates.find((/** @type {any} */ gate) => gate.gate===mapping.gate);
+                    return item ? [{origin:mapping.origin,id:item.gate,fingerprint:item.gate,publicKey:publicKey(item.publicJwk)}] : [];
+                }),
                 policies:{
                     activeEntries:activePolicies.length,
                     removedEntries:state.consumers.length - activePolicies.length,

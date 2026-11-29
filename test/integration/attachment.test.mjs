@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
 import {createWire} from '../Runtime.mjs';
 import {installOfficeBridge} from '../../web/attachment.mjs';
 
@@ -208,7 +209,7 @@ test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate 
         const pending=await waitFor(()=>sent.find(value=>value.type==='pde.attach.pending'));
         assert.equal(pending.v,2);assert.deepEqual(Object.keys(pending).sort(),
             ['attempt','communication','desk','deskId','nonceDesk','nonceOffice','office','type','v'].sort());
-        const issuedAt=Date.now(),expiresAt=issuedAt+30000,attempt=pending.attempt,challengeId=crypto.randomUUID(),nonce=crypto.randomBytes(32).toString('base64url'),
+        const issuedAt=Date.now(),expiresAt=issuedAt+30000,attempt=pending.attempt,challengeId=crypto.randomUUID(),nonce=randomBytes(32).toString('base64url'),
             gatePublicJwk={kty:'OKP',crv:'Ed25519',x:gate.publicJwk.x},publisherProof={purpose:'desk-trust-v1',challengeId,origin,gate:gateId,
                 account,officeId,deskId,attempt,nonce,issuedAt,expiresAt,publicJwk:gatePublicJwk};
         publisherProof.signature=Buffer.from(await crypto.subtle.sign('Ed25519',gate.privateKey,new TextEncoder().encode(JSON.stringify([
@@ -231,6 +232,21 @@ test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate 
         assert.equal(attachments[0].office,officeId);assert.equal(attachments[0].officePublicJwk.x,office.publicJwk.x);
         assert.deepEqual(gateOrigins,[{origin,gate:gateId}]);
     } finally {bridge.close();}
+});
+
+test('F7 v2 rejects invalid publisher evidence before either Desk-owned commit',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),subject=setup({identity:deskIdentity,
+        officePublicJwk:office.publicJwk}),account=crypto.randomUUID(),gate=await wire.createIdentity();
+    subject.event.data={...subject.event.data,v:2,gate:await wire.thumbprint(gate.publicJwk),account};
+    try {
+        subject.receive(subject.event);
+        for(let i=0;i<100&&!subject.sent.some(item=>item.type==='pde.attach.pending');i++)await new Promise(resolve=>setTimeout(resolve,2));
+        const pending=subject.sent.find(item=>item.type==='pde.attach.pending');assert.ok(pending);
+        subject.port.onmessage({data:{...pending,type:'pde.attach.evidence',identity:{id:'substituted',publicJwk:gate.publicJwk},proof:{}}});
+        for(let i=0;i<100&&!subject.sent.some(item=>item.type==='pde.attach.refused');i++)await new Promise(resolve=>setTimeout(resolve,2));
+        assert.ok(subject.sent.some(item=>item.type==='pde.attach.refused'));
+        assert.equal(subject.events.length,0);assert.equal(subject.trustCalls.length,0);assert.equal(subject.deliveries.length,0);
+    } finally {subject.bridge.close();}
 });
 
 test('wrong or replayed Office proof and a changed pinned key grant no channel authority',async()=>{
