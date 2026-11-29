@@ -258,6 +258,22 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             gateHistoryKnown=beforeTrust.gateHistory?.some((/** @type {any} */ record)=>record.gate===candidate.gateId || record.origin===candidate.origin),gateWasTrusted=beforeTrust.gates.some((/** @type {any} */ record)=>record.gate===candidate.gateId &&
             sameKey(record.publicJwk,candidate.publicJwk)) && beforeTrust.gateOrigins?.some((/** @type {any} */ record)=>record.origin===candidate.origin &&
             record.gate===candidate.gateId);
+        // The approval prompt can be open while another Desk view removes or
+        // replaces Gate trust. Capture the exact relevant records and refuse a
+        // stale decision instead of reporting a trust state that was never
+        // committed for this attachment attempt.
+        const gateStateSignature = (/** @type {any} */ state) => JSON.stringify({
+            gates:(state.gates??[]).filter((/** @type {any} */ record)=>record.gate===candidate.gateId)
+                .map((/** @type {any} */ record)=>({gate:record.gate,publicJwk:record.publicJwk})).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),
+            gateOrigins:(state.gateOrigins??[]).filter((/** @type {any} */ record)=>record.gate===candidate.gateId || record.origin===candidate.origin)
+                .map((/** @type {any} */ record)=>({gate:record.gate,origin:record.origin})).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),
+            gateHistory:(state.gateHistory??[]).filter((/** @type {any} */ record)=>record.gate===candidate.gateId || record.origin===candidate.origin)
+                .map((/** @type {any} */ record)=>({gate:record.gate,origin:record.origin,generation:record.generation,state:record.state})).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))
+        });
+        const beforeGateState=gateStateSignature(beforeTrust);
+        const gateIsTrusted = (/** @type {any} */ state) => (state.gates??[]).some((/** @type {any} */ record)=>record.gate===candidate.gateId &&
+            sameKey(record.publicJwk,candidate.publicJwk)) && (state.gateOrigins??[]).some((/** @type {any} */ record)=>record.origin===candidate.origin &&
+            record.gate===candidate.gateId);
         const requiresAttachmentApproval=attachmentHistory?.state==='removed',requiresGateApproval=!gateWasTrusted &&
             (!!current || requiresAttachmentApproval || gateHistory?.state==='removed' || gateRecordKnown || gateHistoryKnown);
         if ((requiresAttachmentApproval || requiresGateApproval) && !await approveAttachment({office:m.office,desk:m.desk,label:m.label,origin:event.origin,
@@ -267,6 +283,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         const verifiedState=desk.snapshot(),verifiedCurrent=verifiedState.attachments.find((/** @type {any} */ item)=>item.office===m.office);
         if (!!verifiedCurrent!==!!current || verifiedCurrent?.relationshipRevision!==current?.relationshipRevision ||
             (current && !sameKey(verifiedCurrent?.officePublicJwk,current?.officePublicJwk))) throw Error('Attachment changed during approval');
+        if (gateStateSignature(verifiedState)!==beforeGateState) throw Error('Gate trust changed during approval');
         if (!currentAttempt()) throw Error('Attachment attempt expired before Desk commit');
         attempt.committing=true;
         let revision=current?.relationshipRevision??0,attachmentWasExisting=!!current?.officePublicJwk&&sameKey(current.officePublicJwk,m.publicJwk);
@@ -278,13 +295,15 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         const committed=desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===m.office);
         if (!committed || committed.desk!==m.desk || !sameKey(committed.officePublicJwk,m.publicJwk) ||
             committed.relationshipRevision!==revision) throw Error('Desk attachment commit not confirmed');
+        if (gateStateSignature(desk.snapshot())!==beforeGateState) throw Error('Gate trust changed during attachment commit');
         let gate=candidate.gateId;
         if (!gateWasTrusted) {
             if (!currentAttempt()) throw Error('Attachment attempt expired before Gate trust commit');
             gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,confirmed:gateHistory?.state==='removed' || gateRecordKnown || gateHistoryKnown,
                 expectedAttachment:{office:m.office,desk:m.desk,relationshipRevision:revision},validateCurrent:currentAttempt});
-            if (!currentAttempt() || gate!==candidate.gateId) throw Error('Desk Gate trust commit not confirmed');
+            if (!currentAttempt() || gate!==candidate.gateId || !gateIsTrusted(desk.snapshot())) throw Error('Desk Gate trust commit not confirmed');
         }
+        else if (!gateIsTrusted(desk.snapshot())) throw Error('Desk Gate trust changed before channel activation');
         const delivery={office:m.office,desk:m.desk,communication:m.communication}, binding={port,delivery,deskId:m.deskId,
             origin:event.origin,generation:++generation,clientId:event.runtimeClientId??null};
         const previous=bindings.get(m.office);desk.openCommunication(delivery);bindings.set(m.office,binding);
