@@ -10,7 +10,7 @@ const transcript = (value, role) => new TextEncoder().encode(JSON.stringify(['pd
     value.desk, value.deskId, value.communication, value.nonceOffice, value.nonceDesk]));
 
 function setup({identity, officePublicJwk, approve = async () => true, prior = null,logger,clientId = null,wireService=wire,
-    initialGates = [],initialGateOrigins = [],initialGateHistory = []}) {
+    initialGates = [],initialGateOrigins = [],initialGateHistory = [],savedReconnect = false}) {
     const listeners=new Map(),parent = {}, events = [], deliveries = [], sent = [];
     /** @type {string[]} */ const received = [];
     const officeId='11111111-1111-4111-8111-111111111111';
@@ -25,7 +25,8 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
     const bridge=installOfficeBridge({desk,identity,wire:wireService,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve,logger});
     /** @type {any} */ const port={postMessage(m){sent.push(m);},start(){},close(){}};
     const event={source:parent,origin:'https://office.test',ports:[port],runtimeClientId:clientId,data:{type:'pde.attach',office:officeId,desk:'echo',deskId:'11111111-1111-4111-8111-222222222222',
-        label:'Echo',communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:officePublicJwk}};
+        label:'Echo',communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:officePublicJwk,
+        ...(savedReconnect ? {savedReconnect:true} : {})}};
     return {bridge,desk,identity,events,deliveries,sent,received,port,event,trustCalls,attachments,attachmentHistory,gateHistory,gates,gateOrigins,
         receive(value){listeners.get('message')?.(value);}};
 }
@@ -49,7 +50,7 @@ async function approveChallenge(subject, officeIdentity, edit = value => value, 
 }
 
 /** Complete the signed F7 v2 exchange against a Desk bridge. */
-async function approveF7Challenge(subject, officeIdentity, gateIdentity) {
+async function approveF7Challenge(subject, officeIdentity, gateIdentity, {duplicateEvidence=false} = {}) {
     const account=crypto.randomUUID(),gate=await wire.thumbprint(gateIdentity.publicJwk),officeOrigin=subject.event.origin,event={...subject.event.data,v:2,gate,account};
     subject.receive({...subject.event,data:event});
     for(let i=0;i<100&&!subject.sent.some(value=>value.type==='pde.attach.pending');i++)await new Promise(resolve=>setTimeout(resolve,2));
@@ -61,7 +62,13 @@ async function approveF7Challenge(subject, officeIdentity, gateIdentity) {
         'pde.gate.desk-trust.v1',challengeId,officeOrigin,gate,account,officeId,deskId,pending.attempt,nonce,issuedAt,expiresAt])))).toString('base64url');
     await verifyGateDeskTrustEvidence({identity:{id:gate,publicJwk},proof:publisherProof,
         expected:{origin:officeOrigin,officeId,deskId,account,attempt:pending.attempt},wire});
-    subject.port.onmessage({data:{...pending,type:'pde.attach.evidence',identity:{id:gate,publicJwk},proof:publisherProof}});
+    const evidenceMessage={data:{...pending,type:'pde.attach.evidence',identity:{id:gate,publicJwk},proof:publisherProof}};
+    subject.port.onmessage(evidenceMessage);
+    if(duplicateEvidence) subject.port.onmessage(evidenceMessage);
+    if(duplicateEvidence){
+        for(let i=0;i<100&&!subject.sent.some(value=>value.type==='pde.attach.refused');i++)await new Promise(resolve=>setTimeout(resolve,2));
+        return;
+    }
     const officeKeyThumbprint=await wire.thumbprint(officeIdentity.publicJwk),deskKeyThumbprint=await wire.thumbprint(subject.identity.publicJwk),
         transcriptV2=role=>new TextEncoder().encode(JSON.stringify(['pde.office-desk.attach.v2',role,gate,account,officeId,event.desk,deskId,pending.communication,
             pending.nonceOffice,pending.nonceDesk,pending.attempt,challengeId,nonce,officeKeyThumbprint,deskKeyThumbprint]));
@@ -109,6 +116,34 @@ test('a surviving pinned attachment reconnects with fresh proof and no Person ap
     assert.equal(subject.deliveries.length,1);
     assert.equal(subject.sent.at(-1).type,'pde.attached');
     subject.bridge.close();
+});
+
+test('saved reconnect requires the exact surviving Desk attachment and Gate pin',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gateIdentity=await wire.createIdentity(),gate=await wire.thumbprint(gateIdentity.publicJwk),origin='https://office.test';
+    const prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',
+        officePublicJwk:office.publicJwk,relationshipRevision:1};
+    let approvals=0;
+    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,savedReconnect:true,
+        initialGates:[{gate,publicJwk:gateIdentity.publicJwk}],initialGateOrigins:[{gate,origin}],
+        approve:async()=>{approvals++;return true;}});
+    await approveF7Challenge(subject,office,gateIdentity);
+    assert.equal(subject.sent.at(-1).type,'pde.attached');assert.equal(approvals,0);assert.equal(subject.events.length,0);assert.equal(subject.trustCalls.length,0);
+    subject.bridge.close();
+
+    const missingPin=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,savedReconnect:true,
+        approve:async()=>{approvals++;return true;}});
+    await approveF7Challenge(missingPin,office,gateIdentity);
+    assert.equal(missingPin.sent.at(-1).type,'pde.attach.refused');assert.equal(approvals,0,'missing Gate pin must not open Person approval');
+    assert.equal(missingPin.events.length,0);assert.equal(missingPin.trustCalls.length,0);missingPin.bridge.close();
+});
+
+test('F7 refuses a repeated evidence frame while publisher verification is async',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gateIdentity=await wire.createIdentity();
+    let approvals=0;
+    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,approve:async()=>{approvals++;return true;}});
+    await approveF7Challenge(subject,office,gateIdentity,{duplicateEvidence:true});
+    assert.equal(subject.sent.at(-1).type,'pde.attach.refused');assert.equal(approvals,0);assert.equal(subject.events.length,0);
+    assert.equal(subject.trustCalls.length,0);assert.equal(subject.deliveries.length,0);subject.bridge.close();
 });
 
 test('a known revoked Office relationship requires explicit Desk approval and confirmed re-enrollment',async()=>{

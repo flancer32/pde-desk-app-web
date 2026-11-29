@@ -197,7 +197,9 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
     const windowListener=acceptViewHello;
     /** @param {MessageEvent} event @param {any} m @param {any} port @param {any} attempt @param {()=>boolean} live */
     const acceptV2 = async (event, m, port, attempt, live) => {
-        if (!exact(m,'account,communication,desk,deskId,gate,label,nonceOffice,office,publicJwk,type,v') || m.v!==2 ||
+        const requestFields=m.savedReconnect===true ? 'account,communication,desk,deskId,gate,label,nonceOffice,office,publicJwk,savedReconnect,type,v' :
+            'account,communication,desk,deskId,gate,label,nonceOffice,office,publicJwk,type,v';
+        if (!exact(m,requestFields) || m.v!==2 || m.savedReconnect!==undefined&&m.savedReconnect!==true ||
             !uuid(m.account) || typeof m.gate!=='string' || !m.gate || m.gate.length>256 || typeof m.label!=='string' || m.label.length>128)
             throw Error('Invalid F7 v2 request');
         const prior=desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===m.office);
@@ -214,20 +216,26 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         port.postMessage(pending); port.start?.();
         const evidence=await new Promise((resolve,reject)=>{
             const timer=setTimeout(()=>reject(Error('Publisher evidence timed out')),Math.min(proofTimeoutMs,expiresAt-Date.now()));
+            let received=false,duplicate=false;
             attempt.cancelProof=(/** @type {Error} */ error)=>{clearTimeout(timer);reject(error);};
-            port.onmessage=(/** @type {MessageEvent} */ event)=>{clearTimeout(timer);attempt.cancelProof=null;resolve(event.data);};
+            port.onmessage=(/** @type {MessageEvent} */ event)=>{
+                if(received){duplicate=true;return;}
+                received=true;clearTimeout(timer);attempt.cancelProof=null;resolve({value:event.data,duplicate:()=>duplicate});
+            };
             port.onmessageerror=()=>{clearTimeout(timer);attempt.cancelProof=null;reject(Error('Publisher evidence unreadable'));};
         });
-        if (!currentAttempt() || !exact(evidence,'attempt,communication,desk,deskId,identity,nonceDesk,nonceOffice,office,proof,type,v') ||
-            evidence.type!=='pde.attach.evidence' || evidence.v!==2 || evidence.attempt!==attemptId || evidence.office!==m.office ||
-            evidence.desk!==m.desk || evidence.deskId!==m.deskId || evidence.communication!==m.communication ||
-            evidence.nonceOffice!==m.nonceOffice || evidence.nonceDesk!==nonceDesk) throw Error('Publisher evidence context changed');
-        const candidate=await verifyGateDeskTrustEvidence({identity:evidence.identity,proof:evidence.proof,
+        if(evidence.duplicate()) throw Error('Duplicate or out-of-order publisher evidence');
+        const evidenceValue=evidence.value;
+        if (!currentAttempt() || !exact(evidenceValue,'attempt,communication,desk,deskId,identity,nonceDesk,nonceOffice,office,proof,type,v') ||
+            evidenceValue.type!=='pde.attach.evidence' || evidenceValue.v!==2 || evidenceValue.attempt!==attemptId || evidenceValue.office!==m.office ||
+            evidenceValue.desk!==m.desk || evidenceValue.deskId!==m.deskId || evidenceValue.communication!==m.communication ||
+            evidenceValue.nonceOffice!==m.nonceOffice || evidenceValue.nonceDesk!==nonceDesk) throw Error('Publisher evidence context changed');
+        const candidate=await verifyGateDeskTrustEvidence({identity:evidenceValue.identity,proof:evidenceValue.proof,
             expected:{origin:event.origin,officeId:m.office,deskId:m.deskId,account:m.account,attempt:attemptId},wire,crypto});
         publisherExpiresAt=candidate.expiresAt;
         if (!currentAttempt() || candidate.gateId!==m.gate) throw Error('Attachment attempt or Gate identity changed');
         const officeKeyThumbprint=await wire.thumbprint(m.publicJwk), deskKeyThumbprint=await wire.thumbprint(identity.publicJwk);
-        const challengeId=evidence.proof.challengeId, publisherNonce=evidence.proof.nonce;
+        const challengeId=evidenceValue.proof.challengeId, publisherNonce=evidenceValue.proof.nonce;
         const common={gate:candidate.gateId,account:m.account,office:m.office,desk:m.desk,deskId:m.deskId,
             communication:m.communication,nonceOffice:m.nonceOffice,nonceDesk,attempt:attemptId,publisherChallengeId:challengeId,
             publisherNonce,officeKeyThumbprint,deskKeyThumbprint};
@@ -237,15 +245,21 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             proof:encodeSignature(challengeProof)});
         const frame=await new Promise((resolve,reject)=>{
             const timer=setTimeout(()=>reject(Error('Office attachment proof timed out')),Math.min(proofTimeoutMs,expiresAt-Date.now()));
+            let received=false,duplicate=false;
             attempt.cancelProof=(/** @type {Error} */ error)=>{clearTimeout(timer);reject(error);};
-            port.onmessage=(/** @type {MessageEvent} */ event)=>{clearTimeout(timer);attempt.cancelProof=null;resolve(event.data);};
+            port.onmessage=(/** @type {MessageEvent} */ event)=>{
+                if(received){duplicate=true;return;}
+                received=true;clearTimeout(timer);attempt.cancelProof=null;resolve({value:event.data,duplicate:()=>duplicate});
+            };
             port.onmessageerror=()=>{clearTimeout(timer);attempt.cancelProof=null;reject(Error('Office attachment proof unreadable'));};
         });
-        if (!currentAttempt() || !exact(frame,'attempt,communication,desk,deskId,nonceDesk,nonceOffice,office,proof,publisherChallengeId,publicJwk,type,v') ||
-            frame.type!=='pde.attach.proof' || frame.v!==2 || frame.attempt!==attemptId || frame.office!==m.office || frame.desk!==m.desk ||
-            frame.deskId!==m.deskId || frame.communication!==m.communication || frame.nonceOffice!==m.nonceOffice ||
-            frame.nonceDesk!==nonceDesk || frame.publisherChallengeId!==challengeId || !sameKey(frame.publicJwk,m.publicJwk) ||
-            !publicEd25519(frame.publicJwk) || !await crypto.subtle.verify('Ed25519',officeKey,decodeSignature(frame.proof),transcriptV2(common,'office')))
+        if(frame.duplicate()) throw Error('Duplicate or out-of-order Office attachment proof');
+        const frameValue=frame.value;
+        if (!currentAttempt() || !exact(frameValue,'attempt,communication,desk,deskId,nonceDesk,nonceOffice,office,proof,publisherChallengeId,publicJwk,type,v') ||
+            frameValue.type!=='pde.attach.proof' || frameValue.v!==2 || frameValue.attempt!==attemptId || frameValue.office!==m.office || frameValue.desk!==m.desk ||
+            frameValue.deskId!==m.deskId || frameValue.communication!==m.communication || frameValue.nonceOffice!==m.nonceOffice ||
+            frameValue.nonceDesk!==nonceDesk || frameValue.publisherChallengeId!==challengeId || !sameKey(frameValue.publicJwk,m.publicJwk) ||
+            !publicEd25519(frameValue.publicJwk) || !await crypto.subtle.verify('Ed25519',officeKey,decodeSignature(frameValue.proof),transcriptV2(common,'office')))
             throw Error('Office key possession proof failed');
         if (!currentAttempt()) throw Error('Attachment attempt expired during proof verification');
         const state=desk.snapshot(), current=state.attachments.find((/** @type {any} */ item)=>item.office===m.office);
@@ -276,6 +290,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             record.gate===candidate.gateId);
         const requiresAttachmentApproval=attachmentHistory?.state==='removed',requiresGateApproval=!gateWasTrusted &&
             (!!current || requiresAttachmentApproval || gateHistory?.state==='removed' || gateRecordKnown || gateHistoryKnown);
+        if (m.savedReconnect===true && (!current || !current.officePublicJwk || !gateWasTrusted))
+            throw Error('Saved Desk reconnect requires the existing exact attachment and Gate pin');
         if ((requiresAttachmentApproval || requiresGateApproval) && !await approveAttachment({office:m.office,desk:m.desk,label:m.label,origin:event.origin,
             existing:current ?? null,publicJwk:m.publicJwk,continuity:current ? 'matched' : 'first-authenticated-key',clientId:attempt.clientId,
             ...(requiresGateApproval ? {gateId:candidate.gateId,gateOrigin:candidate.origin,gatePublicJwk:candidate.publicJwk} : {})})) throw Error('Desk/Gate trust declined');
@@ -362,19 +378,23 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             port.postMessage(challenge);
             /** @type {any} */ const frame = await new Promise((resolve, reject) => {
                 const timer = setTimeout(() => reject(Error('Office attachment proof timed out')), proofTimeoutMs);
+                let received=false,duplicate=false;
                 attempt.cancelProof = (/** @type {Error} */ error) => {clearTimeout(timer); reject(error);};
-                port.onmessage = (/** @type {MessageEvent} */ received) => {
-                    clearTimeout(timer); attempt.cancelProof = null;
-                    resolve(received.data);
+                port.onmessage = (/** @type {MessageEvent} */ receivedEvent) => {
+                    if(received){duplicate=true;return;}
+                    received=true;clearTimeout(timer); attempt.cancelProof = null;
+                    resolve({value:receivedEvent.data,duplicate:()=>duplicate});
                 };
                 port.onmessageerror = () => {clearTimeout(timer); attempt.cancelProof = null; reject(Error('Office attachment proof unreadable'));};
                 port.start?.();
             });
-            const verified = frame?.proof && await crypto.subtle.verify('Ed25519', candidateKey, frame.proof,
+            if(frame.duplicate()) throw Error('Duplicate or out-of-order Office attachment proof');
+            const frameValue=frame.value;
+            const verified = frameValue?.proof && await crypto.subtle.verify('Ed25519', candidateKey, frameValue.proof,
                 transcriptFor(transcriptValue, 'office'));
-            if (!live() || frame?.type !== 'pde.attach.proof' || frame.office !== m.office || frame.desk !== m.desk ||
-                frame.deskId !== m.deskId || frame.communication !== m.communication || frame.nonceOffice !== m.nonceOffice ||
-                frame.nonceDesk !== nonceDesk || !sameKey(frame.publicJwk, m.publicJwk) ||
+            if (!live() || frameValue?.type !== 'pde.attach.proof' || frameValue.office !== m.office || frameValue.desk !== m.desk ||
+                frameValue.deskId !== m.deskId || frameValue.communication !== m.communication || frameValue.nonceOffice !== m.nonceOffice ||
+                frameValue.nonceDesk !== nonceDesk || !sameKey(frameValue.publicJwk, m.publicJwk) ||
                 !verified || !live())
                 throw Error('Office key possession proof failed');
             const current = desk.snapshot().attachments.find((/** @type {any} */ a) => a.office === m.office);
