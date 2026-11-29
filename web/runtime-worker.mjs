@@ -3,7 +3,7 @@ import {requireCommandAuthority,requireConnectedClient} from './runtime-command-
 
 /** Shared PDE owner. Resource modules are represented only by operation definitions and ports. */
 const scope = /** @type {any} */ (self);
-/** @type {Map<string,{port:MessagePort;operations:Map<string,any>;standalone:boolean}>} */ const clients = new Map();
+/** @type {Map<string,{port:MessagePort;operations:Map<string,any>;standalone:boolean;trustedPresentation:boolean}>} */ const clients = new Map();
 /** @type {Map<string,{clientId:string;communication:string}>} */ const endpoints = new Map();
 /** @type {Map<string,{resolve:(value:any)=>void;reject:(error:Error)=>void;clientId:string}>} */ const dispatches = new Map();
 /** @type {Map<string,{resolve:(value:boolean)=>void;clientId:string}>} */ const approvals = new Map();
@@ -16,6 +16,7 @@ const scope = /** @type {any} */ (self);
 let resetState = 'active';
 let endpointSequence = 0;
 let approvalSequence = 0;
+/** @type {string[]} */ let trustedOfficeOrigins = [];
 
 /** @param {any} value */ const copy = value => structuredClone(value);
 /** @param {any} key */ const publicKey = key => key?.kty === 'OKP' && key?.crv === 'Ed25519' && typeof key.x === 'string'
@@ -105,7 +106,7 @@ async function dispatchOperation({operation,arguments:args,executionContext,deli
  * gateId?:string;gateOrigin?:string;gatePublicJwk?:JsonWebKey}} request */
 function requestAttachmentApproval({office,desk,label,origin,publicJwk,continuity,clientId,gateId,gateOrigin,gatePublicJwk}) {
     const client=clients.get(clientId);
-    if(!client)return Promise.resolve(false);
+    if(!client || (!client.standalone && !client.trustedPresentation))return Promise.resolve(false);
     const requestId=`approval-${++approvalSequence}`;
     const digestPromise=/** @type {Promise<ArrayBuffer>} */ (scope.crypto.subtle.digest('SHA-256',new TextEncoder().encode(publicJwk.x)));
     return digestPromise.then((digest)=>{
@@ -132,6 +133,7 @@ async function startRuntime(descriptors, defaultExposition) {
     const logger=await container.get('TeqFw_Log_Provider$');
     const {default:logPolicyRules}=await import('/pde/desk/log-policy.mjs');
     const {default:deskConfig}=await import('./desk-config.mjs');
+    trustedOfficeOrigins=[...deskConfig.trustedOfficeOrigins];
     logger.policy.setRules(logPolicyRules);
     const composition=await container.get('Pde_Desk_Web_Application$');
     const windowObject=createBridgeWindow();
@@ -213,7 +215,7 @@ async function connect(port, message) {
     await runtimePromise;
     const state=currentState();
     const endpointMap=new Map(operations.map(item=>[item.code,true]));
-    clients.set(clientId,{port,operations:endpointMap,standalone});
+    clients.set(clientId,{port,operations:endpointMap,standalone,trustedPresentation:false});
     port.postMessage({type:'connected',clientId,state});
 }
 
@@ -236,7 +238,8 @@ scope.onconnect=(/** @type {MessageEvent} */ event)=>{
                 if(pending && pending.clientId===clientId){approvals.delete(message.requestId);pending.resolve(message.approved===true);}
                 return;
             }
-            if(message?.type==='office-window-message' && message.clientId===clientId) {
+            if(message?.type==='office-window-message' && message.clientId===clientId && trustedOfficeOrigins.includes(message.origin)) {
+                const client=clients.get(clientId);if(client && message.data?.type==='pde.attach')client.trustedPresentation=true;
                 bridgeWindow?.dispatchMessage(message.data,message.origin,messageEvent.ports??[],clientId);return;
             }
             if(message?.type==='request' && typeof message.requestId==='string') {

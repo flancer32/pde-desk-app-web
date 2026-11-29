@@ -252,12 +252,16 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         if (current && (current.desk!==m.desk || (prior?.relationshipRevision??0)!==(current.relationshipRevision??0) ||
             !sameKey(current.officePublicJwk,m.publicJwk))) throw Error('Attachment changed during proof');
         if (!current && prior) throw Error('Attachment removed during proof');
-        const beforeTrust=desk.snapshot(),gateWasTrusted=beforeTrust.gates.some((/** @type {any} */ record)=>record.gate===candidate.gateId &&
+        const beforeTrust=desk.snapshot(),attachmentHistory=beforeTrust.attachmentHistory?.filter((/** @type {any} */ record)=>record.office===m.office)
+            .sort((a,b)=>b.generation-a.generation)[0],gateHistory=beforeTrust.gateHistory?.filter((/** @type {any} */ record)=>record.gate===candidate.gateId && record.origin===candidate.origin)
+            .sort((a,b)=>b.generation-a.generation)[0],gateWasTrusted=beforeTrust.gates.some((/** @type {any} */ record)=>record.gate===candidate.gateId &&
             sameKey(record.publicJwk,candidate.publicJwk)) && beforeTrust.gateOrigins?.some((/** @type {any} */ record)=>record.origin===candidate.origin &&
             record.gate===candidate.gateId);
-        if (!gateWasTrusted && !await approveAttachment({office:m.office,desk:m.desk,label:m.label,origin:event.origin,
+        const requiresAttachmentApproval=attachmentHistory?.state==='removed',requiresGateApproval=!gateWasTrusted &&
+            (!!current || requiresAttachmentApproval || gateHistory?.state==='removed');
+        if ((requiresAttachmentApproval || requiresGateApproval) && !await approveAttachment({office:m.office,desk:m.desk,label:m.label,origin:event.origin,
             existing:current ?? null,publicJwk:m.publicJwk,continuity:current ? 'matched' : 'first-authenticated-key',clientId:attempt.clientId,
-            gateId:candidate.gateId,gateOrigin:candidate.origin,gatePublicJwk:candidate.publicJwk})) throw Error('Gate trust declined');
+            ...(requiresGateApproval ? {gateId:candidate.gateId,gateOrigin:candidate.origin,gatePublicJwk:candidate.publicJwk} : {})})) throw Error('Desk/Gate trust declined');
         if (!currentAttempt()) throw Error('Attachment attempt replaced');
         const verifiedState=desk.snapshot(),verifiedCurrent=verifiedState.attachments.find((/** @type {any} */ item)=>item.office===m.office);
         if (!!verifiedCurrent!==!!current || verifiedCurrent?.relationshipRevision!==current?.relationshipRevision ||
@@ -266,6 +270,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         attempt.committing=true;
         let revision=current?.relationshipRevision??0,attachmentWasExisting=!!current?.officePublicJwk&&sameKey(current.officePublicJwk,m.publicJwk);
         if (!current) revision=await desk.attach({office:m.office,desk:m.desk,label:m.label,origin:event.origin,officePublicJwk:m.publicJwk,
+            ...(requiresAttachmentApproval ? {confirmed:true} : {}),
             expectedAttachmentRevision:state.attachmentRevision??0,validateCurrent:currentAttempt});
         else if (!current.officePublicJwk) revision=await desk.bindOfficeKey(m.office,m.publicJwk,current.relationshipRevision??0,currentAttempt);
         if (!currentAttempt()) throw Error('Attachment attempt expired during Desk commit');
@@ -275,7 +280,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         let gate=candidate.gateId;
         if (!gateWasTrusted) {
             if (!currentAttempt()) throw Error('Attachment attempt expired before Gate trust commit');
-            gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,
+            gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,confirmed:gateHistory?.state==='removed',
                 expectedAttachment:{office:m.office,desk:m.desk,relationshipRevision:revision},validateCurrent:currentAttempt});
             if (!currentAttempt() || gate!==candidate.gateId) throw Error('Desk Gate trust commit not confirmed');
         }
@@ -329,10 +334,12 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             const nonceDesk = crypto.randomUUID();
             const transcriptValue = {office:m.office, desk:m.desk, deskId:m.deskId, communication:m.communication,
                 nonceOffice:m.nonceOffice, nonceDesk};
+            const priorHistory=initialState.attachmentHistory?.filter((/** @type {any} */ record)=>record.office===m.office)
+                .sort((a,b)=>b.generation-a.generation)[0],requiresReenrollment=priorHistory?.state==='removed';
             // A surviving pinned relationship already has Person approval; fresh proof still authenticates this channel.
-            if (!prior?.officePublicJwk && !await approveAttachment({office:m.office, desk:m.desk, label:m.label ?? m.desk,
+            if ((!prior?.officePublicJwk || requiresReenrollment) && !await approveAttachment({office:m.office, desk:m.desk, label:m.label ?? m.desk,
                 origin:event.origin, existing:prior ?? null, publicJwk:m.publicJwk,
-                continuity:prior?.officePublicJwk ? 'matched' : 'first-authenticated-key',clientId:attempt.clientId}))
+                continuity:requiresReenrollment ? 're-enrollment' : prior?.officePublicJwk ? 'matched' : 'first-authenticated-key',clientId:attempt.clientId}))
                 throw Error('Attachment declined');
             if (!live()) throw Error('Attachment attempt replaced');
             const proof = await crypto.subtle.sign('Ed25519', identity.privateKey, transcriptFor(transcriptValue, 'desk'));
@@ -368,7 +375,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             attempt.committing = true;
             let expectedRelationshipRevision = current?.relationshipRevision ?? 0;
             if (!current) expectedRelationshipRevision = await desk.attach({office:m.office, desk:m.desk, label:m.label ?? m.desk,
-                origin:event.origin,officePublicJwk:m.publicJwk, expectedAttachmentRevision:initialAttachmentRevision});
+                origin:event.origin,officePublicJwk:m.publicJwk,...(requiresReenrollment ? {confirmed:true} : {}),
+                expectedAttachmentRevision:initialAttachmentRevision});
             else if (!current.officePublicJwk) expectedRelationshipRevision = await desk.bindOfficeKey(m.office,
                 m.publicJwk, prior.relationshipRevision ?? 0);
             if (!live()) throw Error('Attachment attempt replaced');

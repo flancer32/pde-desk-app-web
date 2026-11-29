@@ -12,7 +12,7 @@ test('Runtime commands require the requesting client identity and port to be con
 });
 
 test('confirmed standalone owner commands require current document admission and confirmation', () => {
-    const embedded = {standalone:false};
+    const embedded = {standalone:false,trustedPresentation:true};
     const standalone = {standalone:true};
     for (const action of ['approveGateKey', 'removeGateTrust', 'resetDeskInstallation']) {
         assert.throws(() => requireCommandAuthority(embedded, action, {confirmed:true}), /standalone Desk document/);
@@ -20,6 +20,7 @@ test('confirmed standalone owner commands require current document admission and
         assert.doesNotThrow(() => requireCommandAuthority(standalone, action, {confirmed:true}));
     }
     assert.doesNotThrow(() => requireCommandAuthority(embedded, 'removeOfficeAttachment', {confirmed:true,relationshipRevision:1}));
+    assert.throws(() => requireCommandAuthority({standalone:false}, 'removeOfficeAttachment', {confirmed:true,relationshipRevision:1}), /trusted presentation/);
     assert.throws(() => requireCommandAuthority(embedded, 'removeOfficeAttachment', {confirmed:false}), /Person confirmation/);
     assert.doesNotThrow(() => requireCommandAuthority(embedded, 'readLocalInstallation', {}));
 });

@@ -12,9 +12,9 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
     const listeners=new Map(),parent = {}, events = [], deliveries = [], sent = [];
     /** @type {string[]} */ const received = [];
     const officeId='11111111-1111-4111-8111-111111111111';
-    const attachments = prior ? [prior] : [], gates=[],gateOrigins=[],trustCalls=[];
+    const attachments = prior ? [prior] : [], gates=[],gateOrigins=[],attachmentHistory=[],gateHistory=[],trustCalls=[];
     const windowObject = {parent,location:{origin:'https://desk.test'},addEventListener(type,fn) {listeners.set(type,fn);}, removeEventListener(type,fn){if(listeners.get(type)===fn)listeners.delete(type);}};
-    const desk = {deskId:'11111111-1111-4111-8111-222222222222', snapshot:()=>({attachments,gates,gateOrigins}),
+    const desk = {deskId:'11111111-1111-4111-8111-222222222222', snapshot:()=>({attachments,gates,gateOrigins,attachmentHistory,gateHistory}),
         async attach(input) {events.push(input); attachments.push(input);},
         async bindOfficeKey(office, publicJwk) {events.push({bindOfficeKey:office,publicJwk}); attachments[0].officePublicJwk=publicJwk; return attachments[0].relationshipRevision ?? 0;},
         async trustGate(publicJwk,options) {const gate=await wire.thumbprint(publicJwk);trustCalls.push({publicJwk,options});gates.push({gate});gateOrigins.push({origin:options.origin,gate});return gate;},
@@ -24,7 +24,7 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
     /** @type {any} */ const port={postMessage(m){sent.push(m);},start(){},close(){}};
     const event={source:parent,origin:'https://office.test',ports:[port],runtimeClientId:clientId,data:{type:'pde.attach',office:officeId,desk:'echo',deskId:'11111111-1111-4111-8111-222222222222',
         label:'Echo',communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:officePublicJwk}};
-    return {bridge,desk,identity,events,deliveries,sent,received,port,event,trustCalls,receive(value){listeners.get('message')?.(value);}};
+    return {bridge,desk,identity,events,deliveries,sent,received,port,event,trustCalls,attachments,attachmentHistory,gateHistory,receive(value){listeners.get('message')?.(value);}};
 }
 
 async function approveChallenge(subject, officeIdentity, edit = value => value, beforeProof = async () => {}) {
@@ -80,6 +80,17 @@ test('a surviving pinned attachment reconnects with fresh proof and no Person ap
     assert.equal(subject.events.length,0,'a surviving attachment and its pin remain unchanged');
     assert.equal(subject.deliveries.length,1);
     assert.equal(subject.sent.at(-1).type,'pde.attached');
+    subject.bridge.close();
+});
+
+test('a known revoked Office relationship requires explicit Desk approval and confirmed re-enrollment',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity();
+    let approval,personApprovals=0;
+    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,approve:async()=>{personApprovals++;return true;}});
+    subject.attachmentHistory.push({office:subject.event.data.office,desk:'echo',generation:1,state:'removed'});
+    subject.desk.attach=async input=>{approval=input;subject.events.push(input);subject.attachments.push({...input,relationshipRevision:2});return 2;};
+    await approveChallenge(subject,office);
+    assert.equal(personApprovals,1);assert.equal(approval.confirmed,true);assert.equal(subject.sent.at(-1).type,'pde.attached');
     subject.bridge.close();
 });
 
@@ -182,7 +193,7 @@ test('Desk verifies relayed Gate origin and proof, then atomically pins that ori
     subject.bridge.close();
 });
 
-test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate trust after explicit approval',async()=>{
+test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate trust without a second approval',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
         deskId=crypto.randomUUID(),officeId=crypto.randomUUID(),account=crypto.randomUUID(),route='echo',officeOrigin='https://office.test',origin=officeOrigin,
         communication=crypto.randomUUID(),nonceOffice=crypto.randomUUID(),nonceDesk=crypto.randomUUID(),
@@ -231,7 +242,7 @@ test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate 
         const confirmation=await waitFor(()=>sent.find(value=>value.type==='pde.attached'&&value.v===2));
         assert.equal(confirmation.publisherChallengeId,challengeId);
         assert.equal(confirmation.attachment,'committed');assert.equal(confirmation.gateTrust,'committed');
-        assert.equal(commits.attachment,1);assert.equal(commits.gate,1);assert.equal(approvalCalls,1);
+        assert.equal(commits.attachment,1);assert.equal(commits.gate,1);assert.equal(approvalCalls,0);
         assert.equal(attachments[0].office,officeId);assert.equal(attachments[0].officePublicJwk.x,office.publicJwk.x);
         assert.deepEqual(gateOrigins,[{origin,gate:gateId}]);
     } finally {bridge.close();}
