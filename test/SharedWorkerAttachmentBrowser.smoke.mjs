@@ -97,7 +97,9 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
           const begin=document.querySelector('#trust-begin'),approve=document.querySelector('#trust-approve');
           for(let i=0;i<200&&begin?.disabled;i++)await new Promise(resolve=>setTimeout(resolve,25));
           if(!begin||begin.disabled)throw Error('Trust begin was not enabled after Desk match');begin.click();
-          for(let i=0;i<200&&!document.querySelector('#trust-candidate')?.textContent.includes('Gate origin:');i++)await new Promise(resolve=>setTimeout(resolve,25));
+          for(let i=0;i<200&&(!document.querySelector('#trust-candidate')?.textContent.includes('Gate origin:')||
+              !document.querySelector('#trust-candidate')?.textContent.includes('Public key:')||
+              !document.querySelector('#trust-candidate')?.textContent.includes('"x"'));i++)await new Promise(resolve=>setTimeout(resolve,25));
           if(!approve||approve.disabled)throw Error('Trust candidate was not ready for approval');approve.click();
           for(let i=0;i<200;i++){const status=document.querySelector('#trust-status')?.textContent??'';if(status.includes('trusted by this Desk')){send('worker-smoke-gate-result',status);return;}if(status.includes('was not saved'))throw Error(status);await new Promise(resolve=>setTimeout(resolve,25));}
           throw Error(document.querySelector('#trust-status')?.textContent??'Trust approval timed out');

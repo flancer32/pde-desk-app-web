@@ -155,6 +155,7 @@ test('Desk verifies relayed Gate origin and proof, then atomically pins that ori
     subject.port.onmessage({data:{type:'pde.desk.admin.evidence',v:1,request,gateOrigin,identity,proof}});
     for (let i=0;i<100&&!messages.some(item=>item.type==='pde.desk.trust.candidate');i++) await new Promise(resolve=>setTimeout(resolve,2));
     assert.equal(messages.at(-1).gateOrigin,gateOrigin);
+    assert.deepEqual(messages.at(-1).publicJwk,identity.publicJwk);
     viewPort.onmessage({data:{type:'pde.desk.trust.approve',v:1,request,gateId:gate.id,fingerprint:gate.id}});
     viewPort.onmessage({data:{type:'pde.desk.trust.approve',v:1,request,gateId:gate.id,fingerprint:gate.id}});
     for (let i=0;i<100&&!subject.trustCalls.length;i++) await new Promise(resolve=>setTimeout(resolve,2));

@@ -41,7 +41,7 @@ export function startTrustView(launch) {
     /** @type {string|null} */ let deskFingerprint=null;
     /** @type {string|null} */ let pendingRequest=null;
     /** @type {any|null} */ let pendingOfficeMatch=null;
-    /** @type {{gateId:string;origin:string;fingerprint:string}|null} */ let pendingCandidate=null;
+    /** @type {{gateId:string;origin:string;fingerprint:string;publicJwk:JsonWebKey}|null} */ let pendingCandidate=null;
     /** @type {ReturnType<typeof setTimeout>|undefined} */ let approvalTimer;
     let officeMatched=false,approvalUnknown=false,saving=false,closed=false;
     /** @param {string} message */
@@ -107,16 +107,20 @@ export function startTrustView(launch) {
             return;
         }
         if (value.type==='pde.desk.trust.candidate') {
-            if (!exact(value,'fingerprint,gateId,gateOrigin,identityUrl,request,type,v') || value.request!==pendingRequest ||
+            if (!exact(value,'fingerprint,gateId,gateOrigin,identityUrl,publicJwk,request,type,v') || value.request!==pendingRequest ||
                 typeof value.gateId!=='string' || value.fingerprint!==value.gateId || typeof value.gateOrigin!=='string' ||
-                typeof value.identityUrl!=='string' || value.identityUrl!==value.gateOrigin+'/api/publisher/identity') {
+                typeof value.identityUrl!=='string' || value.identityUrl!==value.gateOrigin+'/api/publisher/identity' ||
+                value.publicJwk?.kty!=='OKP' || value.publicJwk?.crv!=='Ed25519' || typeof value.publicJwk?.x!=='string' ||
+                Object.keys(value.publicJwk).sort().join(',')!=='crv,kty,x') {
                 show('Gate evidence could not be displayed.');close();return;
             }
-            pendingCandidate={gateId:value.gateId,origin:value.gateOrigin,fingerprint:value.fingerprint};
+            pendingCandidate={gateId:value.gateId,origin:value.gateOrigin,fingerprint:value.fingerprint,publicJwk:value.publicJwk};
             const link=document.createElement('a');link.href=value.identityUrl;link.target='_blank';link.rel='noreferrer';
             link.textContent=value.identityUrl;
-            candidate.replaceChildren(document.createTextNode(`Gate origin: ${value.gateOrigin}\nFingerprint: ${value.fingerprint}\n`),link);
-            approve.disabled=!officeMatched;show('Review the Gate origin and fingerprint, then approve if you trust this Gate.');updateControls();
+            const key=document.createElement('pre');key.textContent=JSON.stringify(value.publicJwk,null,2);
+            candidate.replaceChildren(document.createTextNode(`Gate origin: ${value.gateOrigin}\nFingerprint: ${value.fingerprint}\nPublic key:\n`),key,
+                document.createTextNode('\nIdentity endpoint: '),link);
+            approve.disabled=!officeMatched;show('Review the Gate origin, fingerprint, and full public key, then approve if you trust this Gate.');updateControls();
             return;
         }
         if (value.type==='pde.desk.trust.result' && exact(value,'gateId,request,status,type,v') && value.request===pendingRequest) {

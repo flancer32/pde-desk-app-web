@@ -149,7 +149,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 pending.timer=setTimeout(()=>{if(entry.pending===pending){entry.pending=null;entry.candidate=null;trustError(entry,pending.request,'expired');}},300000);
                 entry.candidate={request:pending.request,...candidate,expiresAt:pending.expiresAt};
                 entry.port.postMessage({type:'pde.desk.trust.candidate',v:1,request:pending.request,gateOrigin:candidate.origin,
-                    gateId:candidate.gateId,fingerprint:candidate.fingerprint,identityUrl:candidate.identityUrl});
+                    gateId:candidate.gateId,fingerprint:candidate.fingerprint,identityUrl:candidate.identityUrl,publicJwk:candidate.publicJwk});
                 if (mapped && state.gates.some((/** @type {any} */ record)=>record.gate===candidate.gateId)) {
                     clearTimeout(pending.timer);entry.pending=null;entry.candidate=null;
                     entry.port.postMessage({type:'pde.desk.trust.result',v:1,request:pending.request,gateId:candidate.gateId,status:'trusted'});
