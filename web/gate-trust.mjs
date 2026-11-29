@@ -50,7 +50,7 @@ export async function verifyGateDeskTrustEvidence(options) {
     if (!await crypto.subtle.verify('Ed25519',key,decodeSignature(proof.signature),transcript))
         throw Error('Gate trust signature failed');
     return Object.freeze({gateId:identity.id,publicJwk:Object.freeze({kty:'OKP',crv:'Ed25519',x:identity.publicJwk.x}),
-        origin,identityUrl:origin+'/api/publisher/identity',fingerprint:identity.id});
+        origin,expiresAt:proof.expiresAt,identityUrl:origin+'/api/publisher/identity',fingerprint:identity.id});
 }
 
 export const __deps__ = Object.freeze({verifyGateDeskTrustEvidence:Object.freeze({})});

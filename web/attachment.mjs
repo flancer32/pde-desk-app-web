@@ -207,7 +207,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         const officeKey=await crypto.subtle.importKey('jwk',m.publicJwk,'Ed25519',false,['verify']);
         if (!live()) throw Error('Attachment attempt replaced');
         const attemptId=token(), nonceDesk=crypto.randomUUID(), expiresAt=Date.now()+30000;
-        const currentAttempt=()=>live()&&Date.now()<expiresAt;
+        let publisherExpiresAt=Number.MAX_SAFE_INTEGER;
+        const currentAttempt=()=>live()&&Date.now()<expiresAt&&Date.now()<publisherExpiresAt;
         const pending={type:'pde.attach.pending',v:2,office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication,
             nonceOffice:m.nonceOffice,nonceDesk,attempt:attemptId};
         port.postMessage(pending); port.start?.();
@@ -222,7 +223,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             evidence.desk!==m.desk || evidence.deskId!==m.deskId || evidence.communication!==m.communication ||
             evidence.nonceOffice!==m.nonceOffice || evidence.nonceDesk!==nonceDesk) throw Error('Publisher evidence context changed');
         const candidate=await verifyGateDeskTrustEvidence({identity:evidence.identity,proof:evidence.proof,
-            expected:{origin:evidence.proof?.origin,officeId:m.office,deskId:m.deskId,account:m.account,attempt:attemptId},wire,crypto});
+            expected:{origin:event.origin,officeId:m.office,deskId:m.deskId,account:m.account,attempt:attemptId},wire,crypto});
+        publisherExpiresAt=candidate.expiresAt;
         if (!currentAttempt() || candidate.gateId!==m.gate) throw Error('Attachment attempt or Gate identity changed');
         const officeKeyThumbprint=await wire.thumbprint(m.publicJwk), deskKeyThumbprint=await wire.thumbprint(identity.publicJwk);
         const challengeId=evidence.proof.challengeId, publisherNonce=evidence.proof.nonce;
@@ -254,8 +256,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         attempt.committing=true;
         let revision=current?.relationshipRevision??0,attachmentWasExisting=!!current?.officePublicJwk&&sameKey(current.officePublicJwk,m.publicJwk);
         if (!current) revision=await desk.attach({office:m.office,desk:m.desk,label:m.label,officePublicJwk:m.publicJwk,
-            expectedAttachmentRevision:state.attachmentRevision??0});
-        else if (!current.officePublicJwk) revision=await desk.bindOfficeKey(m.office,m.publicJwk,current.relationshipRevision??0);
+            expectedAttachmentRevision:state.attachmentRevision??0,validateCurrent:currentAttempt});
+        else if (!current.officePublicJwk) revision=await desk.bindOfficeKey(m.office,m.publicJwk,current.relationshipRevision??0,currentAttempt);
         if (!currentAttempt()) throw Error('Attachment attempt expired during Desk commit');
         const committed=desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===m.office);
         if (!committed || committed.desk!==m.desk || !sameKey(committed.officePublicJwk,m.publicJwk) ||
@@ -265,7 +267,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             record.gate===candidate.gateId);
         if (!currentAttempt()) throw Error('Attachment attempt expired before Gate trust commit');
         const gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,
-            expectedAttachment:{office:m.office,desk:m.desk,relationshipRevision:revision}});
+            expectedAttachment:{office:m.office,desk:m.desk,relationshipRevision:revision},validateCurrent:currentAttempt});
         if (!currentAttempt() || gate!==candidate.gateId) throw Error('Desk Gate trust commit not confirmed');
         const delivery={office:m.office,desk:m.desk,communication:m.communication}, binding={port,delivery,deskId:m.deskId,
             origin:event.origin,generation:++generation,clientId:event.runtimeClientId??null};

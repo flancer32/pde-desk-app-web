@@ -8,7 +8,7 @@ const wire = createWire({crypto:globalThis.crypto});
 const transcript = (value, role) => new TextEncoder().encode(JSON.stringify(['pde.office-desk.attach.v1', role, value.office,
     value.desk, value.deskId, value.communication, value.nonceOffice, value.nonceDesk]));
 
-function setup({identity, officePublicJwk, approve = async () => true, prior = null,logger,clientId = null}) {
+function setup({identity, officePublicJwk, approve = async () => true, prior = null,logger,clientId = null,wireService=wire}) {
     const listeners=new Map(),parent = {}, events = [], deliveries = [], sent = [];
     /** @type {string[]} */ const received = [];
     const officeId='11111111-1111-4111-8111-111111111111';
@@ -20,7 +20,7 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
         async trustGate(publicJwk,options) {const gate=await wire.thumbprint(publicJwk);trustCalls.push({publicJwk,options});gates.push({gate});gateOrigins.push({origin:options.origin,gate});return gate;},
         openCommunication(d) {deliveries.push(d);}, closeCommunication(){},
         async receive(compact) {received.push(compact); if(compact==='bad') throw Error('invalid'); return 'signed-result';}};
-    const bridge=installOfficeBridge({desk,identity,wire,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve,logger});
+    const bridge=installOfficeBridge({desk,identity,wire:wireService,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve,logger});
     /** @type {any} */ const port={postMessage(m){sent.push(m);},start(){},close(){}};
     const event={source:parent,origin:'https://office.test',ports:[port],runtimeClientId:clientId,data:{type:'pde.attach',office:officeId,desk:'echo',deskId:'11111111-1111-4111-8111-222222222222',
         label:'Echo',communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:officePublicJwk}};
@@ -266,6 +266,40 @@ test('F7 v2 rejects a valid signed publisher proof for a different origin than i
         proof.signature=Buffer.from(await crypto.subtle.sign('Ed25519',gate.privateKey,new TextEncoder().encode(JSON.stringify([
             'pde.gate.desk-trust.v1',challengeId,publisherOrigin,proof.gate,account,officeId,deskId,pending.attempt,nonce,issuedAt,expiresAt])))).toString('base64url');
         subject.port.onmessage({data:{...pending,type:'pde.attach.evidence',identity:{id:proof.gate,publicJwk},proof}});
+        for(let i=0;i<100&&!subject.sent.some(item=>item.type==='pde.attach.refused');i++)await new Promise(resolve=>setTimeout(resolve,2));
+        assert.ok(subject.sent.some(item=>item.type==='pde.attach.refused'));
+        assert.equal(subject.events.length,0);assert.equal(subject.trustCalls.length,0);assert.equal(subject.deliveries.length,0);
+    } finally {subject.bridge.close();}
+});
+
+test('F7 v2 refuses an expired publisher proof before committing Desk authority',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity();let thumbprints=0;
+    const delayedWire={...wire,async thumbprint(publicJwk){const result=await wire.thumbprint(publicJwk);
+        if(++thumbprints===3)await new Promise(resolve=>setTimeout(resolve,120));return result;}};
+    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,wireService:delayedWire}),
+        account=crypto.randomUUID(),officeId=subject.event.data.office,deskId=subject.event.data.deskId,route='echo';
+    subject.event.data={...subject.event.data,v:2,gate:await wire.thumbprint(gate.publicJwk),account};
+    try {
+        subject.receive(subject.event);
+        for(let i=0;i<100&&!subject.sent.some(item=>item.type==='pde.attach.pending');i++)await new Promise(resolve=>setTimeout(resolve,2));
+        const pending=subject.sent.find(item=>item.type==='pde.attach.pending');assert.ok(pending);
+        const issuedAt=Date.now(),expiresAt=issuedAt+80,challengeId=crypto.randomUUID(),nonce=randomBytes(32).toString('base64url'),
+            publicJwk={kty:'OKP',crv:'Ed25519',x:gate.publicJwk.x},proof={purpose:'desk-trust-v1',challengeId,origin:'https://office.test',
+                gate:subject.event.data.gate,account,officeId,deskId,attempt:pending.attempt,nonce,issuedAt,expiresAt,publicJwk};
+        proof.signature=Buffer.from(await crypto.subtle.sign('Ed25519',gate.privateKey,new TextEncoder().encode(JSON.stringify([
+            'pde.gate.desk-trust.v1',challengeId,proof.origin,proof.gate,account,officeId,deskId,pending.attempt,nonce,issuedAt,expiresAt])))).toString('base64url');
+        subject.port.onmessage({data:{...pending,type:'pde.attach.evidence',identity:{id:proof.gate,publicJwk},proof}});
+        for(let i=0;i<100&&!subject.sent.some(item=>item.type==='pde.attach.challenge');i++)await new Promise(resolve=>setTimeout(resolve,2));
+        const challenge=subject.sent.find(item=>item.type==='pde.attach.challenge');assert.ok(challenge);
+        const common={gate:proof.gate,account,office:officeId,desk:route,deskId,communication:pending.communication,
+            nonceOffice:pending.nonceOffice,nonceDesk:pending.nonceDesk,attempt:pending.attempt,publisherChallengeId:challengeId,
+            publisherNonce:nonce,officeKeyThumbprint:await wire.thumbprint(office.publicJwk),deskKeyThumbprint:await wire.thumbprint(deskIdentity.publicJwk)};
+        const officeProof=Buffer.from(await crypto.subtle.sign('Ed25519',office.privateKey,
+            new TextEncoder().encode(JSON.stringify(['pde.office-desk.attach.v2','office',common.gate,common.account,common.office,
+                common.desk,common.deskId,common.communication,common.nonceOffice,common.nonceDesk,common.attempt,
+                common.publisherChallengeId,common.publisherNonce,common.officeKeyThumbprint,common.deskKeyThumbprint])))).toString('base64url');
+        subject.port.onmessage({data:{...pending,type:'pde.attach.proof',v:2,publisherChallengeId:challengeId,
+            publicJwk:office.publicJwk,proof:officeProof}});
         for(let i=0;i<100&&!subject.sent.some(item=>item.type==='pde.attach.refused');i++)await new Promise(resolve=>setTimeout(resolve,2));
         assert.ok(subject.sent.some(item=>item.type==='pde.attach.refused'));
         assert.equal(subject.events.length,0);assert.equal(subject.trustCalls.length,0);assert.equal(subject.deliveries.length,0);
