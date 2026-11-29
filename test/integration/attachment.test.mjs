@@ -180,6 +180,59 @@ test('Desk verifies relayed Gate origin and proof, then atomically pins that ori
     subject.bridge.close();
 });
 
+test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate trust without approval',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
+        deskId=crypto.randomUUID(),officeId=crypto.randomUUID(),account=crypto.randomUUID(),route='echo',origin='https://gate.test',
+        communication=crypto.randomUUID(),nonceOffice=crypto.randomUUID(),nonceDesk=crypto.randomUUID(),
+        gateId=await wire.thumbprint(gate.publicJwk),officeKeyThumbprint=await wire.thumbprint(office.publicJwk),
+        deskKeyThumbprint=await wire.thumbprint(deskIdentity.publicJwk),attachments=[],gates=[],gateOrigins=[],sent=[],
+        commits={attachment:0,gate:0},approvalCalls=0;
+    const desk={deskId,snapshot:()=>({attachments,gates,gateOrigins,attachmentRevision:commits.attachment}),
+        async attach(input){commits.attachment++;attachments.push({...input,relationshipRevision:commits.attachment});return commits.attachment;},
+        async bindOfficeKey(){assert.fail('A new Office relationship commits its pin with the attachment');},
+        async trustGate(publicJwk,options){commits.gate++;const fingerprint=await wire.thumbprint(publicJwk);gates.push({gate:fingerprint});
+            gateOrigins.push({origin:options.origin,gate:fingerprint});return fingerprint;},
+        openCommunication(){},closeCommunication(){},async receive(){return undefined;}};
+    let listener;
+    const parent={},windowObject={parent,location:{origin:'https://desk.test'},addEventListener(name,fn){if(name==='message')listener=fn;},removeEventListener(){}};
+    const bridge=installOfficeBridge({desk,identity:deskIdentity,wire,windowObject,trustedOfficeOrigins:[origin],
+        approveAttachment:async()=>{approvalCalls++;return true;}});
+    const port={postMessage(value){sent.push(value);},start(){},close(){}};
+    const initial={type:'pde.attach',v:2,office:officeId,desk:route,deskId,label:'Echo',communication,nonceOffice,
+        publicJwk:office.publicJwk,gate:gateId,account};
+    const receive=value=>{port.onmessage?.({data:value});};
+    const waitFor=async predicate=>{for(let i=0;i<100;i++){const value=predicate();if(value)return value;await new Promise(resolve=>setTimeout(resolve,2));}
+        assert.fail('F7 v2 exchange did not reach the expected message');};
+    try {
+        listener({source:parent,origin,ports:[port],data:initial});
+        const pending=await waitFor(()=>sent.find(value=>value.type==='pde.attach.pending'));
+        assert.equal(pending.v,2);assert.deepEqual(Object.keys(pending).sort(),
+            ['attempt','communication','desk','deskId','nonceDesk','nonceOffice','office','type','v'].sort());
+        const issuedAt=Date.now(),expiresAt=issuedAt+30000,attempt=pending.attempt,challengeId=crypto.randomUUID(),nonce=crypto.randomBytes(32).toString('base64url'),
+            gatePublicJwk={kty:'OKP',crv:'Ed25519',x:gate.publicJwk.x},publisherProof={purpose:'desk-trust-v1',challengeId,origin,gate:gateId,
+                account,officeId,deskId,attempt,nonce,issuedAt,expiresAt,publicJwk:gatePublicJwk};
+        publisherProof.signature=Buffer.from(await crypto.subtle.sign('Ed25519',gate.privateKey,new TextEncoder().encode(JSON.stringify([
+            'pde.gate.desk-trust.v1',challengeId,origin,gateId,account,officeId,deskId,attempt,nonce,issuedAt,expiresAt])))).toString('base64url');
+        const identity={id:gateId,publicJwk:gatePublicJwk};
+        receive({...pending,type:'pde.attach.evidence',identity,proof:publisherProof});
+        const tuple={office:officeId,desk:route,deskId,communication,nonceOffice:pending.nonceOffice,nonceDesk:pending.nonceDesk,attempt};
+        const transcript=(role)=>new TextEncoder().encode(JSON.stringify(['pde.office-desk.attach.v2',role,gateId,account,officeId,route,deskId,
+            communication,pending.nonceOffice,pending.nonceDesk,attempt,challengeId,nonce,officeKeyThumbprint,deskKeyThumbprint]));
+        const challenge=await waitFor(()=>sent.find(value=>value.type==='pde.attach.challenge'&&value.v===2));
+        assert.deepEqual(Object.fromEntries(Object.entries(challenge).filter(([key])=>key!=='proof')),
+            {...tuple,type:'pde.attach.challenge',v:2,publisherChallengeId:challengeId,publicJwk:deskIdentity.publicJwk});
+        assert.equal(await crypto.subtle.verify('Ed25519',await crypto.subtle.importKey('jwk',deskIdentity.publicJwk,'Ed25519',false,['verify']),
+            Buffer.from(challenge.proof,'base64url'),transcript('desk')),true);
+        const officeProof=Buffer.from(await crypto.subtle.sign('Ed25519',office.privateKey,transcript('office'))).toString('base64url');
+        receive({...tuple,type:'pde.attach.proof',v:2,publisherChallengeId:challengeId,publicJwk:office.publicJwk,proof:officeProof});
+        const confirmation=await waitFor(()=>sent.find(value=>value.type==='pde.attached'&&value.v===2));
+        assert.equal(confirmation.attachment,'committed');assert.equal(confirmation.gateTrust,'committed');
+        assert.equal(commits.attachment,1);assert.equal(commits.gate,1);assert.equal(approvalCalls,0);
+        assert.equal(attachments[0].office,officeId);assert.equal(attachments[0].officePublicJwk.x,office.publicJwk.x);
+        assert.deepEqual(gateOrigins,[{origin,gate:gateId}]);
+    } finally {bridge.close();}
+});
+
 test('wrong or replayed Office proof and a changed pinned key grant no channel authority',async()=>{
     const office=await wire.createIdentity(), wrong=await wire.createIdentity(), deskIdentity=await wire.createIdentity();
     const invalid=setup({identity:deskIdentity,officePublicJwk:office.publicJwk});
