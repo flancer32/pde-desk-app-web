@@ -62,6 +62,18 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         return Object.freeze({status:'removed',gate});
     };
 
+    /** Revoke one Office attachment from the active Desk Runtime Owner after explicit Person confirmation. @param {{office:string}} input */
+    const removeOfficeAttachment = async ({office}) => {
+        const application = requireRuntimeOwner();
+        if (typeof office !== 'string' || !office) throw Error('An Office identity is required');
+        const attachment = application.desk.snapshot().attachments.find((/** @type {any} */ item) => item.office === office);
+        if (!attachment) throw Error('Office attachment is no longer present on this Desk');
+        if (!windowObject.confirm(`Remove Office ${office} from this Desk? This revokes the local Office relationship and its Consumer Access records.`))
+            return Object.freeze({status:'cancelled'});
+        await application.desk.detach(office);
+        return Object.freeze({status:'removed', office});
+    };
+
     /** Save one Policy only when the selected Consumer still has the expected Policy.
      * @param {{context:any;expectedPolicy:string[];operationCodes:string[]}} input */
     const saveLocalPolicy = async ({context, expectedPolicy, operationCodes}) => {
@@ -146,6 +158,7 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         requestOfficeAttachmentApproval,
         approveGateKey,
         removeGateTrust,
+        removeOfficeAttachment,
         saveLocalPolicy,
         resetDeskInstallation,
         mountPolicyEditor,

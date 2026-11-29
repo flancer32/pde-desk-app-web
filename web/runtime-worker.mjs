@@ -38,7 +38,10 @@ function currentState(candidate) {
         status:'available',source:'runtime-owner-local-snapshot',observedAt:new Date().toISOString(),
         installation:{id:runtime.desk.deskId,publicKey:publicKey(runtime.desk.publicJwk)},
         attachments:state.attachments.map((/** @type {any} */ item)=>({office:item.office,desk:item.desk,label:item.label,publicKey:publicKey(item.officePublicJwk)})),
-        trustedGates:state.gates.map((/** @type {any} */ item)=>({id:item.gate,publicKey:publicKey(item.publicJwk)})),
+        trustedGates:state.gates.map((/** @type {any} */ item)=>{
+            const origins=(state.gateOrigins??[]).filter((/** @type {any} */ mapping)=>mapping.gate===item.gate).map((/** @type {any} */ mapping)=>mapping.origin);
+            return {origin:origins.length?origins.join(', '):'Not recorded',id:item.gate,fingerprint:item.gate,publicKey:publicKey(item.publicJwk)};
+        }),
         policies:{activeEntries:policies.length,removedEntries:state.consumers.length-policies.length,
             configuredOperationAssignments:policies.reduce((/** @type {number} */ sum,/** @type {any} */ item)=>sum+item.policy.length,0)},
         snapshot:observedSnapshot,consumerPolicies,
@@ -161,6 +164,10 @@ async function command(action,args,client) {
         case 'removeGateTrust': {
             if(args?.confirmed!==true||typeof args.gate!=='string'||!args.gate)throw Error('Gate removal was not confirmed');
             await desk.removeGate(args.gate);return {status:'removed',gate:args.gate};
+        }
+        case 'removeOfficeAttachment': {
+            if(args?.confirmed!==true||typeof args.office!=='string'||!args.office)throw Error('Office removal was not confirmed');
+            await desk.detach(args.office);return {status:'removed',office:args.office};
         }
         case 'saveLocalPolicy':
             await desk.updateConsumerPolicy(args.context,args.expectedPolicy,args.operationCodes);

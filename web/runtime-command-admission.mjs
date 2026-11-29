@@ -9,6 +9,10 @@ export function requireConnectedClient(clients, clientId, port) {
 /** Require the active Desk document's standalone context and its Person confirmation. */
 /** @param {{standalone:boolean}} client @param {string} action @param {any} args */
 export function requireCommandAuthority(client, action, args) {
+    if (action === 'removeOfficeAttachment') {
+        if (args?.confirmed !== true) throw Error('This command requires Person confirmation');
+        return;
+    }
     if (!['approveGateKey', 'removeGateTrust', 'resetDeskInstallation'].includes(action)) return;
     if (!client.standalone) throw Error('This command requires a standalone Desk document');
     if (args?.confirmed !== true) throw Error('This command requires Person confirmation');
