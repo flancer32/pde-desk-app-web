@@ -30,7 +30,7 @@ function remoteApplication() {
         trustGate(publicJwk,options){return runtimeClient.request('approveGateKey',{publicJwk,options,confirmed:true})
             .then((/** @type {{gate:string}} */ result)=>result.gate);},
         removeGate(/** @type {string} */ gate){return runtimeClient.request('removeGateTrust',{gate,confirmed:true});},
-        detach(/** @type {string} */ office){return runtimeClient.request('removeOfficeAttachment',{office,confirmed:true});},
+        detach(/** @type {string} */ office, /** @type {number} */ relationshipRevision){return runtimeClient.request('removeOfficeAttachment',{office,relationshipRevision,confirmed:true});},
         /** @param {any} context @param {string[]} expected @param {string[]} operationCodes */
         updateConsumerPolicy(context,expected,operationCodes){return runtimeClient.request('saveLocalPolicy',
             {context,expectedPolicy:expected,operationCodes});},

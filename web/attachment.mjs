@@ -252,23 +252,33 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         if (current && (current.desk!==m.desk || (prior?.relationshipRevision??0)!==(current.relationshipRevision??0) ||
             !sameKey(current.officePublicJwk,m.publicJwk))) throw Error('Attachment changed during proof');
         if (!current && prior) throw Error('Attachment removed during proof');
+        const beforeTrust=desk.snapshot(),gateWasTrusted=beforeTrust.gates.some((/** @type {any} */ record)=>record.gate===candidate.gateId &&
+            sameKey(record.publicJwk,candidate.publicJwk)) && beforeTrust.gateOrigins?.some((/** @type {any} */ record)=>record.origin===candidate.origin &&
+            record.gate===candidate.gateId);
+        if (!gateWasTrusted && !await approveAttachment({office:m.office,desk:m.desk,label:m.label,origin:event.origin,
+            existing:current ?? null,publicJwk:m.publicJwk,continuity:current ? 'matched' : 'first-authenticated-key',clientId:attempt.clientId,
+            gateId:candidate.gateId,gateOrigin:candidate.origin,gatePublicJwk:candidate.publicJwk})) throw Error('Gate trust declined');
+        if (!currentAttempt()) throw Error('Attachment attempt replaced');
+        const verifiedState=desk.snapshot(),verifiedCurrent=verifiedState.attachments.find((/** @type {any} */ item)=>item.office===m.office);
+        if (!!verifiedCurrent!==!!current || verifiedCurrent?.relationshipRevision!==current?.relationshipRevision ||
+            (current && !sameKey(verifiedCurrent?.officePublicJwk,current?.officePublicJwk))) throw Error('Attachment changed during approval');
         if (!currentAttempt()) throw Error('Attachment attempt expired before Desk commit');
         attempt.committing=true;
         let revision=current?.relationshipRevision??0,attachmentWasExisting=!!current?.officePublicJwk&&sameKey(current.officePublicJwk,m.publicJwk);
-        if (!current) revision=await desk.attach({office:m.office,desk:m.desk,label:m.label,officePublicJwk:m.publicJwk,
+        if (!current) revision=await desk.attach({office:m.office,desk:m.desk,label:m.label,origin:event.origin,officePublicJwk:m.publicJwk,
             expectedAttachmentRevision:state.attachmentRevision??0,validateCurrent:currentAttempt});
         else if (!current.officePublicJwk) revision=await desk.bindOfficeKey(m.office,m.publicJwk,current.relationshipRevision??0,currentAttempt);
         if (!currentAttempt()) throw Error('Attachment attempt expired during Desk commit');
         const committed=desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===m.office);
         if (!committed || committed.desk!==m.desk || !sameKey(committed.officePublicJwk,m.publicJwk) ||
             committed.relationshipRevision!==revision) throw Error('Desk attachment commit not confirmed');
-        const beforeTrust=desk.snapshot(),gateWasTrusted=beforeTrust.gates.some((/** @type {any} */ record)=>record.gate===candidate.gateId &&
-            sameKey(record.publicJwk,candidate.publicJwk)) && beforeTrust.gateOrigins?.some((/** @type {any} */ record)=>record.origin===candidate.origin &&
-            record.gate===candidate.gateId);
-        if (!currentAttempt()) throw Error('Attachment attempt expired before Gate trust commit');
-        const gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,
-            expectedAttachment:{office:m.office,desk:m.desk,relationshipRevision:revision},validateCurrent:currentAttempt});
-        if (!currentAttempt() || gate!==candidate.gateId) throw Error('Desk Gate trust commit not confirmed');
+        let gate=candidate.gateId;
+        if (!gateWasTrusted) {
+            if (!currentAttempt()) throw Error('Attachment attempt expired before Gate trust commit');
+            gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,
+                expectedAttachment:{office:m.office,desk:m.desk,relationshipRevision:revision},validateCurrent:currentAttempt});
+            if (!currentAttempt() || gate!==candidate.gateId) throw Error('Desk Gate trust commit not confirmed');
+        }
         const delivery={office:m.office,desk:m.desk,communication:m.communication}, binding={port,delivery,deskId:m.deskId,
             origin:event.origin,generation:++generation,clientId:event.runtimeClientId??null};
         const previous=bindings.get(m.office);desk.openCommunication(delivery);bindings.set(m.office,binding);
@@ -301,7 +311,10 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         const initialAttachmentRevision = initialState.attachmentRevision ?? 0;
         /** @type {any} */ const attempt = {port, office:m.office, desk:m.desk, deskId:m.deskId, communication:m.communication,
             clientId:event.runtimeClientId ?? null,cancelProof:null};
-        if (attempts.get(m.office)?.committing) {port.close(); return;}
+        if (attempts.has(m.office)) {
+            try {port.postMessage({type:'pde.attach.refused',...(m?.v===2?{v:2}:{}),code:'busy'});} catch {}
+            port.close(); return;
+        }
         attempts.set(m.office, attempt);
         const live = () => !closed && attempts.get(m.office) === attempt;
         const refuse = () => {try {port.postMessage({type:'pde.attach.refused',...(m?.v===2?{v:2}:{})});} catch {} port.close();};
@@ -355,7 +368,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             attempt.committing = true;
             let expectedRelationshipRevision = current?.relationshipRevision ?? 0;
             if (!current) expectedRelationshipRevision = await desk.attach({office:m.office, desk:m.desk, label:m.label ?? m.desk,
-                officePublicJwk:m.publicJwk, expectedAttachmentRevision:initialAttachmentRevision});
+                origin:event.origin,officePublicJwk:m.publicJwk, expectedAttachmentRevision:initialAttachmentRevision});
             else if (!current.officePublicJwk) expectedRelationshipRevision = await desk.bindOfficeKey(m.office,
                 m.publicJwk, prior.relationshipRevision ?? 0);
             if (!live()) throw Error('Attachment attempt replaced');

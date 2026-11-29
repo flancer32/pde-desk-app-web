@@ -34,7 +34,9 @@ export function createDashboardReader({getLifecycle, getApplication, getAdapters
                 status:'available', source:'runtime-owner-local-snapshot', observedAt:now(),
                 installation:{id:application.desk.deskId, publicKey:publicKey(application.desk.publicJwk)},
                 attachments:state.attachments.map((/** @type {any} */ item) => ({
-                    office:item.office, desk:item.desk, label:item.label, publicKey:publicKey(item.officePublicJwk),
+                    office:item.office, desk:item.desk, label:item.label, origin:item.origin ?? null,
+                    relationshipRevision:item.relationshipRevision, fingerprint:item.officePublicJwk?.x ?? null,
+                    publicKey:publicKey(item.officePublicJwk),
                 })),
                 trustedGates:state.gates.map((/** @type {any} */ item) => {
                     const origins=state.gateOrigins.filter((/** @type {any} */ mapping)=>mapping.gate===item.gate).map((/** @type {any} */ mapping)=>mapping.origin);

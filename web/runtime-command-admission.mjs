@@ -11,6 +11,8 @@ export function requireConnectedClient(clients, clientId, port) {
 export function requireCommandAuthority(client, action, args) {
     if (action === 'removeOfficeAttachment') {
         if (args?.confirmed !== true) throw Error('This command requires Person confirmation');
+        if (!Number.isSafeInteger(args?.relationshipRevision) || args.relationshipRevision < 0)
+            throw Error('This command requires the current relationship revision');
         return;
     }
     if (!['approveGateKey', 'removeGateTrust', 'resetDeskInstallation'].includes(action)) return;

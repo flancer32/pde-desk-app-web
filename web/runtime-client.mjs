@@ -31,7 +31,7 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
         }
         if (message?.type === 'state') {notify(message.state);return;}
         if (message?.type === 'attachment-approval') {
-            Promise.resolve().then(()=>window.confirm(`Attach this Desk as ${message.desk} to Office ${message.office} at ${message.origin}?\nOffice key: ${message.fingerprint}\nKey continuity: ${message.continuity}`))
+            Promise.resolve().then(()=>window.confirm(`${message.gateId ? `Trust Gate ${message.gateId} at ${message.gateOrigin ?? 'unknown origin'} and attach this Desk` : `Attach this Desk`} as ${message.desk} to Office ${message.office} at ${message.origin}?\nOffice key: ${message.fingerprint}\nKey continuity: ${message.continuity}${message.gatePublicJwk ? `\nGate public key: ${JSON.stringify(message.gatePublicJwk)}` : ''}`))
                 .then(approved=>port.postMessage({type:'attachment-approval-result',requestId:message.requestId,approved}),
                     ()=>port.postMessage({type:'attachment-approval-result',requestId:message.requestId,approved:false}));
             return;

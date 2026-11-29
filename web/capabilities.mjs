@@ -62,16 +62,18 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         return Object.freeze({status:'removed',gate});
     };
 
-    /** Revoke one Office attachment from the active Desk Runtime Owner after explicit Person confirmation. @param {{office:string}} input */
-    const removeOfficeAttachment = async ({office}) => {
+    /** Revoke one Office attachment from the active Desk Runtime Owner after explicit Person confirmation. @param {{office:string;relationshipRevision:number;origin?:string;publicJwk?:JsonWebKey}} input */
+    const removeOfficeAttachment = async ({office,relationshipRevision,origin,publicJwk}) => {
         const application = requireRuntimeOwner();
         if (typeof office !== 'string' || !office) throw Error('An Office identity is required');
         const attachment = application.desk.snapshot().attachments.find((/** @type {any} */ item) => item.office === office);
         if (!attachment) throw Error('Office attachment is no longer present on this Desk');
-        if (!windowObject.confirm(`Remove Office ${office} from this Desk? This revokes the local Office relationship and its Consumer Access records.`))
+        if (!Number.isSafeInteger(relationshipRevision) || attachment.relationshipRevision !== relationshipRevision)
+            throw Error('Office attachment relationship changed; refresh before revoking it');
+        if (!windowObject.confirm(`Remove Office ${office} at ${origin ?? attachment.origin ?? 'unknown origin'} from this Desk? This revokes the local Office relationship and its Consumer Access records.\nOffice key: ${JSON.stringify(publicJwk ?? attachment.officePublicJwk ?? null)}`))
             return Object.freeze({status:'cancelled'});
-        await application.desk.detach(office);
-        return Object.freeze({status:'removed', office});
+        await application.desk.detach(office,{expectedRelationshipRevision:relationshipRevision});
+        return Object.freeze({status:'removed', office, relationshipRevision});
     };
 
     /** Save one Policy only when the selected Consumer still has the expected Policy.

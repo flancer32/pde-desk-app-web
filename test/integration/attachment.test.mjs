@@ -182,13 +182,13 @@ test('Desk verifies relayed Gate origin and proof, then atomically pins that ori
     subject.bridge.close();
 });
 
-test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate trust without approval',async()=>{
+test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate trust after explicit approval',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
         deskId=crypto.randomUUID(),officeId=crypto.randomUUID(),account=crypto.randomUUID(),route='echo',officeOrigin='https://office.test',origin=officeOrigin,
         communication=crypto.randomUUID(),nonceOffice=crypto.randomUUID(),nonceDesk=crypto.randomUUID(),
         gateId=await wire.thumbprint(gate.publicJwk),officeKeyThumbprint=await wire.thumbprint(office.publicJwk),
         deskKeyThumbprint=await wire.thumbprint(deskIdentity.publicJwk),attachments=[],gates=[],gateOrigins=[],sent=[],
-        commits={attachment:0,gate:0},approvalCalls=0;
+        commits={attachment:0,gate:0};let approvalCalls=0;
     const desk={deskId,snapshot:()=>({attachments,gates,gateOrigins,attachmentRevision:commits.attachment}),
         async attach(input){commits.attachment++;attachments.push({...input,relationshipRevision:commits.attachment});return commits.attachment;},
         async bindOfficeKey(){assert.fail('A new Office relationship commits its pin with the attachment');},
@@ -231,7 +231,7 @@ test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate 
         const confirmation=await waitFor(()=>sent.find(value=>value.type==='pde.attached'&&value.v===2));
         assert.equal(confirmation.publisherChallengeId,challengeId);
         assert.equal(confirmation.attachment,'committed');assert.equal(confirmation.gateTrust,'committed');
-        assert.equal(commits.attachment,1);assert.equal(commits.gate,1);assert.equal(approvalCalls,0);
+        assert.equal(commits.attachment,1);assert.equal(commits.gate,1);assert.equal(approvalCalls,1);
         assert.equal(attachments[0].office,officeId);assert.equal(attachments[0].officePublicJwk.x,office.publicJwk.x);
         assert.deepEqual(gateOrigins,[{origin,gate:gateId}]);
     } finally {bridge.close();}

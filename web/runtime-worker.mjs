@@ -37,7 +37,8 @@ function currentState(candidate) {
     return {
         status:'available',source:'runtime-owner-local-snapshot',observedAt:new Date().toISOString(),
         installation:{id:runtime.desk.deskId,publicKey:publicKey(runtime.desk.publicJwk)},
-        attachments:state.attachments.map((/** @type {any} */ item)=>({office:item.office,desk:item.desk,label:item.label,publicKey:publicKey(item.officePublicJwk)})),
+        attachments:state.attachments.map((/** @type {any} */ item)=>({office:item.office,desk:item.desk,label:item.label,origin:item.origin ?? null,
+            relationshipRevision:item.relationshipRevision,fingerprint:item.officePublicJwk?.x ?? null,publicKey:publicKey(item.officePublicJwk)})),
         trustedGates:state.gates.map((/** @type {any} */ item)=>{
             const origins=(state.gateOrigins??[]).filter((/** @type {any} */ mapping)=>mapping.gate===item.gate).map((/** @type {any} */ mapping)=>mapping.origin);
             return {origin:origins.length?origins.join(', '):'Not recorded',id:item.gate,fingerprint:item.gate,publicKey:publicKey(item.publicJwk)};
@@ -100,8 +101,9 @@ async function dispatchOperation({operation,arguments:args,executionContext,deli
     return promise;
 }
 
-/** @param {{office:string,desk:string,label:string,origin:string,publicJwk:JsonWebKey,continuity:string,clientId:string}} request */
-function requestAttachmentApproval({office,desk,label,origin,publicJwk,continuity,clientId}) {
+/** @param {{office:string,desk:string,label:string,origin:string,publicJwk:JsonWebKey,continuity:string,clientId:string,
+ * gateId?:string;gateOrigin?:string;gatePublicJwk?:JsonWebKey}} request */
+function requestAttachmentApproval({office,desk,label,origin,publicJwk,continuity,clientId,gateId,gateOrigin,gatePublicJwk}) {
     const client=clients.get(clientId);
     if(!client)return Promise.resolve(false);
     const requestId=`approval-${++approvalSequence}`;
@@ -109,7 +111,8 @@ function requestAttachmentApproval({office,desk,label,origin,publicJwk,continuit
     return digestPromise.then((digest)=>{
         const fingerprint=[...new Uint8Array(digest).slice(0,8)].map(byte=>byte.toString(16).padStart(2,'0')).join(':');
         const promise=new Promise(resolve=>approvals.set(requestId,{resolve,clientId}));
-        client.port.postMessage({type:'attachment-approval',requestId,office,desk,label,origin,fingerprint,continuity});
+        client.port.postMessage({type:'attachment-approval',requestId,office,desk,label,origin,fingerprint,continuity,
+            ...(gateId?{gateId}:{}),...(gateOrigin?{gateOrigin}:{}),...(gatePublicJwk?{gatePublicJwk:publicKey(gatePublicJwk)}:{})});
         return promise;
     });
 }
@@ -166,8 +169,10 @@ async function command(action,args,client) {
             await desk.removeGate(args.gate);return {status:'removed',gate:args.gate};
         }
         case 'removeOfficeAttachment': {
-            if(args?.confirmed!==true||typeof args.office!=='string'||!args.office)throw Error('Office removal was not confirmed');
-            await desk.detach(args.office);return {status:'removed',office:args.office};
+            if(args?.confirmed!==true||typeof args.office!=='string'||!args.office||!Number.isSafeInteger(args.relationshipRevision)||args.relationshipRevision<0)
+                throw Error('Office removal requires the current relationship revision and Person confirmation');
+            await desk.detach(args.office,{expectedRelationshipRevision:args.relationshipRevision});
+            return {status:'removed',office:args.office,relationshipRevision:args.relationshipRevision};
         }
         case 'saveLocalPolicy':
             await desk.updateConsumerPolicy(args.context,args.expectedPolicy,args.operationCodes);

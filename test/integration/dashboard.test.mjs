@@ -36,7 +36,8 @@ test('Dashboard reader projects bounded owner-local facts and marks live observa
     const result = read();
     assert.equal(result.status, 'available');
     assert.equal(result.source, 'runtime-owner-local-snapshot');
-    assert.deepEqual(result.attachments, [{office:'office-id', desk:'echo', label:'Example Office', publicKey:{kty:'OKP', crv:'Ed25519', x:'public'}}]);
+    assert.deepEqual(result.attachments, [{office:'office-id', desk:'echo', label:'Example Office', origin:null, relationshipRevision:undefined,
+        fingerprint:'public', publicKey:{kty:'OKP', crv:'Ed25519', x:'public'}}]);
     assert.deepEqual(result.trustedGates, [{origin:'https://gate.example', id:'gate-id', fingerprint:'gate-id',
         publicKey:{kty:'OKP', crv:'Ed25519', x:'public'}}]);
     assert.deepEqual(result.policies, {activeEntries:1, removedEntries:1, configuredOperationAssignments:1});

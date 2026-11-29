@@ -11,7 +11,7 @@ function fixture({embedded = false, attached = false} = {}) {
         location:{reload:() => {calls.reload=true;}}, confirm:message => {calls.confirmations.push(message); return confirmation;}});
     windowObject.parent = embedded ? {} : windowObject;
     const desk = {deskId:'desk-id', publicJwk:{kty:'OKP', crv:'Ed25519', x:'public'},
-        snapshot:() => ({attachments:attached ? [{office:'office-id',desk:'route',label:'Office'}] : [], gates:[{gate:'gate-id',publicJwk:{kty:'OKP',crv:'Ed25519',x:'gate-public'}}], gateOrigins:[], consumers:[]}),
+        snapshot:() => ({attachments:attached ? [{office:'office-id',desk:'route',label:'Office',relationshipRevision:1}] : [], gates:[{gate:'gate-id',publicJwk:{kty:'OKP',crv:'Ed25519',x:'gate-public'}}], gateOrigins:[], consumers:[]}),
         trustGate:async key => {calls.gate.push(key); return 'gate-id';},
         removeGate:async gate=>{calls.removedGates.push(gate);},
         detach:async office=>{calls.detachedOffices.push(office);},
@@ -83,10 +83,10 @@ test('Resource receives only the bounded infrastructure capability surface', asy
 
 test('Desk Runtime Owner can revoke a saved Office attachment with explicit confirmation', async() => {
     const {capabilities,calls,setConfirmation} = fixture({attached:true});
-    assert.deepEqual(await capabilities.removeOfficeAttachment({office:'office-id'}), {status:'removed',office:'office-id'});
+    assert.deepEqual(await capabilities.removeOfficeAttachment({office:'office-id',relationshipRevision:1}), {status:'removed',office:'office-id',relationshipRevision:1});
     assert.deepEqual(calls.detachedOffices, ['office-id']);
     setConfirmation(false);
-    assert.deepEqual(await capabilities.removeOfficeAttachment({office:'office-id'}), {status:'cancelled'});
+    assert.deepEqual(await capabilities.removeOfficeAttachment({office:'office-id',relationshipRevision:1}), {status:'cancelled'});
     assert.deepEqual(calls.detachedOffices, ['office-id']);
 });
 test('embedded Runtime Owner may administer local Policy while Gate trust remains standalone-only', async() => {
