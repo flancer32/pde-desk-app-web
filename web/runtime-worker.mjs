@@ -164,7 +164,8 @@ async function command(action,args,client) {
         case 'approveGateKey': {
             const key=args?.publicJwk;
             if (args.confirmed !== true || !publicKey(key)) throw Error('Gate approval was not confirmed');
-            return {status:'approved',gate:await desk.trustGate(key,{...args.options,confirmed:true})};
+            return {status:'approved',gate:await desk.trustGate(key,{...args.options,confirmed:true,
+                expectedGateState:args.options?.expectedGateState ?? desk.snapshot()})};
         }
         case 'removeGateTrust': {
             if(args?.confirmed!==true||typeof args.gate!=='string'||!args.gate)throw Error('Gate removal was not confirmed');

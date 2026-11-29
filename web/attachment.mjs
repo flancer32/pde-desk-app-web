@@ -114,7 +114,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             let saved=false;
             try {
                 const gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,confirmed:true,expectedAttachment:{office:entry.office,
-                    desk:entry.desk,relationshipRevision:entry.attachment.relationshipRevision}});
+                    desk:entry.desk,relationshipRevision:entry.attachment.relationshipRevision},expectedGateState:candidate.expectedGateState});
                 saved=true;
                 clearTimeout(pending.timer);entry.pending=null;entry.candidate=null;
                 try {port.postMessage({type:'pde.desk.trust.result',v:1,request:value.request,gateId:gate,status:'trusted'});}
@@ -147,7 +147,9 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 }
                 clearTimeout(pending.timer);pending.expiresAt=Date.now()+300000;
                 pending.timer=setTimeout(()=>{if(entry.pending===pending){entry.pending=null;entry.candidate=null;trustError(entry,pending.request,'expired');}},300000);
-                entry.candidate={request:pending.request,...candidate,expiresAt:pending.expiresAt};
+                // Keep the Gate-owned state from before the Person prompt.
+                // A later revoke/re-enroll must invalidate this approval.
+                entry.candidate={request:pending.request,...candidate,expectedGateState:state,expiresAt:pending.expiresAt};
                 entry.port.postMessage({type:'pde.desk.trust.candidate',v:1,request:pending.request,gateOrigin:candidate.origin,
                     gateId:candidate.gateId,fingerprint:candidate.fingerprint,identityUrl:candidate.identityUrl,publicJwk:candidate.publicJwk});
                 if (mapped && state.gates.some((/** @type {any} */ record)=>record.gate===candidate.gateId)) {
@@ -316,7 +318,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         if (!gateWasTrusted) {
             if (!currentAttempt()) throw Error('Attachment attempt expired before Gate trust commit');
             gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,confirmed:gateHistory?.state==='removed' || gateRecordKnown || gateHistoryKnown,
-                expectedAttachment:{office:m.office,desk:m.desk,relationshipRevision:revision},validateCurrent:currentAttempt});
+                expectedAttachment:{office:m.office,desk:m.desk,relationshipRevision:revision},expectedGateState:beforeTrust,
+                validateCurrent:currentAttempt});
             if (!currentAttempt() || gate!==candidate.gateId || !gateIsTrusted(desk.snapshot())) throw Error('Desk Gate trust commit not confirmed');
         }
         else if (!gateIsTrusted(desk.snapshot())) throw Error('Desk Gate trust changed before channel activation');
