@@ -337,12 +337,6 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 nonceOffice:m.nonceOffice, nonceDesk};
             const priorHistory=initialState.attachmentHistory?.filter((/** @type {any} */ record)=>record.office===m.office)
                 .sort((a,b)=>b.generation-a.generation)[0],requiresReenrollment=priorHistory?.state==='removed';
-            // A surviving pinned relationship already has Person approval; fresh proof still authenticates this channel.
-            if ((!prior?.officePublicJwk || requiresReenrollment) && !await approveAttachment({office:m.office, desk:m.desk, label:m.label ?? m.desk,
-                origin:event.origin, existing:prior ?? null, publicJwk:m.publicJwk,
-                continuity:requiresReenrollment ? 're-enrollment' : prior?.officePublicJwk ? 'matched' : 'first-authenticated-key',clientId:attempt.clientId}))
-                throw Error('Attachment declined');
-            if (!live()) throw Error('Attachment attempt replaced');
             const proof = await crypto.subtle.sign('Ed25519', identity.privateKey, transcriptFor(transcriptValue, 'desk'));
             if (!live()) throw Error('Attachment attempt replaced');
             const challenge = {...transcriptValue, type:'pde.attach.challenge', publicJwk:identity.publicJwk, proof};
@@ -373,6 +367,12 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             if (current?.officePublicJwk && !sameKey(current.officePublicJwk, m.publicJwk)) throw Error('Office identity changed');
             if (!current && (desk.snapshot().attachmentRevision ?? 0) !== initialAttachmentRevision)
                 throw Error('Attachment state changed during approval');
+            // Person reviews the Office identity only after both role proofs are valid.
+            if ((!prior?.officePublicJwk || requiresReenrollment) && !await approveAttachment({office:m.office, desk:m.desk, label:m.label ?? m.desk,
+                origin:event.origin, existing:current ?? null, publicJwk:m.publicJwk,
+                continuity:requiresReenrollment ? 're-enrollment' : prior?.officePublicJwk ? 'matched' : 'first-authenticated-key',clientId:attempt.clientId}))
+                throw Error('Attachment declined');
+            if (!live()) throw Error('Attachment attempt replaced');
             attempt.committing = true;
             let expectedRelationshipRevision = current?.relationshipRevision ?? 0;
             if (!current) expectedRelationshipRevision = await desk.attach({office:m.office, desk:m.desk, label:m.label ?? m.desk,
