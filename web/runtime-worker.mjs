@@ -158,6 +158,10 @@ async function command(action,args,client) {
             if (args.confirmed !== true || !publicKey(key)) throw Error('Gate approval was not confirmed');
             return {status:'approved',gate:await desk.trustGate(key,{...args.options,confirmed:true})};
         }
+        case 'removeGateTrust': {
+            if(args?.confirmed!==true||typeof args.gate!=='string'||!args.gate)throw Error('Gate removal was not confirmed');
+            await desk.removeGate(args.gate);return {status:'removed',gate:args.gate};
+        }
         case 'saveLocalPolicy':
             await desk.updateConsumerPolicy(args.context,args.expectedPolicy,args.operationCodes);
             return {status:'saved',operationCodes:[...args.operationCodes]};

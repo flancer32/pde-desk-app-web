@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createDeskCapabilities} from '../../web/capabilities.mjs';
 
 function fixture({embedded = false} = {}) {
-    /** @type {any} */ const calls = {gate:[], policies:[], policyReads:0, reset:0, settings:null, confirmations:[]};
+    /** @type {any} */ const calls = {gate:[], removedGates:[], policies:[], policyReads:0, reset:0, settings:null, confirmations:[]};
     let lifecycle = {status:'available'};
     let confirmation = true;
     const windowObject = /** @type {any} */ ({parent:null, crypto:{subtle:{digest:async() => new Uint8Array(32)}},
@@ -11,8 +11,9 @@ function fixture({embedded = false} = {}) {
         location:{reload:() => {calls.reload=true;}}, confirm:message => {calls.confirmations.push(message); return confirmation;}});
     windowObject.parent = embedded ? {} : windowObject;
     const desk = {deskId:'desk-id', publicJwk:{kty:'OKP', crv:'Ed25519', x:'public'},
-        snapshot:() => ({attachments:[], gates:[], gateOrigins:[], consumers:[]}),
+        snapshot:() => ({attachments:[], gates:[{gate:'gate-id',publicJwk:{kty:'OKP',crv:'Ed25519',x:'gate-public'}}], gateOrigins:[], consumers:[]}),
         trustGate:async key => {calls.gate.push(key); return 'gate-id';},
+        removeGate:async gate=>{calls.removedGates.push(gate);},
         listConsumerPolicies:() => {calls.policyReads++; return [{context:{deskId:'desk-id',gate:'gate-id',account:'account-id',
             consumer:'consumer-id',office:'office-id',desk:'desk'},officeLabel:'Office',
         gateOAuthStatus:'unknown',policy:['call']}];},
@@ -33,7 +34,7 @@ function fixture({embedded = false} = {}) {
 
 test('Resource receives only the bounded infrastructure capability surface', async() => {
     const {capabilities,calls,policyContext,setConfirmation} = fixture();
-    assert.deepEqual(Object.keys(capabilities).sort(), ['approveGateKey','getAdminAvailability','mountResourceSettings',
+    assert.deepEqual(Object.keys(capabilities).sort(), ['approveGateKey','getAdminAvailability','mountResourceSettings','removeGateTrust',
         'mountPolicyEditor','readLocalInstallation','requestOfficeAttachmentApproval','resetDeskInstallation','resetPresentationChannel','saveLocalPolicy'].sort());
     const model = capabilities.readLocalInstallation();
     assert.equal(model.status, 'available');
@@ -55,6 +56,13 @@ test('Resource receives only the bounded infrastructure capability surface', asy
     assert.deepEqual(await capabilities.approveGateKey({publicJwk:{kty:'OKP', crv:'Ed25519', x:'gate-public'}}),
         {status:'cancelled'});
     assert.deepEqual(calls.gate, [], 'cancelled Person confirmation never reaches Core');
+    setConfirmation(true);
+    assert.deepEqual(await capabilities.removeGateTrust({gate:'gate-id'}),{status:'removed',gate:'gate-id'});
+    assert.deepEqual(calls.removedGates,['gate-id']);
+    assert.match(calls.confirmations.at(-1),/blocks automatic trust recovery/);
+    calls.removedGates.length=0;setConfirmation(false);
+    assert.deepEqual(await capabilities.removeGateTrust({gate:'gate-id'}),{status:'cancelled'});
+    assert.deepEqual(calls.removedGates,[],'cancelled removal never reaches Desk Core');
     setConfirmation(true);
     assert.deepEqual(await capabilities.saveLocalPolicy({context:policyContext, expectedPolicy:['call'], operationCodes:[], operationNotes:{call:'Resource-specific note.'}}),
         {status:'saved', operationCodes:[]});
@@ -78,6 +86,7 @@ test('embedded Runtime Owner may administer local Policy while Gate trust remain
     assert.equal(availability.policy.available, true);
     assert.equal(availability.reset.available, true);
     await assert.rejects(capabilities.approveGateKey({publicJwk:{}, confirmed:true}), /Open this Desk directly/);
+    await assert.rejects(capabilities.removeGateTrust({gate:'gate-id'}), /Open this Desk directly/);
     assert.deepEqual(await capabilities.saveLocalPolicy({context:policyContext, expectedPolicy:['call'], operationCodes:[]}),
         {status:'saved', operationCodes:[]});
     assert.deepEqual(calls.policies.at(-1), {context:policyContext, expected:['call'], codes:[]});

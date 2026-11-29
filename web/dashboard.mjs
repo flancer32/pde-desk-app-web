@@ -36,9 +36,9 @@ export function createDashboardReader({getLifecycle, getApplication, getAdapters
                 attachments:state.attachments.map((/** @type {any} */ item) => ({
                     office:item.office, desk:item.desk, label:item.label, publicKey:publicKey(item.officePublicJwk),
                 })),
-                trustedGates:state.gateOrigins.flatMap((/** @type {any} */ mapping) => {
-                    const item=state.gates.find((/** @type {any} */ gate) => gate.gate===mapping.gate);
-                    return item ? [{origin:mapping.origin,id:item.gate,fingerprint:item.gate,publicKey:publicKey(item.publicJwk)}] : [];
+                trustedGates:state.gates.map((/** @type {any} */ item) => {
+                    const origins=state.gateOrigins.filter((/** @type {any} */ mapping)=>mapping.gate===item.gate).map((/** @type {any} */ mapping)=>mapping.origin);
+                    return {origin:origins.length?origins.join(', '):'Not recorded',id:item.gate,fingerprint:item.gate,publicKey:publicKey(item.publicJwk)};
                 }),
                 policies:{
                     activeEntries:activePolicies.length,

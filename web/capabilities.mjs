@@ -50,6 +50,18 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         return Object.freeze({status:'approved', gate});
     };
 
+    /** Remove one verified Gate identity from this standalone Desk installation. @param {{gate:string}} input */
+    const removeGateTrust = async ({gate}) => {
+        const application=requireStandaloneOwner();
+        if(typeof gate!=='string'||!gate)throw Error('A Gate identity is required');
+        const trusted=application.desk.snapshot().gates.find((/** @type {any} */ item)=>item.gate===gate);
+        if(!trusted)throw Error('Gate identity is no longer trusted by this Desk');
+        if(!windowObject.confirm(`Remove Gate ${gate} from this Desk? This blocks automatic trust recovery and deactivates its local Consumer Access records.`))
+            return Object.freeze({status:'cancelled'});
+        await application.desk.removeGate(gate);
+        return Object.freeze({status:'removed',gate});
+    };
+
     /** Save one Policy only when the selected Consumer still has the expected Policy.
      * @param {{context:any;expectedPolicy:string[];operationCodes:string[]}} input */
     const saveLocalPolicy = async ({context, expectedPolicy, operationCodes}) => {
@@ -133,6 +145,7 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         readLocalInstallation:readLocal,
         requestOfficeAttachmentApproval,
         approveGateKey,
+        removeGateTrust,
         saveLocalPolicy,
         resetDeskInstallation,
         mountPolicyEditor,
