@@ -155,7 +155,7 @@ async function command(action,args,client) {
         case 'approveGateKey': {
             const key=args?.publicJwk;
             if (args.confirmed !== true || !publicKey(key)) throw Error('Gate approval was not confirmed');
-            return {status:'approved',gate:await desk.trustGate(key,args.options)};
+            return {status:'approved',gate:await desk.trustGate(key,{...args.options,confirmed:true})};
         }
         case 'saveLocalPolicy':
             await desk.updateConsumerPolicy(args.context,args.expectedPolicy,args.operationCodes);

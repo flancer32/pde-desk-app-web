@@ -47,6 +47,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
     ]));
     /** @param {any} value @param {string} fields */ const exact = (value,fields) => value && Object.getPrototypeOf(value)===Object.prototype &&
         Object.keys(value).sort().join(',')===fields.split(',').sort().join(',');
+    /** @param {any} value */ const publicEd25519 = value => exact(value,'crv,kty,x')&&value.kty==='OKP'&&value.crv==='Ed25519'&&validToken(value.x);
     /** @param {any} value */ const withinLimit = value => {
         try {return new TextEncoder().encode(JSON.stringify(value)).byteLength<=65536;} catch {return false;}
     };
@@ -112,7 +113,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             pending.approving=true;
             let saved=false;
             try {
-                const gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,expectedAttachment:{office:entry.office,
+                const gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,confirmed:true,expectedAttachment:{office:entry.office,
                     desk:entry.desk,relationshipRevision:entry.attachment.relationshipRevision}});
                 saved=true;
                 clearTimeout(pending.timer);entry.pending=null;entry.candidate=null;
@@ -200,26 +201,29 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             !uuid(m.account) || typeof m.gate!=='string' || !m.gate || m.gate.length>256 || typeof m.label!=='string' || m.label.length>128)
             throw Error('Invalid F7 v2 request');
         const prior=desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===m.office);
-        if (m.deskId!==desk.deskId || prior && prior.desk!==m.desk || prior?.officePublicJwk && !sameKey(prior.officePublicJwk,m.publicJwk))
+        if (!publicEd25519(m.publicJwk) || m.deskId!==desk.deskId || prior && prior.desk!==m.desk ||
+            prior?.officePublicJwk && !sameKey(prior.officePublicJwk,m.publicJwk))
             throw Error('Office identity mismatch');
         const officeKey=await crypto.subtle.importKey('jwk',m.publicJwk,'Ed25519',false,['verify']);
-        const attemptId=token(), nonceDesk=token();
+        if (!live()) throw Error('Attachment attempt replaced');
+        const attemptId=token(), nonceDesk=crypto.randomUUID(), expiresAt=Date.now()+30000;
+        const currentAttempt=()=>live()&&Date.now()<expiresAt;
         const pending={type:'pde.attach.pending',v:2,office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication,
             nonceOffice:m.nonceOffice,nonceDesk,attempt:attemptId};
         port.postMessage(pending); port.start?.();
         const evidence=await new Promise((resolve,reject)=>{
-            const timer=setTimeout(()=>reject(Error('Publisher evidence timed out')),proofTimeoutMs);
+            const timer=setTimeout(()=>reject(Error('Publisher evidence timed out')),Math.min(proofTimeoutMs,expiresAt-Date.now()));
             attempt.cancelProof=(/** @type {Error} */ error)=>{clearTimeout(timer);reject(error);};
             port.onmessage=(/** @type {MessageEvent} */ event)=>{clearTimeout(timer);attempt.cancelProof=null;resolve(event.data);};
             port.onmessageerror=()=>{clearTimeout(timer);attempt.cancelProof=null;reject(Error('Publisher evidence unreadable'));};
         });
-        if (!live() || !exact(evidence,'attempt,communication,desk,deskId,identity,nonceDesk,nonceOffice,office,proof,type,v') ||
+        if (!currentAttempt() || !exact(evidence,'attempt,communication,desk,deskId,identity,nonceDesk,nonceOffice,office,proof,type,v') ||
             evidence.type!=='pde.attach.evidence' || evidence.v!==2 || evidence.attempt!==attemptId || evidence.office!==m.office ||
             evidence.desk!==m.desk || evidence.deskId!==m.deskId || evidence.communication!==m.communication ||
             evidence.nonceOffice!==m.nonceOffice || evidence.nonceDesk!==nonceDesk) throw Error('Publisher evidence context changed');
         const candidate=await verifyGateDeskTrustEvidence({identity:evidence.identity,proof:evidence.proof,
-            expected:{origin:event.origin,officeId:m.office,deskId:m.deskId,account:m.account,attempt:attemptId},wire,crypto});
-        if (!live()) throw Error('Attachment attempt replaced');
+            expected:{origin:evidence.proof?.origin,officeId:m.office,deskId:m.deskId,account:m.account,attempt:attemptId},wire,crypto});
+        if (!currentAttempt() || candidate.gateId!==m.gate) throw Error('Attachment attempt or Gate identity changed');
         const officeKeyThumbprint=await wire.thumbprint(m.publicJwk), deskKeyThumbprint=await wire.thumbprint(identity.publicJwk);
         const challengeId=evidence.proof.challengeId, publisherNonce=evidence.proof.nonce;
         const common={gate:candidate.gateId,account:m.account,office:m.office,desk:m.desk,deskId:m.deskId,
@@ -230,33 +234,39 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             nonceOffice:m.nonceOffice,nonceDesk,attempt:attemptId,publisherChallengeId:challengeId,publicJwk:identity.publicJwk,
             proof:encodeSignature(challengeProof)});
         const frame=await new Promise((resolve,reject)=>{
-            const timer=setTimeout(()=>reject(Error('Office attachment proof timed out')),proofTimeoutMs);
+            const timer=setTimeout(()=>reject(Error('Office attachment proof timed out')),Math.min(proofTimeoutMs,expiresAt-Date.now()));
             attempt.cancelProof=(/** @type {Error} */ error)=>{clearTimeout(timer);reject(error);};
             port.onmessage=(/** @type {MessageEvent} */ event)=>{clearTimeout(timer);attempt.cancelProof=null;resolve(event.data);};
             port.onmessageerror=()=>{clearTimeout(timer);attempt.cancelProof=null;reject(Error('Office attachment proof unreadable'));};
         });
-        if (!live() || !exact(frame,'attempt,communication,desk,deskId,nonceDesk,nonceOffice,office,proof,publisherChallengeId,publicJwk,type,v') ||
+        if (!currentAttempt() || !exact(frame,'attempt,communication,desk,deskId,nonceDesk,nonceOffice,office,proof,publisherChallengeId,publicJwk,type,v') ||
             frame.type!=='pde.attach.proof' || frame.v!==2 || frame.attempt!==attemptId || frame.office!==m.office || frame.desk!==m.desk ||
             frame.deskId!==m.deskId || frame.communication!==m.communication || frame.nonceOffice!==m.nonceOffice ||
             frame.nonceDesk!==nonceDesk || frame.publisherChallengeId!==challengeId || !sameKey(frame.publicJwk,m.publicJwk) ||
-            !await crypto.subtle.verify('Ed25519',officeKey,decodeSignature(frame.proof),transcriptV2(common,'office')))
+            !publicEd25519(frame.publicJwk) || !await crypto.subtle.verify('Ed25519',officeKey,decodeSignature(frame.proof),transcriptV2(common,'office')))
             throw Error('Office key possession proof failed');
+        if (!currentAttempt()) throw Error('Attachment attempt expired during proof verification');
         const state=desk.snapshot(), current=state.attachments.find((/** @type {any} */ item)=>item.office===m.office);
         if (current && (current.desk!==m.desk || (prior?.relationshipRevision??0)!==(current.relationshipRevision??0) ||
             !sameKey(current.officePublicJwk,m.publicJwk))) throw Error('Attachment changed during proof');
         if (!current && prior) throw Error('Attachment removed during proof');
+        if (!currentAttempt()) throw Error('Attachment attempt expired before Desk commit');
         attempt.committing=true;
-        let revision=current?.relationshipRevision??0;
+        let revision=current?.relationshipRevision??0,attachmentWasExisting=!!current?.officePublicJwk&&sameKey(current.officePublicJwk,m.publicJwk);
         if (!current) revision=await desk.attach({office:m.office,desk:m.desk,label:m.label,officePublicJwk:m.publicJwk,
             expectedAttachmentRevision:state.attachmentRevision??0});
         else if (!current.officePublicJwk) revision=await desk.bindOfficeKey(m.office,m.publicJwk,current.relationshipRevision??0);
-        if (!live()) throw Error('Attachment attempt replaced');
+        if (!currentAttempt()) throw Error('Attachment attempt expired during Desk commit');
         const committed=desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===m.office);
         if (!committed || committed.desk!==m.desk || !sameKey(committed.officePublicJwk,m.publicJwk) ||
             committed.relationshipRevision!==revision) throw Error('Desk attachment commit not confirmed');
+        const beforeTrust=desk.snapshot(),gateWasTrusted=beforeTrust.gates.some((/** @type {any} */ record)=>record.gate===candidate.gateId &&
+            sameKey(record.publicJwk,candidate.publicJwk)) && beforeTrust.gateOrigins?.some((/** @type {any} */ record)=>record.origin===candidate.origin &&
+            record.gate===candidate.gateId);
+        if (!currentAttempt()) throw Error('Attachment attempt expired before Gate trust commit');
         const gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,
             expectedAttachment:{office:m.office,desk:m.desk,relationshipRevision:revision}});
-        if (!live() || gate!==candidate.gateId) throw Error('Desk Gate trust commit not confirmed');
+        if (!currentAttempt() || gate!==candidate.gateId) throw Error('Desk Gate trust commit not confirmed');
         const delivery={office:m.office,desk:m.desk,communication:m.communication}, binding={port,delivery,deskId:m.deskId,
             origin:event.origin,generation:++generation,clientId:event.runtimeClientId??null};
         const previous=bindings.get(m.office);desk.openCommunication(delivery);bindings.set(m.office,binding);
@@ -272,14 +282,18 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             catch {if(bindings.get(m.office)===binding)port.postMessage({id:value.id,error:'Desk request could not be completed'});}
         };
         port.postMessage({type:'pde.attached',v:2,office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication,
-            nonceOffice:m.nonceOffice,nonceDesk,attempt:attemptId,attachment:'committed',gateTrust:'committed'});
+            nonceOffice:m.nonceOffice,nonceDesk,attempt:attemptId,publisherChallengeId:challengeId,
+            attachment:attachmentWasExisting?'existing':'committed',gateTrust:gateWasTrusted?'existing':'committed'});
         onBindingOpen({delivery,clientId:binding.clientId});
     };
     const accept = async (/** @type {MessageEvent} */ event) => {
         const m = event.data;
         if (closed || event.source !== windowObject.parent || !trustedOfficeOrigins.includes(event.origin) ||
             m?.type !== 'pde.attach' || !uuid(m.office) || !/^[a-z][a-z0-9_]{0,31}$/.test(m.desk) ||
-            !uuid(m.deskId) || !uuid(m.communication) || !uuid(m.nonceOffice) || !event.ports?.[0]) return;
+            !uuid(m.deskId) || !uuid(m.communication) || !uuid(m.nonceOffice) || m.v!==undefined&&m.v!==1&&m.v!==2) {
+            for(const transferred of event.ports??[])transferred.close();return;
+        }
+        if(event.ports?.length!==1){for(const transferred of event.ports??[])transferred.close();return;}
         const port = event.ports[0], initialState = desk.snapshot();
         const prior = initialState.attachments.find((/** @type {any} */ a) => a.office === m.office);
         const initialAttachmentRevision = initialState.attachmentRevision ?? 0;
@@ -288,7 +302,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         if (attempts.get(m.office)?.committing) {port.close(); return;}
         attempts.set(m.office, attempt);
         const live = () => !closed && attempts.get(m.office) === attempt;
-        const refuse = () => {try {port.postMessage({type:'pde.attach.refused'});} catch {} port.close();};
+        const refuse = () => {try {port.postMessage({type:'pde.attach.refused',...(m?.v===2?{v:2}:{})});} catch {} port.close();};
         try {
             if (m.v===2) {await acceptV2(event,m,port,attempt,live);return;}
             if (m.deskId !== desk.deskId || prior && prior.desk !== m.desk ||

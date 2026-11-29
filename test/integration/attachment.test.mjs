@@ -183,7 +183,7 @@ test('Desk verifies relayed Gate origin and proof, then atomically pins that ori
 
 test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate trust without approval',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
-        deskId=crypto.randomUUID(),officeId=crypto.randomUUID(),account=crypto.randomUUID(),route='echo',origin='https://gate.test',
+        deskId=crypto.randomUUID(),officeId=crypto.randomUUID(),account=crypto.randomUUID(),route='echo',origin='https://gate.test',officeOrigin='https://office.test',
         communication=crypto.randomUUID(),nonceOffice=crypto.randomUUID(),nonceDesk=crypto.randomUUID(),
         gateId=await wire.thumbprint(gate.publicJwk),officeKeyThumbprint=await wire.thumbprint(office.publicJwk),
         deskKeyThumbprint=await wire.thumbprint(deskIdentity.publicJwk),attachments=[],gates=[],gateOrigins=[],sent=[],
@@ -196,7 +196,7 @@ test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate 
         openCommunication(){},closeCommunication(){},async receive(){return undefined;}};
     let listener;
     const parent={},windowObject={parent,location:{origin:'https://desk.test'},addEventListener(name,fn){if(name==='message')listener=fn;},removeEventListener(){}};
-    const bridge=installOfficeBridge({desk,identity:deskIdentity,wire,windowObject,trustedOfficeOrigins:[origin],
+    const bridge=installOfficeBridge({desk,identity:deskIdentity,wire,windowObject,trustedOfficeOrigins:[officeOrigin],
         approveAttachment:async()=>{approvalCalls++;return true;}});
     const port={postMessage(value){sent.push(value);},start(){},close(){}};
     const initial={type:'pde.attach',v:2,office:officeId,desk:route,deskId,label:'Echo',communication,nonceOffice,
@@ -205,10 +205,11 @@ test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate 
     const waitFor=async predicate=>{for(let i=0;i<100;i++){const value=predicate();if(value)return value;await new Promise(resolve=>setTimeout(resolve,2));}
         assert.fail('F7 v2 exchange did not reach the expected message');};
     try {
-        listener({source:parent,origin,ports:[port],data:initial});
+        listener({source:parent,origin:officeOrigin,ports:[port],data:initial});
         const pending=await waitFor(()=>sent.find(value=>value.type==='pde.attach.pending'));
         assert.equal(pending.v,2);assert.deepEqual(Object.keys(pending).sort(),
             ['attempt','communication','desk','deskId','nonceDesk','nonceOffice','office','type','v'].sort());
+        assert.match(pending.nonceDesk,/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
         const issuedAt=Date.now(),expiresAt=issuedAt+30000,attempt=pending.attempt,challengeId=crypto.randomUUID(),nonce=randomBytes(32).toString('base64url'),
             gatePublicJwk={kty:'OKP',crv:'Ed25519',x:gate.publicJwk.x},publisherProof={purpose:'desk-trust-v1',challengeId,origin,gate:gateId,
                 account,officeId,deskId,attempt,nonce,issuedAt,expiresAt,publicJwk:gatePublicJwk};
@@ -227,6 +228,7 @@ test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate 
         const officeProof=Buffer.from(await crypto.subtle.sign('Ed25519',office.privateKey,transcript('office'))).toString('base64url');
         receive({...tuple,type:'pde.attach.proof',v:2,publisherChallengeId:challengeId,publicJwk:office.publicJwk,proof:officeProof});
         const confirmation=await waitFor(()=>sent.find(value=>value.type==='pde.attached'&&value.v===2));
+        assert.equal(confirmation.publisherChallengeId,challengeId);
         assert.equal(confirmation.attachment,'committed');assert.equal(confirmation.gateTrust,'committed');
         assert.equal(commits.attachment,1);assert.equal(commits.gate,1);assert.equal(approvalCalls,0);
         assert.equal(attachments[0].office,officeId);assert.equal(attachments[0].officePublicJwk.x,office.publicJwk.x);

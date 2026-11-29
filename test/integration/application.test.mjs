@@ -30,7 +30,7 @@ test('DI resolves browser application composition and creates a Desk Core runtim
         /** @type {(lock:any)=>any} */ callback){assert.equal(name,'pde-desk:installation');assert.equal(options.ifAvailable,true);return callback({name});}};
     const runtime = await application.start({adapters:[], windowObject:{navigator:{locks:lockManager}}, cryptoObject:globalThis.crypto});
     assert.equal(runtime.desk, attachedDesk);
-    assert.equal(runtime.desk.snapshot().version,4);
+    assert.equal(runtime.desk.snapshot().version,5);
     assert.equal(typeof runtime.desk.receive, 'function');
     assert.equal(typeof runtime.announceAvailability, 'function');
     runtime.close();runtime.close();

@@ -51,16 +51,17 @@ function indexedDbWithPersistentRecord() {
         });
         return request;
     }};
-    return {indexedDB,failNextWrite() {failNextWrite=true;}};
+    return {indexedDB,seed(value) {record=value;},failNextWrite() {failNextWrite=true;}};
 }
 
-test('ordinary document termination and relaunch preserve the installation identity and v4 state', async() => {
+test('new installations are marked complete and ordinary relaunch preserves v5 history', async() => {
     const wire = createWire({crypto:globalThis.crypto});
     const storage = indexedDbWithPersistentRecord();
     const cryptoObject = {randomUUID:()=> '11111111-1111-4111-8111-111111111111', subtle:globalThis.crypto.subtle};
     const first = await openInstallation({wire,indexedDB:storage.indexedDB,cryptoObject});
     const identity = first.identity;
-    const state = {version:4,deskId:identity.deskId,attachments:[],gates:[],gateOrigins:[],consumers:[]};
+    assert.equal(first.historyMode,'complete');
+    const state = {version:5,deskId:identity.deskId,historyMode:'complete',attachmentHistory:[],gateHistory:[],attachments:[],gates:[],gateOrigins:[],consumers:[]};
     await first.save(state);
     first.close();
     const relaunched = await openInstallation({wire,indexedDB:storage.indexedDB,cryptoObject});
@@ -70,12 +71,25 @@ test('ordinary document termination and relaunch preserve the installation ident
     relaunched.close();
 });
 
+test('an existing state-null IndexedDB installation remains legacy-unknown across first save and relaunch', async() => {
+    const wire=createWire({crypto:globalThis.crypto}),storage=indexedDbWithPersistentRecord();
+    const identity={...await wire.createIdentity(),deskId:'22222222-2222-4222-8222-222222222222'};
+    storage.seed({identity,state:null});
+    const opened=await openInstallation({wire,indexedDB:storage.indexedDB});
+    assert.equal(opened.historyMode,'legacy-unknown');
+    const state={version:5,deskId:identity.deskId,historyMode:'legacy-unknown',attachmentHistory:[],gateHistory:[],attachments:[],gates:[],gateOrigins:[],consumers:[]};
+    await opened.save(state);opened.close();
+    const reopened=await openInstallation({wire,indexedDB:storage.indexedDB});
+    assert.equal(reopened.historyMode,'legacy-unknown');
+    assert.deepEqual(reopened.state,state);reopened.close();
+});
+
 test('failed installation state write leaves the last committed state intact', async() => {
     const wire=createWire({crypto:globalThis.crypto});
     const storage=indexedDbWithPersistentRecord();
     const initial=await openInstallation({wire,indexedDB:storage.indexedDB});
     const identity=initial.identity;
-    const committed={version:4,deskId:identity.deskId,attachments:[],gates:[],gateOrigins:[],consumers:[]};
+    const committed={version:5,deskId:identity.deskId,historyMode:'complete',attachmentHistory:[],gateHistory:[],attachments:[],gates:[],gateOrigins:[],consumers:[]};
     const candidate={...committed,attachmentRevision:1};
     await initial.save(committed);
     storage.failNextWrite();

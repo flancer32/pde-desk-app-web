@@ -33,7 +33,8 @@ export function createDeskApplication({openInstallation, deleteInstallation, ins
         try {
             installation = storage ?? await openInstallation({wire});
             const desk = createDesk({wire})({identity: installation.identity, adapters, defaultExposition,logger,
-                state:installation.state,save:async(/** @type {any} */ state)=>{await installation.save(state);stateChanged?.(state);},allowArguments,
+                state:installation.state,historyMode:installation.historyMode,
+                save:async(/** @type {any} */ state)=>{await installation.save(state);stateChanged?.(state);},allowArguments,
                 ...(dispatch ? {dispatchOperation:dispatch} : {})});
             bridge = installOfficeBridge({desk, identity:installation.identity, wire, windowObject, trustedOfficeOrigins,
                 approveAttachment, announceAvailability,onBindingOpen,onBindingClose});

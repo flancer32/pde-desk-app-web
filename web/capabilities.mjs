@@ -46,7 +46,7 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         const key = publicGateKey(publicJwk);
         if (!windowObject.confirm('Approve this independently verified Gate public key?'))
             return Object.freeze({status:'cancelled'});
-        const gate = await getApplication().desk.trustGate(key);
+        const gate = await getApplication().desk.trustGate(key,{confirmed:true});
         return Object.freeze({status:'approved', gate});
     };
 

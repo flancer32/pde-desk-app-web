@@ -19,7 +19,7 @@ export async function openInstallation({wire, indexedDB = globalThis.indexedDB, 
         let record = await read();
         if (record === undefined) {
             const identity = {...await wire.createIdentity(), deskId: cryptoObject.randomUUID()};
-            const candidate = {identity, state: null};
+            const candidate = {identity, state: null, historyMode:'complete'};
             record = await new Promise((resolve, reject) => {
                 const transaction = db.transaction('installation', 'readwrite');
                 const store = transaction.objectStore('installation');
@@ -39,10 +39,11 @@ export async function openInstallation({wire, indexedDB = globalThis.indexedDB, 
         const signature = await cryptoObject.subtle.sign('Ed25519', identity.privateKey, probe);
         const publicKey = await cryptoObject.subtle.importKey('jwk', identity.publicJwk, 'Ed25519', false, ['verify']);
         if (!await cryptoObject.subtle.verify('Ed25519', publicKey, signature, probe)) throw Error('Desk installation key mismatch');
-        return {identity, state: record.state, async save(/** @type {any} */ state) {
+        const historyMode=record.historyMode==='complete'?'complete':'legacy-unknown';
+        return {identity, state: record.state, historyMode, async save(/** @type {any} */ state) {
             await new Promise((resolve, reject) => {
                 const transaction = db.transaction('installation', 'readwrite');
-                transaction.objectStore('installation').put({identity, state}, 'current');
+                transaction.objectStore('installation').put({identity, state, historyMode:state.historyMode??historyMode}, 'current');
                 transaction.oncomplete = () => resolve(undefined);
                 transaction.onabort = () => reject(Error('Desk state commit failed'));
             });
