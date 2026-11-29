@@ -183,7 +183,7 @@ test('Desk verifies relayed Gate origin and proof, then atomically pins that ori
 
 test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate trust without approval',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
-        deskId=crypto.randomUUID(),officeId=crypto.randomUUID(),account=crypto.randomUUID(),route='echo',origin='https://gate.test',officeOrigin='https://office.test',
+        deskId=crypto.randomUUID(),officeId=crypto.randomUUID(),account=crypto.randomUUID(),route='echo',officeOrigin='https://office.test',origin=officeOrigin,
         communication=crypto.randomUUID(),nonceOffice=crypto.randomUUID(),nonceDesk=crypto.randomUUID(),
         gateId=await wire.thumbprint(gate.publicJwk),officeKeyThumbprint=await wire.thumbprint(office.publicJwk),
         deskKeyThumbprint=await wire.thumbprint(deskIdentity.publicJwk),attachments=[],gates=[],gateOrigins=[],sent=[],
@@ -245,6 +245,27 @@ test('F7 v2 rejects invalid publisher evidence before either Desk-owned commit',
         for(let i=0;i<100&&!subject.sent.some(item=>item.type==='pde.attach.pending');i++)await new Promise(resolve=>setTimeout(resolve,2));
         const pending=subject.sent.find(item=>item.type==='pde.attach.pending');assert.ok(pending);
         subject.port.onmessage({data:{...pending,type:'pde.attach.evidence',identity:{id:'substituted',publicJwk:gate.publicJwk},proof:{}}});
+        for(let i=0;i<100&&!subject.sent.some(item=>item.type==='pde.attach.refused');i++)await new Promise(resolve=>setTimeout(resolve,2));
+        assert.ok(subject.sent.some(item=>item.type==='pde.attach.refused'));
+        assert.equal(subject.events.length,0);assert.equal(subject.trustCalls.length,0);assert.equal(subject.deliveries.length,0);
+    } finally {subject.bridge.close();}
+});
+
+test('F7 v2 rejects a valid signed publisher proof for a different origin than its Office parent',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),subject=setup({identity:deskIdentity,
+        officePublicJwk:office.publicJwk}),account=crypto.randomUUID(),gate=await wire.createIdentity(),officeId=crypto.randomUUID(),deskId='11111111-1111-4111-8111-222222222222',
+        route='echo',publisherOrigin='https://other-gate.test',attemptNonce=()=>randomBytes(32).toString('base64url');
+    subject.event.data={...subject.event.data,v:2,office:officeId,deskId,gate:await wire.thumbprint(gate.publicJwk),account};
+    try {
+        subject.receive(subject.event);
+        for(let i=0;i<100&&!subject.sent.some(item=>item.type==='pde.attach.pending');i++)await new Promise(resolve=>setTimeout(resolve,2));
+        const pending=subject.sent.find(item=>item.type==='pde.attach.pending');assert.ok(pending);
+        const issuedAt=Date.now(),expiresAt=issuedAt+30000,challengeId=crypto.randomUUID(),nonce=attemptNonce(),
+            publicJwk={kty:'OKP',crv:'Ed25519',x:gate.publicJwk.x},proof={purpose:'desk-trust-v1',challengeId,origin:publisherOrigin,
+                gate:subject.event.data.gate,account,officeId,deskId,attempt:pending.attempt,nonce,issuedAt,expiresAt,publicJwk};
+        proof.signature=Buffer.from(await crypto.subtle.sign('Ed25519',gate.privateKey,new TextEncoder().encode(JSON.stringify([
+            'pde.gate.desk-trust.v1',challengeId,publisherOrigin,proof.gate,account,officeId,deskId,pending.attempt,nonce,issuedAt,expiresAt])))).toString('base64url');
+        subject.port.onmessage({data:{...pending,type:'pde.attach.evidence',identity:{id:proof.gate,publicJwk},proof}});
         for(let i=0;i<100&&!subject.sent.some(item=>item.type==='pde.attach.refused');i++)await new Promise(resolve=>setTimeout(resolve,2));
         assert.ok(subject.sent.some(item=>item.type==='pde.attach.refused'));
         assert.equal(subject.events.length,0);assert.equal(subject.trustCalls.length,0);assert.equal(subject.deliveries.length,0);
