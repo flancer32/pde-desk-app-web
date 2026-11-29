@@ -69,7 +69,7 @@
   },
   "dependencies": {
     "@flancer32/pde-desk-api": "github:flancer32/pde-desk-api",
-    "@flancer32/pde-desk-core": "github:flancer32/pde-desk-core#722df329dcca5e0f12ae170cd40a56608b0fa4aa",
+    "@flancer32/pde-desk-core": "github:flancer32/pde-desk-core#25d3ab2",
     "@flancer32/pde-wire": "github:flancer32/pde-wire",
     "@teqfw/di": "latest",
     "@teqfw/web": "latest",
