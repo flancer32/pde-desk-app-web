@@ -23,7 +23,7 @@ test('Desk verifies Gate publisher evidence bound to the active Office, Desk and
     const value=await fixture(),expected={origin,account,officeId,deskId,attempt:value.attempt};
     const verified=await verifyGateDeskTrustEvidence({...value,expected,wire,now:value.now});
     assert.deepEqual(verified,{gateId:value.gate.id,publicJwk:value.identity.publicJwk,origin,
-        identityUrl:origin+'/api/publisher/identity',fingerprint:value.gate.id});
+        identityUrl:origin+'/api/publisher/identity',fingerprint:value.gate.id,expiresAt:value.proof.expiresAt});
     await assert.rejects(verifyGateDeskTrustEvidence({...value,expected:{...expected,officeId:deskId},wire,now:value.now}),/context invalid/);
     await assert.rejects(verifyGateDeskTrustEvidence({...value,expected:{...expected,origin:'https://other-gate.example'},wire,now:value.now}),/context invalid/);
     const substitutedAttempt=(expected.attempt[0]==='A'?'B':'A')+expected.attempt.slice(1);
