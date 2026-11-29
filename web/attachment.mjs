@@ -197,6 +197,21 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         }
     };
     const windowListener=acceptViewHello;
+    /** @param {any} attempt @param {MessagePort} port @param {string} stage @returns {Error} */
+    const failUnexpected = (attempt,port,stage) => {
+        const error=attempt.protocolError ?? Error(`Unexpected attachment message during ${stage}`);
+        attempt.protocolError=error;
+        const cancel=attempt.cancelProof;
+        attempt.cancelProof=null;
+        cancel?.(error);
+        try {port.close();} catch {}
+        return error;
+    };
+    /** @param {any} attempt @param {MessagePort} port @param {string} stage */
+    const rejectUnexpected = (attempt,port,stage) => {
+        port.onmessage=()=>{failUnexpected(attempt,port,stage);};
+        port.onmessageerror=()=>{failUnexpected(attempt,port,`${stage} transport`);};
+    };
     /** @param {MessageEvent} event @param {any} m @param {any} port @param {any} attempt @param {()=>boolean} live */
     const acceptV2 = async (event, m, port, attempt, live) => {
         const requestFields=m.savedReconnect===true ? 'account,communication,desk,deskId,gate,label,nonceOffice,office,publicJwk,savedReconnect,type,v' :
@@ -212,22 +227,22 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         if (!live()) throw Error('Attachment attempt replaced');
         const attemptId=token(), nonceDesk=crypto.randomUUID(), expiresAt=Date.now()+30000;
         let publisherExpiresAt=Number.MAX_SAFE_INTEGER;
-        const currentAttempt=()=>live()&&Date.now()<expiresAt&&Date.now()<publisherExpiresAt;
+        const currentAttempt=()=>live()&&!attempt.protocolError&&Date.now()<expiresAt&&Date.now()<publisherExpiresAt;
         const pending={type:'pde.attach.pending',v:2,office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication,
             nonceOffice:m.nonceOffice,nonceDesk,attempt:attemptId};
         port.postMessage(pending); port.start?.();
         const evidence=await new Promise((resolve,reject)=>{
             const timer=setTimeout(()=>reject(Error('Publisher evidence timed out')),Math.min(proofTimeoutMs,expiresAt-Date.now()));
-            let received=false,duplicate=false;
+            let received=false;
             attempt.cancelProof=(/** @type {Error} */ error)=>{clearTimeout(timer);reject(error);};
             port.onmessage=(/** @type {MessageEvent} */ event)=>{
-                if(received){duplicate=true;return;}
-                received=true;clearTimeout(timer);attempt.cancelProof=null;resolve({value:event.data,duplicate:()=>duplicate});
+                if(received){failUnexpected(attempt,port,'publisher evidence');return;}
+                received=true;clearTimeout(timer);attempt.cancelProof=null;rejectUnexpected(attempt,port,'publisher verification');
+                resolve(event.data);
             };
             port.onmessageerror=()=>{clearTimeout(timer);attempt.cancelProof=null;reject(Error('Publisher evidence unreadable'));};
         });
-        if(evidence.duplicate()) throw Error('Duplicate or out-of-order publisher evidence');
-        const evidenceValue=evidence.value;
+        const evidenceValue=evidence;
         if (!currentAttempt() || !exact(evidenceValue,'attempt,communication,desk,deskId,identity,nonceDesk,nonceOffice,office,proof,type,v') ||
             evidenceValue.type!=='pde.attach.evidence' || evidenceValue.v!==2 || evidenceValue.attempt!==attemptId || evidenceValue.office!==m.office ||
             evidenceValue.desk!==m.desk || evidenceValue.deskId!==m.deskId || evidenceValue.communication!==m.communication ||
@@ -247,16 +262,16 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             proof:encodeSignature(challengeProof)});
         const frame=await new Promise((resolve,reject)=>{
             const timer=setTimeout(()=>reject(Error('Office attachment proof timed out')),Math.min(proofTimeoutMs,expiresAt-Date.now()));
-            let received=false,duplicate=false;
+            let received=false;
             attempt.cancelProof=(/** @type {Error} */ error)=>{clearTimeout(timer);reject(error);};
             port.onmessage=(/** @type {MessageEvent} */ event)=>{
-                if(received){duplicate=true;return;}
-                received=true;clearTimeout(timer);attempt.cancelProof=null;resolve({value:event.data,duplicate:()=>duplicate});
+                if(received){failUnexpected(attempt,port,'Office attachment proof');return;}
+                received=true;clearTimeout(timer);attempt.cancelProof=null;rejectUnexpected(attempt,port,'Office proof verification');
+                resolve(event.data);
             };
             port.onmessageerror=()=>{clearTimeout(timer);attempt.cancelProof=null;reject(Error('Office attachment proof unreadable'));};
         });
-        if(frame.duplicate()) throw Error('Duplicate or out-of-order Office attachment proof');
-        const frameValue=frame.value;
+        const frameValue=frame;
         if (!currentAttempt() || !exact(frameValue,'attempt,communication,desk,deskId,nonceDesk,nonceOffice,office,proof,publisherChallengeId,publicJwk,type,v') ||
             frameValue.type!=='pde.attach.proof' || frameValue.v!==2 || frameValue.attempt!==attemptId || frameValue.office!==m.office || frameValue.desk!==m.desk ||
             frameValue.deskId!==m.deskId || frameValue.communication!==m.communication || frameValue.nonceOffice!==m.nonceOffice ||
@@ -354,13 +369,14 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         const prior = initialState.attachments.find((/** @type {any} */ a) => a.office === m.office);
         const initialAttachmentRevision = initialState.attachmentRevision ?? 0;
         /** @type {any} */ const attempt = {port, office:m.office, desk:m.desk, deskId:m.deskId, communication:m.communication,
-            clientId:event.runtimeClientId ?? null,cancelProof:null};
+            clientId:event.runtimeClientId ?? null,cancelProof:null,protocolError:null};
         if (attempts.has(m.office)) {
             try {port.postMessage({type:'pde.attach.refused',...(m?.v===2?{v:2}:{}),code:'busy'});} catch {}
             port.close(); return;
         }
         attempts.set(m.office, attempt);
         const live = () => !closed && attempts.get(m.office) === attempt;
+        rejectUnexpected(attempt,port,'attachment setup');
         const refuse = () => {try {port.postMessage({type:'pde.attach.refused',...(m?.v===2?{v:2}:{})});} catch {} port.close();};
         try {
             if (m.v===2) {await acceptV2(event,m,port,attempt,live);return;}
@@ -369,36 +385,37 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 typeof m.publicJwk.x !== 'string' || m.publicJwk.d !== undefined ||
                 prior?.officePublicJwk && !sameKey(prior.officePublicJwk, m.publicJwk)) throw Error('Office identity mismatch');
             const candidateKey = await crypto.subtle.importKey('jwk', m.publicJwk, 'Ed25519', false, ['verify']);
-            if (!live()) throw Error('Attachment attempt replaced');
+            const currentAttempt=()=>live()&&!attempt.protocolError;
+            if (!currentAttempt()) throw Error('Attachment attempt replaced');
             const nonceDesk = crypto.randomUUID();
             const transcriptValue = {office:m.office, desk:m.desk, deskId:m.deskId, communication:m.communication,
                 nonceOffice:m.nonceOffice, nonceDesk};
             const priorHistory=initialState.attachmentHistory?.filter((/** @type {any} */ record)=>record.office===m.office)
                 .sort((a,b)=>b.generation-a.generation)[0],requiresReenrollment=priorHistory?.state==='removed';
             const proof = await crypto.subtle.sign('Ed25519', identity.privateKey, transcriptFor(transcriptValue, 'desk'));
-            if (!live()) throw Error('Attachment attempt replaced');
+            if (!currentAttempt()) throw Error('Attachment attempt replaced');
             const challenge = {...transcriptValue, type:'pde.attach.challenge', publicJwk:identity.publicJwk, proof};
             port.postMessage(challenge);
             /** @type {any} */ const frame = await new Promise((resolve, reject) => {
                 const timer = setTimeout(() => reject(Error('Office attachment proof timed out')), proofTimeoutMs);
-                let received=false,duplicate=false;
+                let received=false;
                 attempt.cancelProof = (/** @type {Error} */ error) => {clearTimeout(timer); reject(error);};
                 port.onmessage = (/** @type {MessageEvent} */ receivedEvent) => {
-                    if(received){duplicate=true;return;}
+                    if(received){failUnexpected(attempt,port,'Office attachment proof');return;}
                     received=true;clearTimeout(timer); attempt.cancelProof = null;
-                    resolve({value:receivedEvent.data,duplicate:()=>duplicate});
+                    rejectUnexpected(attempt,port,'Office proof verification');
+                    resolve(receivedEvent.data);
                 };
                 port.onmessageerror = () => {clearTimeout(timer); attempt.cancelProof = null; reject(Error('Office attachment proof unreadable'));};
                 port.start?.();
             });
-            if(frame.duplicate()) throw Error('Duplicate or out-of-order Office attachment proof');
-            const frameValue=frame.value;
+            const frameValue=frame;
             const verified = frameValue?.proof && await crypto.subtle.verify('Ed25519', candidateKey, frameValue.proof,
                 transcriptFor(transcriptValue, 'office'));
-            if (!live() || frameValue?.type !== 'pde.attach.proof' || frameValue.office !== m.office || frameValue.desk !== m.desk ||
+            if (!currentAttempt() || frameValue?.type !== 'pde.attach.proof' || frameValue.office !== m.office || frameValue.desk !== m.desk ||
                 frameValue.deskId !== m.deskId || frameValue.communication !== m.communication || frameValue.nonceOffice !== m.nonceOffice ||
                 frameValue.nonceDesk !== nonceDesk || !sameKey(frameValue.publicJwk, m.publicJwk) ||
-                !verified || !live())
+                !verified || !currentAttempt())
                 throw Error('Office key possession proof failed');
             const current = desk.snapshot().attachments.find((/** @type {any} */ a) => a.office === m.office);
             if (!!current !== !!prior || current && prior && (current.desk !== prior.desk ||
@@ -414,7 +431,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 origin:event.origin, existing:current ?? null, publicJwk:m.publicJwk,
                 continuity:requiresReenrollment ? 're-enrollment' : prior?.officePublicJwk ? 'matched' : 'first-authenticated-key',clientId:attempt.clientId}))
                 throw Error('Attachment declined');
-            if (!live()) throw Error('Attachment attempt replaced');
+            if (!currentAttempt()) throw Error('Attachment attempt replaced');
             attempt.committing = true;
             let expectedRelationshipRevision = current?.relationshipRevision ?? 0;
             if (!current) expectedRelationshipRevision = await desk.attach({office:m.office, desk:m.desk, label:m.label ?? m.desk,
@@ -422,7 +439,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 expectedAttachmentRevision:initialAttachmentRevision});
             else if (!current.officePublicJwk) expectedRelationshipRevision = await desk.bindOfficeKey(m.office,
                 m.publicJwk, prior.relationshipRevision ?? 0);
-            if (!live()) throw Error('Attachment attempt replaced');
+            if (!currentAttempt()) throw Error('Attachment attempt replaced');
             const committed = desk.snapshot().attachments.find((/** @type {any} */ a) => a.office === m.office);
             if (!committed || committed.desk !== m.desk || !sameKey(committed.officePublicJwk, m.publicJwk) ||
                 (committed.relationshipRevision ?? 0) !== (expectedRelationshipRevision ?? 0))

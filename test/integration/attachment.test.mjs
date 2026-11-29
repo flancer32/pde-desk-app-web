@@ -10,6 +10,7 @@ const transcript = (value, role) => new TextEncoder().encode(JSON.stringify(['pd
     value.desk, value.deskId, value.communication, value.nonceOffice, value.nonceDesk]));
 
 function setup({identity, officePublicJwk, approve = async () => true, prior = null,logger,clientId = null,wireService=wire,
+    cryptoObject=globalThis.crypto,
     initialGates = [],initialGateOrigins = [],initialGateHistory = [],savedReconnect = false}) {
     const listeners=new Map(),parent = {}, events = [], deliveries = [], sent = [];
     /** @type {string[]} */ const received = [];
@@ -22,7 +23,7 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
         async trustGate(publicJwk,options) {const gate=await wire.thumbprint(publicJwk);trustCalls.push({publicJwk,options});gates.push({gate});gateOrigins.push({origin:options.origin,gate});return gate;},
         openCommunication(d) {deliveries.push(d);}, closeCommunication(){},
         async receive(compact) {received.push(compact); if(compact==='bad') throw Error('invalid'); return 'signed-result';}};
-    const bridge=installOfficeBridge({desk,identity,wire:wireService,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve,logger});
+    const bridge=installOfficeBridge({desk,identity,wire:wireService,crypto:cryptoObject,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve,logger});
     /** @type {any} */ const port={postMessage(m){sent.push(m);},start(){},close(){}};
     const event={source:parent,origin:'https://office.test',ports:[port],runtimeClientId:clientId,data:{type:'pde.attach',office:officeId,desk:'echo',deskId:'11111111-1111-4111-8111-222222222222',
         label:'Echo',communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:officePublicJwk,
@@ -31,7 +32,7 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
         receive(value){listeners.get('message')?.(value);}};
 }
 
-async function approveChallenge(subject, officeIdentity, edit = value => value, beforeProof = async () => {}) {
+async function approveChallenge(subject, officeIdentity, edit = value => value, beforeProof = async () => {}, afterProof = async () => {}) {
     subject.receive(subject.event);
     for (let i=0; i<100 && !subject.sent.length; i++) await new Promise(resolve=>setTimeout(resolve,5));
     const challenge=subject.sent[0];
@@ -45,6 +46,7 @@ async function approveChallenge(subject, officeIdentity, edit = value => value, 
     proof.proof=await crypto.subtle.sign('Ed25519',officeIdentity.privateKey,transcript(edit(proof),'office'));
     await beforeProof();
     subject.port.onmessage({data:edit(proof)});
+    await afterProof(subject,proof);
     for (let i=0; i<100 && !subject.sent.some(item=>item.type==='pde.attached'||item.type==='pde.attach.refused'); i++)
         await new Promise(resolve=>setTimeout(resolve,5));
 }
@@ -144,6 +146,40 @@ test('F7 refuses a repeated evidence frame while publisher verification is async
     await approveF7Challenge(subject,office,gateIdentity,{duplicateEvidence:true});
     assert.equal(subject.sent.at(-1).type,'pde.attach.refused');assert.equal(approvals,0);assert.equal(subject.events.length,0);
     assert.equal(subject.trustCalls.length,0);assert.equal(subject.deliveries.length,0);subject.bridge.close();
+});
+
+test('F7 refuses a repeated Office proof while signature verification is async',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity();
+    let releaseVerify=()=>{},verificationStarted=()=>{};
+    const verifyBarrier=new Promise(resolve=>{releaseVerify=resolve;});
+    const verifyStarted=new Promise(resolve=>{verificationStarted=resolve;});
+    const cryptoObject={...globalThis.crypto,subtle:{...globalThis.crypto.subtle,
+        async verify(...args){verificationStarted();await verifyBarrier;return globalThis.crypto.subtle.verify(...args);}}};
+    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,cryptoObject});
+    await approveChallenge(subject,office,value=>value,async()=>{},async(current,proof)=>{
+        await verifyStarted;
+        current.port.onmessage({data:proof});
+        releaseVerify();
+    });
+    assert.equal(subject.sent.at(-1).type,'pde.attach.refused');
+    assert.equal(subject.events.length,0);assert.equal(subject.deliveries.length,0);subject.bridge.close();
+});
+
+test('F7 refuses a repeated Office proof while Person approval is pending',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity();
+    let releaseApproval=()=>{},approvalStarted=()=>{};
+    const approvalBarrier=new Promise(resolve=>{releaseApproval=resolve;});
+    const approvalReady=new Promise(resolve=>{approvalStarted=resolve;});
+    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,approve:async()=>{
+        approvalStarted();await approvalBarrier;return true;
+    }});
+    await approveChallenge(subject,office,value=>value,async()=>{},async(current,proof)=>{
+        await approvalReady;
+        current.port.onmessage({data:proof});
+        releaseApproval();
+    });
+    assert.equal(subject.sent.at(-1).type,'pde.attach.refused');
+    assert.equal(subject.events.length,0);assert.equal(subject.deliveries.length,0);subject.bridge.close();
 });
 
 test('a known revoked Office relationship requires explicit Desk approval and confirmed re-enrollment',async()=>{
