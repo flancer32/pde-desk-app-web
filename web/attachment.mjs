@@ -141,7 +141,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             if (pending.expiresAt<=Date.now()) {clearTimeout(pending.timer);entry.pending=null;trustError(entry,pending.request,'expired');return;}
             try {
                 const candidate=await verifyGateDeskTrustEvidence({identity:value.identity,proof:value.proof,
-                    expected:{origin:value.gateOrigin,officeId:entry.office,deskId:entry.deskId,account:entry.account,attempt:pending.attempt},wire,crypto});
+                    expected:{origin:entry.officeOrigin,officeId:entry.office,deskId:entry.deskId,account:entry.account,attempt:pending.attempt},wire,crypto});
                 if (entry.pending!==pending || launches.get(entry.launch)!==entry || bindings.get(entry.office)!==binding ||
                     pending.expiresAt<=Date.now()) throw Error('Desk trust candidate changed');
                 const state=desk.snapshot(),mapped=state.gateOrigins?.find((/** @type {any} */ record)=>record.origin===candidate.origin);
