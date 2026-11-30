@@ -360,8 +360,92 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             attachment:attachmentWasExisting?'existing':'committed',gateTrust:gateWasTrusted?'existing':'committed'});
         onBindingOpen({delivery,clientId:binding.clientId});
     };
+    /** Accept only an existing owner-local attachment; this path never reads or writes Gate trust.
+     * @param {MessageEvent} event @param {any} m
+     */
+    const acceptReconnect = async (event,m) => {
+        const port=event.ports?.[0];
+        const refuse=()=>{for(const transferred of event.ports??[])try{transferred.close();}catch{}};
+        const ownOrigin=windowObject.location?.origin;
+        let parsedOwnOrigin;
+        try {parsedOwnOrigin=new URL(ownOrigin);} catch {refuse();return;}
+        if(closed||event.source!==windowObject.parent||!trustedOfficeOrigins.includes(event.origin)||
+            event.ports?.length!==1||parsedOwnOrigin.origin!==ownOrigin||parsedOwnOrigin.protocol!=='https:'&&
+            !(parsedOwnOrigin.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(parsedOwnOrigin.hostname))||
+            !exact(m,'communication,desk,deskId,nonceOffice,office,publicJwk,type,v')||m.type!=='pde.reconnect'||m.v!==1||
+            !uuid(m.office)||!uuid(m.deskId)||!uuid(m.communication)||!uuid(m.nonceOffice)||!/^[a-z][a-z0-9_]{0,31}$/.test(m.desk)||
+            !publicEd25519(m.publicJwk)){refuse();return;}
+        if(attempts.has(m.office)){refuse();return;}
+        const initial=desk.snapshot(),prior=initial.attachments.find((/** @type {any} */ item)=>item.office===m.office),
+            history=initial.attachmentHistory.filter((/** @type {any} */ item)=>item.office===m.office)
+                .sort((/** @type {any} */ a,/** @type {any} */ b)=>b.generation-a.generation)[0];
+        if(initial.historyMode!=='complete'||!prior||prior.desk!==m.desk||prior.origin!==event.origin||m.deskId!==desk.deskId||
+            !Number.isSafeInteger(prior.relationshipRevision)||prior.relationshipRevision<1||!sameKey(prior.officePublicJwk,m.publicJwk)||
+            history?.state!=='active'||history.desk!==m.desk){refuse();return;}
+        /** @type {any} */ const attempt={port,office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication,
+            clientId:event.runtimeClientId??null,cancelProof:null,protocolError:null,revision:prior.relationshipRevision,protocol:'reconnect'};
+        attempts.set(m.office,attempt);
+        const expiresAt=Date.now()+proofTimeoutMs,currentAttempt=()=>!closed&&attempts.get(m.office)===attempt&&
+            !attempt.protocolError&&expiresAt>Date.now(),nonceDesk=crypto.randomUUID();
+        const common={office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication,nonceOffice:m.nonceOffice,nonceDesk};
+        try {
+            if(nonceDesk===m.nonceOffice)throw Error('Offline reconnect nonces must differ');
+            const officeThumbprint=await wire.thumbprint(m.publicJwk),deskThumbprint=await wire.thumbprint(identity.publicJwk),
+                /** @type {(role:string)=>Uint8Array} */ transcript=role=>new TextEncoder().encode(JSON.stringify(['pde.office-desk.reconnect.v1',role,event.origin,ownOrigin,
+                    m.office,m.desk,m.deskId,m.communication,m.nonceOffice,nonceDesk,officeThumbprint,deskThumbprint])),
+                officeKey=await crypto.subtle.importKey('jwk',m.publicJwk,'Ed25519',false,['verify']);
+            if(!currentAttempt())throw Error('Offline reconnect attempt expired or was replaced');
+            const deskProof=encodeSignature(await crypto.subtle.sign('Ed25519',identity.privateKey,transcript('desk')));
+            if(!currentAttempt())throw Error('Offline reconnect attempt expired or was replaced');
+            port.postMessage({type:'pde.reconnect.challenge',v:1,...common,publicJwk:{kty:'OKP',crv:'Ed25519',x:identity.publicJwk.x},proof:deskProof});
+            port.start?.();
+            const officeProof=await new Promise((resolve,reject)=>{
+                const timer=setTimeout(()=>reject(Error('Offline reconnect proof timed out')),proofTimeoutMs);
+                let received=false;
+                attempt.cancelProof=(/** @type {any} */ error)=>{clearTimeout(timer);reject(error);};
+                port.onmessage=event=>{
+                    if(received){failUnexpected(attempt,port,'offline reconnect proof');return;}
+                    received=true;clearTimeout(timer);attempt.cancelProof=null;rejectUnexpected(attempt,port,'offline proof verification');
+                    resolve(event.data);
+                };
+                port.onmessageerror=()=>{clearTimeout(timer);attempt.cancelProof=null;reject(Error('Offline reconnect proof unreadable'));};
+            });
+            if(!currentAttempt()||!exact(officeProof,'communication,desk,deskId,nonceDesk,nonceOffice,office,proof,type,v')||
+                officeProof.type!=='pde.reconnect.proof'||officeProof.v!==1||officeProof.office!==m.office||officeProof.desk!==m.desk||
+                officeProof.deskId!==m.deskId||officeProof.communication!==m.communication||officeProof.nonceOffice!==m.nonceOffice||
+                officeProof.nonceDesk!==nonceDesk||!await crypto.subtle.verify('Ed25519',officeKey,decodeSignature(officeProof.proof),transcript('office'))||
+                !currentAttempt())throw Error('Pinned Office key possession proof failed');
+            const delivery={office:m.office,desk:m.desk,communication:m.communication};
+            if(typeof desk.activateCommunication!=='function')throw Error('Desk owner activation guard unavailable');
+            attempt.committing=true;
+            await desk.activateCommunication(delivery,{expectedRelationshipRevision:attempt.revision,validateCurrent:currentAttempt,publish(){
+                if(!currentAttempt())throw Error('Offline reconnect attempt expired before activation');
+                const binding={port,delivery,deskId:m.deskId,origin:event.origin,generation:++generation,clientId:attempt.clientId};
+                const previous=bindings.get(m.office);
+                bindings.set(m.office,binding);
+                port.onmessage=async received=>{
+                    const value=received.data;
+                    if(typeof value?.type==='string'&&value.type.startsWith('pde.desk.admin.')){
+                        if(value.type==='pde.desk.admin.launch')armLaunch(binding,value);else await receiveAdmin(binding,value);return;
+                    }
+                    if(closed||bindings.get(m.office)!==binding||typeof value?.id!=='string'||typeof value.content!=='string')return;
+                    try {const content=await desk.receive(value.content,delivery);if(content!==undefined&&bindings.get(m.office)===binding)port.postMessage({id:value.id,content});}
+                    catch {if(bindings.get(m.office)===binding)port.postMessage({id:value.id,error:'Desk request could not be completed'});}
+                };
+                try {port.postMessage({type:'pde.reconnect.ready',v:1,...common});}
+                catch(error){if(previous)bindings.set(m.office,previous);else bindings.delete(m.office);throw error;}
+                if(previous){dropLaunches(m.office);onBindingClose({delivery:previous.delivery,clientId:previous.clientId});
+                    notifyOfficeOfClosedChannel(previous);previous.port.close();}
+                onBindingOpen({delivery,clientId:binding.clientId});
+            }});
+        } catch {
+            try{port.close();}catch{}
+        } finally {if(attempts.get(m.office)===attempt)attempts.delete(m.office);}
+    };
+
     const accept = async (/** @type {MessageEvent} */ event) => {
         const m = event.data;
+        if(m?.type==='pde.reconnect'){await acceptReconnect(event,m);return;}
         if (closed || event.source !== windowObject.parent || !trustedOfficeOrigins.includes(event.origin) ||
             m?.type !== 'pde.attach' || !uuid(m.office) || !/^[a-z][a-z0-9_]{0,31}$/.test(m.desk) ||
             !uuid(m.deskId) || !uuid(m.communication) || !uuid(m.nonceOffice) || m.v!==undefined&&m.v!==1&&m.v!==2) {
@@ -546,7 +630,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             notifyOfficeOfClosedChannel({port,delivery,deskId:desk.deskId});port.close();}
         bindings.clear(); for (const attempt of attempts.values()) {
             attempt.cancelProof?.(Error('Desk document closed'));
-            try {attempt.port.postMessage({type:'pde.attach.refused'});} catch {}
+            if(attempt.protocol!=='reconnect')try {attempt.port.postMessage({type:'pde.attach.refused'});} catch {}
             attempt.port.close();
         }
         attempts.clear();

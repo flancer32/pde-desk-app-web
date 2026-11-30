@@ -19,12 +19,18 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
     const attachments = prior ? [prior] : [], gates=[...initialGates],gateOrigins=[...initialGateOrigins],attachmentHistory=[...initialAttachmentHistory],gateHistory=[...initialGateHistory],trustCalls=[],
         consumers=[{office:prior?.office??'11111111-1111-4111-8111-111111111111',desk:'echo',permissions:['read'],removed:false,detached:false}];
     const windowObject = {parent,location:{origin:'https://desk.test'},addEventListener(type,fn) {listeners.set(type,fn);}, removeEventListener(type,fn){if(listeners.get(type)===fn)listeners.delete(type);}};
-    const desk = {deskId:'11111111-1111-4111-8111-222222222222', snapshot:()=>({attachments,gates,gateOrigins,attachmentHistory,gateHistory,consumers,attachmentRevision}),
+    const desk = {deskId:'11111111-1111-4111-8111-222222222222', snapshot:()=>({historyMode:'complete',attachments,gates,gateOrigins,attachmentHistory,gateHistory,consumers,attachmentRevision}),
         async attach(input) {events.push(input); attachments.push(input);},
         async bindOfficeKey(office, publicJwk) {events.push({bindOfficeKey:office,publicJwk}); attachments[0].officePublicJwk=publicJwk; return attachments[0].relationshipRevision ?? 0;},
         async trustGate(publicJwk,options) {const gate=await wire.thumbprint(publicJwk);trustCalls.push({publicJwk,options});const hook=trustGateHook?.({publicJwk,options});if(hook)await hook;
             if(options?.validateCurrent && options.validateCurrent()!==true) throw Error('stale trust approval');
             gates.push({gate});gateOrigins.push({origin:options.origin,gate});return gate;},
+        activateCommunication(delivery,{expectedRelationshipRevision,validateCurrent,publish}) {
+            const current=attachments.find(item=>item.office===delivery.office),history=attachmentHistory.filter(item=>item.office===delivery.office).at(-1);
+            if(!current||current.desk!==delivery.desk||current.relationshipRevision!==expectedRelationshipRevision||history?.state!=='active'||
+                history.desk!==delivery.desk||validateCurrent?.()!==true)throw Error('saved Desk attachment changed');
+            const result=publish();deliveries.push(delivery);return result;
+        },
         openCommunication(d) {deliveries.push(d);}, closeCommunication(){},
         async receive(compact) {received.push(compact); if(compact==='bad') throw Error('invalid'); return 'signed-result';}};
     const bridge=installOfficeBridge({desk,identity,wire:wireService,crypto:cryptoObject,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve,logger});
@@ -146,9 +152,10 @@ test('saved reconnect requires the exact surviving Desk attachment and Gate pin'
 
 test('offline pde.reconnect v1 challenges only the exact saved Office pin and leaves authority unchanged',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
-        prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',officePublicJwk:office.publicJwk,
+        prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',origin:'https://office.test',officePublicJwk:office.publicJwk,
             relationshipRevision:7},
         subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
+            initialAttachmentHistory:[{office:prior.office,desk:'echo',generation:7,state:'active'}],
             approve:async()=>{assert.fail('offline reconnect must not prompt');},
             initialGates:[],initialGateOrigins:[]}),
         beforeAttachments=structuredClone(subject.attachments),beforeGates=structuredClone(subject.gates),beforeGateOrigins=structuredClone(subject.gateOrigins),
@@ -209,8 +216,9 @@ test('offline reconnect refuses missing and durably revoked Desk records without
 
 test('offline reconnect refuses a Desk A-to-B-to-A revision change after proof and cannot replay the stale proof',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
-        prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',officePublicJwk:office.publicJwk,relationshipRevision:7},
+        prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',origin:'https://office.test',officePublicJwk:office.publicJwk,relationshipRevision:7},
         subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
+            initialAttachmentHistory:[{office:prior.office,desk:'echo',generation:7,state:'active'}],
             approve:async()=>{assert.fail('offline reconnect cannot ask for approval');}}),
         communication=crypto.randomUUID(),nonceOffice=crypto.randomUUID();
     subject.receive({...subject.event,ports:[subject.port],data:{type:'pde.reconnect',v:1,office:prior.office,desk:'echo',deskId:subject.desk.deskId,
