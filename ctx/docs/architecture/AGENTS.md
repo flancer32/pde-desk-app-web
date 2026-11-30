@@ -10,7 +10,12 @@ Defines the architecture documentation level. Documents at this level describe s
 
 ## Level Map
 
+- `url-allocation.md` — application URL and delivery allocations.
+
+- `dem-transitions.md` — application-owned storage model transitions.
+
 - `AGENTS.md` — level definition and local routing.
+- `browser-composition.md` — first-party browser Desk composition and delivery.
 - `decisions.md` — durable architectural decisions.
 - `integration.md` — package integrations and contracts.
 - `overview.md` — package architecture and ownership boundaries.
