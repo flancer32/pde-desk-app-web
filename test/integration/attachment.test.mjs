@@ -384,7 +384,10 @@ test('Desk arms one Office launch and sends its identity only over the exact-ori
     const viewMessages=[],viewPort={postMessage(value){viewMessages.push(value);},start(){},close(){this.closed=true;}};
     subject.receive({source:{},origin:'https://attacker.test',runtimeClientId:'origin-client',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
     assert.equal(viewMessages.length,0);
-    subject.receive({source:{},origin:'https://desk.test',runtimeClientId:'other-client',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
+    const wrongClientPort={...viewPort,closed:false};
+    subject.receive({source:{},origin:'https://desk.test',runtimeClientId:'other-client',ports:[wrongClientPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
+    assert.equal(wrongClientPort.closed,true,'a sibling Desk runtime client cannot claim the Office-bound launch');
+    subject.receive({source:{},origin:'https://desk.test',runtimeClientId:'origin-client',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
     for (let i=0;i<100 && !viewMessages.length;i++) await new Promise(resolve=>setTimeout(resolve,2));
     assert.equal(viewMessages[0]?.type,'pde.desk.view.ready');
     const ready=viewMessages[0],key=await crypto.subtle.importKey('jwk',ready.publicJwk,'Ed25519',false,['verify']);

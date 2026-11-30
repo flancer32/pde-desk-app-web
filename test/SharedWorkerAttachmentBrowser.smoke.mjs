@@ -132,59 +132,36 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         const [{createWire},{createOffice},{default:Browser}]=await Promise.all([import('/Wire.mjs'),import('/Office.mjs'),import('/Browser.mjs')]);
         const wire=createWire({crypto}),officeFactory=createOffice({wire});
         const browser=Browser({createOffice:officeFactory,persistence:{},logger:{}});
-        const channels=[],offices=[],officeIdentities=[];
+        const channels=[],offices=[],officeIdentities=[],gateIdentity=await wire.createIdentity(),account=crypto.randomUUID(),
+          gate=await wire.thumbprint(gateIdentity.publicJwk);
+        const fetchPublisherEvidence=(officeId,deskId)=>async({attempt})=>{
+          const challengeId=crypto.randomUUID(),nonceBytes=crypto.getRandomValues(new Uint8Array(32)),
+            nonce=btoa(String.fromCharCode(...nonceBytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,''),
+            issuedAt=Date.now(),expiresAt=issuedAt+30000,publicJwk={kty:'OKP',crv:'Ed25519',x:gateIdentity.publicJwk.x},
+            transcript=new TextEncoder().encode(JSON.stringify(['pde.gate.desk-trust.v1',challengeId,location.origin,gate,account,officeId,deskId,attempt,nonce,issuedAt,expiresAt])),
+            signature=btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('Ed25519',gateIdentity.privateKey,transcript))))
+              .replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+          return {identity:{id:gate,publicJwk},proof:{purpose:'desk-trust-v1',challengeId,origin:location.origin,gate,account,officeId,
+            deskId,attempt,nonce,issuedAt,expiresAt,publicJwk,signature}};
+        };
         for(let index=0;index<frames.length;index++){
-          const identity=await wire.createIdentity(),records=[],office=officeFactory({identity,officeId:crypto.randomUUID(),attachmentRepository:{async list(){return {records};},async create({record}){records.push(record);return {record};},async delete(){records.length=0;}},restoredAttachments:[]});
+          const identity=await wire.createIdentity(),records=[],officeId=crypto.randomUUID(),office=officeFactory({identity,officeId,attachmentRepository:{async list(){return {records};},async create({record}){records.push(record);return {record};},async delete(){records.length=0;}},restoredAttachments:[]});
           offices.push(office);officeIdentities.push(identity);
-          channels.push(await browser.attachFrame({office,identity,frame:frames[index],origin:'${deskOrigin}',desk:'echo',deskId:deskIds[index],label:'Worker smoke '+index,wire,approveDesk:async()=>true,approvalTimeoutMs:7000}));
+          channels.push(await browser.attachFrame({office,identity,frame:frames[index],origin:'${deskOrigin}',desk:'echo',deskId:deskIds[index],label:'Worker smoke '+index,
+            wire,gate,account,nonceOffice:crypto.randomUUID(),fetchPublisherEvidence:fetchPublisherEvidence(officeId,deskIds[index]),requireF7v2:true,approvalTimeoutMs:7000}));
         }
         channels[0].close();
         channels[0]=await browser.attachFrame({office:offices[0],identity:officeIdentities[0],frame:frames[0],origin:'${deskOrigin}',desk:'echo',deskId:deskIds[0],
           label:'Worker smoke 0',wire,offlineReconnect:true,approvalTimeoutMs:7000});
         progress='production SharedWorker offline reconnect passed';
-        const gate=await wire.createIdentity(),account=crypto.randomUUID(),gateOrigin='https://gate.example.test';
-        const launchBytes=crypto.getRandomValues(new Uint8Array(32)),launch=btoa(String.fromCharCode(...launchBytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
-        const popup=window.open('about:blank','worker-smoke-gate');if(!popup)throw Error('Gate trust popup was blocked');
-        let viewLoaded=false,launchArmed=false,started=false,resolveGate;
-        const gateResult=new Promise(resolve=>{resolveGate=resolve;});
-        const startTrust=()=>{if(viewLoaded&&launchArmed&&!started){started=true;progress='Trust popup loaded and Desk launch armed; sending start';popup.postMessage({type:'pde.desk.view.start',v:1,launch},'${deskOrigin}');}};
-        window.addEventListener('message',event=>{
-          if(event.origin!== '${deskOrigin}'||event.source!==popup)return;
-          if(event.data?.type==='pde.desk.view.loaded'&&event.data.launch===launch){viewLoaded=true;progress='Desk trust popup loaded; waiting for owner launch';startTrust();return;}
-          if(event.data?.type==='worker-smoke-gate-result'){progress='Trust popup confirmed Gate';resolveGate({ok:true,status:event.data.status});return;}
-          if(event.data?.type==='worker-smoke-gate-failure'){progress='Trust popup failed: '+String(event.data.status);resolveGate({ok:false,status:event.data.status});}
-        });
-        channels[0].onAdmin(async message=>{
-          progress='Desk admin received '+String(message.type);
-          if(message.type==='pde.desk.admin.armed'&&message.launch===launch){launchArmed=true;startTrust();return;}
-          if(message.type==='pde.desk.admin.ready'&&message.launch===launch){
-            const fingerprint=await wire.thumbprint(message.publicJwk);
-            popup.postMessage({type:'pde.desk.view.match',v:1,launch,deskId:message.deskId,fingerprint},'${deskOrigin}');
-            popup.postMessage({type:'worker-smoke-start-trust'},'${deskOrigin}');return;
-          }
-          if(message.type==='pde.desk.admin.evidence.request'){
-            const issuedAt=Date.now(),expiresAt=issuedAt+30000,challengeId=crypto.randomUUID();
-            const nonceBytes=crypto.getRandomValues(new Uint8Array(32)),nonce=btoa(String.fromCharCode(...nonceBytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
-            const transcript=new TextEncoder().encode(JSON.stringify(['pde.gate.desk-trust.v1',challengeId,gateOrigin,gate.id,account,message.officeId,message.deskId,message.attempt,nonce,issuedAt,expiresAt]));
-            const signature=btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('Ed25519',gate.privateKey,transcript)))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
-            const proof={purpose:'desk-trust-v1',challengeId,origin:gateOrigin,gate:gate.id,account,officeId:message.officeId,deskId:message.deskId,attempt:message.attempt,nonce,issuedAt,expiresAt,publicJwk:gate.publicJwk,signature};
-            channels[0].sendAdmin({type:'pde.desk.admin.evidence',v:1,request:message.request,gateOrigin,identity:{id:gate.id,publicJwk:gate.publicJwk},proof});
-          }
-        });
-        const launchParams=new URLSearchParams({pdeDeskView:'1',launch,officeOrigin:location.origin,frameIndex:'0'});
-        channels[0].sendAdmin({type:'pde.desk.admin.launch',v:1,launch,expiresAt:Date.now()+60000,account});
-        progress='Owner launch sent; waiting for popup loaded/admin armed';
-        popup.location.href='${deskOrigin}/pde/settings#'+launchParams.toString();
-        const trust=await Promise.race([gateResult,new Promise((_,reject)=>setTimeout(()=>reject(Error('Gate trust flow timed out')),15000))]);
-        if(!trust.ok)throw Error('Gate trust failed: '+trust.status);
+        progress='F7 v2 Add and production SharedWorker offline reconnect passed';
         const invoke=async(index,text='MiXeD')=>{
-          const office=offices[index],delivery={gate:gate.id,account,communication:channels[index].communication};office.connect(delivery);
-          const request=wire.message('invocation.request',{gate:gate.id,account,office:office.id,consumer:crypto.randomUUID(),desk:'echo'},
+          const office=offices[index],delivery={gate,account,communication:channels[index].communication};office.connect(delivery);
+          const request=wire.message('invocation.request',{gate,account,office:office.id,consumer:crypto.randomUUID(),desk:'echo'},
             {deskId:deskIds[index],invocation:crypto.randomUUID(),operation:'call',arguments:{text}});
-          const signed=await office.receive(await wire.sign(request,gate),delivery),deskKey=office.snapshot().desks.find(item=>item.desk==='echo').publicJwk;
+          const signed=await office.receive(await wire.sign(request,gateIdentity),delivery),deskKey=office.snapshot().desks.find(item=>item.desk==='echo').publicJwk;
           return wire.correlate(await wire.verify(signed,deskKey),request).body;
         };
-        popup.close();
         const standalone=window.open('about:blank','worker-smoke-standalone');if(!standalone)throw Error('Standalone Desk tab was blocked');
         const standaloneReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Standalone view did not connect to SharedWorker')),10000);window.addEventListener('message',event=>{if(event.source!==standalone||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-ready'){clearTimeout(timer);resolve(event.data.deskId);}if(event.data?.type==='worker-smoke-fail'){clearTimeout(timer);reject(Error('Standalone Desk failed: '+event.data.kind));}});});
         standalone.location.href='${deskOrigin}/pde/settings?worker-smoke=standalone';

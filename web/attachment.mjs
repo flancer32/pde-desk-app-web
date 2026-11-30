@@ -175,7 +175,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             !exact(m,'launch,nonce,type,v') || m.v!==1 || !validToken(m.launch) || !validToken(m.nonce) ||
             event.ports?.length!==1) return true;
         const entry=launches.get(m.launch);
-        if (!entry || entry.used || entry.expiresAt<=Date.now() || bindings.get(entry.office)!==entry.binding ||
+        if (!entry || (entry.binding.clientId ?? null)!==(event.runtimeClientId ?? null) || entry.used || entry.expiresAt<=Date.now() || bindings.get(entry.office)!==entry.binding ||
             entry.binding.generation!==entry.generation || !entry.officeOrigin) {event.ports[0].close();return true;}
         entry.used=true;clearTimeout(entry.timer);entry.expiresAt=Number.MAX_SAFE_INTEGER;entry.source=event.source;entry.port=event.ports[0];
         const viewPort=entry.port;

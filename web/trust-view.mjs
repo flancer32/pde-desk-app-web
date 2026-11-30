@@ -23,6 +23,7 @@ async function thumbprint(publicJwk,cryptoObject) {
 
 /** @param {{token:string;officeOrigin:string;frameIndex:number}} launch @returns {void} */
 export function startTrustView(launch) {
+    Object.defineProperty(window,'__pdeDeskTrustLaunchContext',{value:launch,configurable:false});
     const application=document.getElementById('desk-app');
     const view=document.getElementById('desk-trust-view'), status=document.getElementById('trust-status');
     if (!application || !view || !status) throw Error('Desk trust view markup is incomplete');

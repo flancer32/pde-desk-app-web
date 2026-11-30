@@ -239,10 +239,10 @@ scope.onconnect=(/** @type {MessageEvent} */ event)=>{
                 if(pending && pending.clientId===clientId){approvals.delete(message.requestId);pending.resolve(message.approved===true);}
                 return;
             }
-            if(message?.type==='office-window-message' && message.clientId===clientId &&
+            if(message?.type==='office-window-message' && typeof clientId==='string' && message.clientId===clientId && typeof message.origin==='string' &&
                 (trustedOfficeOrigins.includes(message.origin) || message.data?.type==='pde.desk.view.hello' && message.origin===scope.location.origin)) {
                 const client=clients.get(clientId);if(client && typeof message.data?.type==='string' && ['pde.attach','pde.reconnect'].includes(message.data.type))client.trustedPresentation=true;
-                bridgeWindow?.dispatchMessage(message.data,message.origin,messageEvent.ports??[],clientId);return;
+                bridgeWindow?.dispatchMessage(message.data,message.origin,messageEvent.ports??[],clientId??undefined);return;
             }
             if(message?.type==='request' && typeof message.requestId==='string') {
                 try {const client=requireConnectedClient(clients,clientId,port);

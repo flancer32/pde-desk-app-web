@@ -70,10 +70,25 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
         });
     };
     /** @param {MessageEvent} event @param {Window} parentWindow @param {string[]} trustedOrigins */
+    const trustViewSources=new Map();
     const forwardOfficeMessage = (event,parentWindow,trustedOrigins) => {
         const message=event?.data,type=message?.type;
         const parentOffice=event?.source===parentWindow && trustedOrigins.includes(event.origin);
-        const deskTrustView=type==='pde.desk.view.hello' && event?.source!==parentWindow && event?.origin===globalThis.location?.origin;
+        let deskTrustView=false;
+        if(type==='pde.desk.view.hello'&&event?.origin===globalThis.location?.origin){
+            try {
+                /** @type {any} */ const source=event.source;
+                const launch=source?.__pdeDeskTrustLaunchContext;
+                deskTrustView=!!source&&source!==parentWindow&&source.opener===parentWindow&&launch?.token===message.launch&&
+                    typeof launch.officeOrigin==='string'&&trustedOrigins.includes(launch.officeOrigin)&&
+                    Number.isSafeInteger(launch.frameIndex)&&launch.frameIndex>=0&&parentWindow.frames?.[launch.frameIndex]===globalThis.window;
+                if(deskTrustView){
+                    const pinned=trustViewSources.get(message.launch);
+                    if(pinned&&pinned!==source)deskTrustView=false;
+                    else trustViewSources.set(message.launch,source);
+                }
+            } catch {deskTrustView=false;}
+        }
         if(closed || (!parentOffice && !deskTrustView) || type===undefined) return false;
         const fields=Object.keys(message).sort().join(',');
         const transfer=event.ports?.length ? [...event.ports] : [];

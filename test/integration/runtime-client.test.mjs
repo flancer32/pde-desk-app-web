@@ -97,20 +97,29 @@ test('attachment approval displays the Worker-computed fingerprint',async()=>{
 });
 
 
-test('Desk Runtime forwards a same-origin trust view hello only from a non-parent Window',async()=>{
-    const mock=workerMock(),prior=globalThis.location,parent={},popup={},channelPort={close(){}};
+test('Desk Runtime forwards a trust view hello only from its Office-launched popup and bound iframe',async()=>{
+    const mock=workerMock(),prior=globalThis.location,priorWindow=globalThis.window,frameWindow={},parent={frames:[frameWindow]},
+        launch='A'.repeat(43),popup={opener:parent,__pdeDeskTrustLaunchContext:{token:launch,officeOrigin:'https://office.test',frameIndex:0}},channelPort={close(){}};
     globalThis.location={origin:'https://desk.test'};
+    globalThis.window=frameWindow;
     try {
         const client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
-        const hello={type:'pde.desk.view.hello',v:1,launch:'launch-token',nonce:'nonce-token'};
-        assert.equal(client.forwardOfficeMessage({source:popup,origin:'https://desk.test',data:hello,ports:[channelPort]},parent,[]),true);
+        const hello={type:'pde.desk.view.hello',v:1,launch,nonce:'B'.repeat(43)};
+        const trustedOrigins=['https://office.test'];
+        assert.equal(client.forwardOfficeMessage({source:{},origin:'https://desk.test',data:hello,ports:[channelPort]},parent,trustedOrigins),false);
+        assert.equal(client.forwardOfficeMessage({source:{...popup,opener:{}},origin:'https://desk.test',data:hello,ports:[channelPort]},parent,trustedOrigins),false);
+        assert.equal(client.forwardOfficeMessage({source:popup,origin:'https://desk.test',data:hello,ports:[channelPort]},parent,trustedOrigins),true);
         assert.equal(mock.messages.at(-1).message.type,'office-window-message');
         assert.equal(mock.messages.at(-1).message.clientId,client.clientId);
         assert.deepEqual(mock.messages.at(-1).transfer,[channelPort]);
-        assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://desk.test',data:hello,ports:[channelPort]},parent,[]),false);
-        assert.equal(client.forwardOfficeMessage({source:popup,origin:'https://other.test',data:hello,ports:[channelPort]},parent,[]),false);
+        const replay={...popup};
+        assert.equal(client.forwardOfficeMessage({source:replay,origin:'https://desk.test',data:hello,ports:[channelPort]},parent,trustedOrigins),false,
+            'the same launch token stays pinned to its first WindowProxy');
+        assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://desk.test',data:hello,ports:[channelPort]},parent,trustedOrigins),false);
+        assert.equal(client.forwardOfficeMessage({source:popup,origin:'https://other.test',data:hello,ports:[channelPort]},parent,trustedOrigins),false);
         client.close();
     } finally {
         if(prior===undefined)delete globalThis.location;else globalThis.location=prior;
+        if(priorWindow===undefined)delete globalThis.window;else globalThis.window=priorWindow;
     }
 });
