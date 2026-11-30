@@ -19,9 +19,16 @@ export function mountPolicyEditor({container, document, operations, operationNot
     const consumerSelect = document.createElement('select');
     consumerLabel.append(consumerSelect);
     const provenance = document.createElement('dl');
+    const technicalDetails = document.createElement('details');
+    const technicalSummary = document.createElement('summary');
+    technicalSummary.textContent = 'Inspect technical relationship identifiers and Operation codes';
+    const technicalProvenance = document.createElement('dl');
+    const technicalOperations = document.createElement('ul');
+    technicalDetails.append(technicalSummary, technicalProvenance, technicalOperations);
     const currentHeading = document.createElement('h3');
     currentHeading.textContent = 'Current saved Policy';
     const currentList = document.createElement('ul');
+    currentList.className = 'pde-policy-current';
     const stagedHeading = document.createElement('h3');
     stagedHeading.textContent = 'Staged edits';
     const stagedList = document.createElement('ul');
@@ -42,7 +49,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
     save.type = 'submit';
     save.textContent = 'Confirm and save Policy';
     buttons.append(all, clear, remove, save);
-    form.append(consumerLabel, provenance, currentHeading, currentList, operationsHeading, operationList, buttons, stagedHeading, stagedList);
+    form.append(consumerLabel, provenance, technicalDetails, currentHeading, currentList, operationsHeading, operationList, buttons, stagedHeading, stagedList);
     root.append(title, status, form);
     container.append(root);
 
@@ -73,7 +80,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
         }
         for (const operation of selectedOperations) {
             const item = document.createElement('li');
-            item.textContent = `${operation.code}: ${operation.description}`;
+            item.textContent = operation.description;
             const note = operationNotes[operation.code];
             if (note) item.append(document.createTextNode(` ${note}`));
             list.append(item);
@@ -98,7 +105,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
             status.textContent = 'Edits are staged locally and have not been saved.';
             render();
         });
-        label.append(checkbox, document.createTextNode(` ${operation.code}: ${operation.description}`));
+        label.append(checkbox, document.createTextNode(` ${operation.description}`));
         const note = operationNotes[operation.code];
         if (note) label.append(document.createTextNode(` ${note}`));
         item.append(label);
@@ -108,10 +115,15 @@ export function mountPolicyEditor({container, document, operations, operationNot
     const render = () => {
         consumerSelect.replaceChildren();
         provenance.replaceChildren();
+        technicalProvenance.replaceChildren();
+        technicalOperations.replaceChildren();
         records.forEach((record, index) => {
             const option = document.createElement('option');
             option.value = String(index);
-            option.textContent = `${record.officeLabel} · ${record.context.gate} · ${record.context.account} · ${record.context.consumer}`;
+            const office = record.officeLabel && record.officeLabel !== record.context.desk
+                ? record.officeLabel : `Office relationship ${index + 1}`;
+            const consumer = record.consumerLabel || `Consumer relationship ${index + 1}`;
+            option.textContent = `${consumer} · ${office}`;
             option.selected = record === selected;
             consumerSelect.append(option);
         });
@@ -134,17 +146,30 @@ export function mountPolicyEditor({container, document, operations, operationNot
         }
         if (!selected) {
             form.hidden = records.length === 0;
+            technicalDetails.hidden = true;
             currentList.replaceChildren();
             stagedList.replaceChildren();
             return;
         }
         form.hidden = false;
-        addDetail(provenance, 'Gate', selected.context.gate);
-        addDetail(provenance, 'Account', selected.context.account);
-        addDetail(provenance, 'Consumer', selected.context.consumer);
-        addDetail(provenance, 'Office', `${selected.officeLabel} (${selected.context.office})`);
-        addDetail(provenance, 'Desk route', selected.context.desk);
-        addDetail(provenance, 'Gate OAuth activity', selected.gateOAuthStatus);
+        technicalDetails.hidden = false;
+        const selectedIndex = records.indexOf(selected);
+        const office = selected.officeLabel && selected.officeLabel !== selected.context.desk
+            ? selected.officeLabel : `Office relationship ${selectedIndex + 1}`;
+        const consumer = selected.consumerLabel || `Consumer relationship ${selectedIndex + 1}`;
+        addDetail(provenance, 'Consumer', consumer);
+        addDetail(provenance, 'Office', office);
+        addDetail(provenance, 'Gate Consent', selected.gateOAuthStatus);
+        addDetail(technicalProvenance, 'Gate', selected.context.gate);
+        addDetail(technicalProvenance, 'Account', selected.context.account);
+        addDetail(technicalProvenance, 'Consumer', selected.context.consumer);
+        addDetail(technicalProvenance, 'Office', selected.context.office);
+        addDetail(technicalProvenance, 'Desk route', selected.context.desk);
+        for (const operation of operations) {
+            const item = document.createElement('li');
+            item.textContent = `${operation.code}: ${operation.description}`;
+            technicalOperations.append(item);
+        }
         if (stateAvailable) renderCodes(selected.policy, currentList);
         else {
             const unavailable = document.createElement('li');

@@ -10,6 +10,8 @@
 #desk-trust-view button:focus-visible{outline:3px solid #147c73;outline-offset:3px}
 .pde-policy-editor{display:grid;gap:1rem;max-width:56rem}
 .pde-policy-editor [role=status]{padding:.65rem .8rem;background:#eef3f1}
+.pde-policy-editor details{margin:.25rem 0}
+.pde-policy-editor summary{min-height:2.75rem;align-content:center;color:#174e49;font-weight:650;cursor:pointer}
 .pde-policy-editor label{display:grid;gap:.35rem}
 .pde-policy-editor select{max-width:100%;padding:.55rem;font:inherit}
 .pde-policy-editor dl{display:grid;grid-template-columns:minmax(8rem,auto) 1fr;gap:.25rem 1rem}

@@ -38,6 +38,8 @@ const document = {
 };
 /** @param {Element} element @returns {Element[]} */
 const descendants = element => [element, ...element.children.flatMap(child => child instanceof Element ? descendants(child) : [])];
+/** @param {Element} element @returns {string} */
+const text = element => `${element.textContent}${element.children.map(text).join('')}`;
 
 const consumers = [
     {context:{deskId:'desk-id',gate:'gate-a',account:'account-a',consumer:'access-a',office:'office-a',desk:'desk'},
@@ -84,6 +86,41 @@ test('Policy editor defaults to saved codes and saves Select all only for the se
     await form.dispatch('submit');
     assert.deepEqual(calls, [{context:consumers[0].context, expected:['read'], codes:['read','send']}]);
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /saved by the Desk Runtime Owner/);
+});
+
+test('Policy choices and saved Operations use readable labels with technical identifiers disclosed on demand', async() => {
+    const container = new Element('main');
+    const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
+        listPolicies:() => consumers,
+        savePolicy:async input => ({status:'saved', operationCodes:[...input.codes]})});
+    await editor.ready;
+    const tree = descendants(container);
+    const select = tree.find(item => item.tag === 'select');
+    assert.ok(select);
+    assert.deepEqual(select.children.map(option => option.textContent), [
+        'Consumer relationship 1 · Office A', 'Consumer relationship 2 · Office B',
+    ]);
+    const provenance = tree.find(item => item.tag === 'dl');
+    assert.match(provenance ? text(provenance) : '', /Consumer relationship 1.*Office A/);
+    for (const identifier of ['gate-a', 'account-a', 'access-a', 'office-a', 'desk']) {
+        assert.ok(!select.children.some(option => option.textContent.includes(identifier)));
+        assert.ok(!provenance || !text(provenance).includes(identifier));
+    }
+    const currentPolicy = tree.filter(item => item.tag === 'ul')[1];
+    assert.match(currentPolicy ? text(currentPolicy) : '', /Read a record\./);
+    assert.doesNotMatch(currentPolicy ? text(currentPolicy) : '', /read:/);
+    const operationLabels = tree.filter(item => item.tag === 'label').map(text);
+    assert.ok(operationLabels.some(label => /Read a record\./.test(label)));
+    assert.doesNotMatch(operationLabels.join(' '), /(?:^|\s)(?:read|send):/);
+    const technical = tree.find(item => item.tag === 'details');
+    assert.ok(technical);
+    assert.equal(technical.attributes.open, undefined);
+    assert.match(text(technical), /gate-a/);
+    assert.match(text(technical), /account-a/);
+    assert.match(text(technical), /access-a/);
+    assert.match(text(technical), /office-a/);
+    assert.match(text(technical), /desk/);
+    assert.match(text(technical), /read: Read a record\./);
 });
 
 test('Operation selection preserves focused checkbox nodes and keyboard editing continuity', async() => {
@@ -210,7 +247,7 @@ test('persistence failure and unavailable refresh report only observed state and
     await descendants(container).find(item => item.tag === 'form')?.dispatch('submit');
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /result is unknown.*unavailable/);
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
-    assert.match(descendants(container).find(item => item.tag === 'ul')?.children[0]?.textContent ?? '', /Policy is unavailable/);
+    assert.match(descendants(container).find(item => item.className === 'pde-policy-current')?.children[0]?.textContent ?? '', /Policy is unavailable/);
     assert.equal(descendants(container).find(item => item.tag === 'button' && item.type === 'submit')?.disabled, true);
     available = true;
     await editor.refresh();

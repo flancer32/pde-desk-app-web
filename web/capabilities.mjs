@@ -116,7 +116,7 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
             savePolicy:async ({context, expected, codes}) => {
                 return saveLocalPolicy({context, expectedPolicy:expected, operationCodes:codes});
             },
-            confirmRemoval:context=>windowObject.confirm(`Remove the local Consumer relationship ${context.consumer} from this Desk? Gate may still retain its authority.`),
+            confirmRemoval:()=>windowObject.confirm('Remove the selected local Consumer relationship from this Desk? Gate may still retain its authority.'),
             removePolicy:async context=>{
                 const application=requireRuntimeOwner();
                 if(context?.deskId!==application.desk.deskId) throw Error('The selected Consumer belongs to another Desk');
