@@ -313,11 +313,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         const gateIsTrusted = (/** @type {any} */ state) => (state.gates??[]).some((/** @type {any} */ record)=>record.gate===candidate.gateId &&
             sameKey(record.publicJwk,candidate.publicJwk)) && (state.gateOrigins??[]).some((/** @type {any} */ record)=>record.origin===candidate.origin &&
             record.gate===candidate.gateId);
-        const requiresAttachmentApproval=attachmentHistory?.state==='removed',requiresGateApproval=!gateWasTrusted &&
-            (!!current || requiresAttachmentApproval || gateHistory?.state==='removed' || gateRecordKnown || gateHistoryKnown);
-        if ((requiresAttachmentApproval || requiresGateApproval) && !await approveAttachment({office:m.office,desk:m.desk,label:m.label,origin:event.origin,
-            existing:current ?? null,publicJwk:m.publicJwk,continuity:current ? 'matched' : 'first-authenticated-key',clientId:attempt.clientId,
-            ...(requiresGateApproval ? {gateId:candidate.gateId,gateOrigin:candidate.origin,gatePublicJwk:candidate.publicJwk} : {})})) throw Error('Desk/Gate trust declined');
+        const requiresAttachmentReestablishment=attachmentHistory?.state==='removed',requiresGateReestablishment=!gateWasTrusted &&
+            (gateHistory?.state==='removed' || gateRecordKnown || gateHistoryKnown);
         if (!currentAttempt()) throw Error('Attachment attempt replaced');
         const verifiedState=desk.snapshot(),verifiedCurrent=verifiedState.attachments.find((/** @type {any} */ item)=>item.office===m.office);
         if (!!verifiedCurrent!==!!current || verifiedCurrent?.relationshipRevision!==current?.relationshipRevision ||
@@ -327,7 +324,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         attempt.committing=true;
         let revision=current?.relationshipRevision??0,attachmentWasExisting=!!current?.officePublicJwk&&sameKey(current.officePublicJwk,m.publicJwk);
         if (!current) revision=await desk.attach({office:m.office,desk:m.desk,label:m.label,origin:event.origin,officePublicJwk:m.publicJwk,
-            ...(requiresAttachmentApproval ? {confirmed:true} : {}),
+            ...(requiresAttachmentReestablishment ? {confirmed:true} : {}),
             expectedAttachmentRevision:state.attachmentRevision??0,validateCurrent:currentAttempt});
         else if (!current.officePublicJwk) revision=await desk.bindOfficeKey(m.office,m.publicJwk,current.relationshipRevision??0,currentAttempt);
         if (!currentAttempt()) throw Error('Attachment attempt expired during Desk commit');
@@ -338,7 +335,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         let gate=candidate.gateId;
         if (!gateWasTrusted) {
             if (!currentAttempt()) throw Error('Attachment attempt expired before Gate trust commit');
-            gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,confirmed:gateHistory?.state==='removed' || gateRecordKnown || gateHistoryKnown,
+            gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,confirmed:requiresGateReestablishment,
                 expectedAttachment:{office:m.office,desk:m.desk,relationshipRevision:revision},expectedGateState:beforeTrust,
                 validateCurrent:currentAttempt});
             if (!currentAttempt() || gate!==candidate.gateId || !gateIsTrusted(desk.snapshot())) throw Error('Desk Gate trust commit not confirmed');

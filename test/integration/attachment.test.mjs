@@ -19,12 +19,20 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
     const attachments = prior ? [prior] : [], gates=[...initialGates],gateOrigins=[...initialGateOrigins],attachmentHistory=[...initialAttachmentHistory],gateHistory=[...initialGateHistory],trustCalls=[],
         consumers=[{office:prior?.office??'11111111-1111-4111-8111-111111111111',desk:'echo',permissions:['read'],removed:false,detached:false}];
     const windowObject = {parent,location:{origin:'https://desk.test'},addEventListener(type,fn) {listeners.set(type,fn);}, removeEventListener(type,fn){if(listeners.get(type)===fn)listeners.delete(type);}};
-    const desk = {deskId:'11111111-1111-4111-8111-222222222222', snapshot:()=>({historyMode,attachments,gates,gateOrigins,attachmentHistory,gateHistory,consumers,attachmentRevision}),
-        async attach(input) {events.push(input); attachments.push(input);},
+    const desk = {deskId:'11111111-1111-4111-8111-222222222222', snapshot:()=>({historyMode,attachments:attachments.map(({validateCurrent,...item})=>({...item})),
+        gates:structuredClone(gates),
+        gateOrigins:structuredClone(gateOrigins),attachmentHistory:structuredClone(attachmentHistory),gateHistory:structuredClone(gateHistory),
+        consumers:structuredClone(consumers),attachmentRevision}),
+        async attach(input) {events.push(input);const relationshipRevision=++attachmentRevision;attachments.push({...input,relationshipRevision});
+            attachmentHistory.push({office:input.office,desk:input.desk,generation:relationshipRevision,state:'active'});return relationshipRevision;},
         async bindOfficeKey(office, publicJwk) {events.push({bindOfficeKey:office,publicJwk}); attachments[0].officePublicJwk=publicJwk; return attachments[0].relationshipRevision ?? 0;},
         async trustGate(publicJwk,options) {const gate=await wire.thumbprint(publicJwk);trustCalls.push({publicJwk,options});const hook=trustGateHook?.({publicJwk,options});if(hook)await hook;
-            if(options?.validateCurrent && options.validateCurrent()!==true) throw Error('stale trust approval');
-            gates.push({gate});gateOrigins.push({origin:options.origin,gate});return gate;},
+            const currentGateState={gates,gateOrigins,gateHistory};
+            if(options?.expectedGateState&&JSON.stringify(currentGateState)!==JSON.stringify({gates:options.expectedGateState.gates,
+                gateOrigins:options.expectedGateState.gateOrigins,gateHistory:options.expectedGateState.gateHistory}))
+                throw Error('Desk Gate state changed before trust commit');
+            if(options?.validateCurrent && options.validateCurrent()!==true) throw Error('stale trust attempt');
+            gates.push({gate,publicJwk});gateOrigins.push({origin:options.origin,gate});return gate;},
         activateCommunication(delivery,{expectedRelationshipRevision,validateCurrent,publish}) {
             const current=attachments.find(item=>item.office===delivery.office),history=attachmentHistory.filter(item=>item.office===delivery.office).at(-1);
             if(!current||current.desk!==delivery.desk||current.relationshipRevision!==expectedRelationshipRevision||history?.state!=='active'||
@@ -333,17 +341,18 @@ test('a known revoked Office relationship requires explicit Desk approval and co
     subject.bridge.close();
 });
 
-test('F7 refuses a Person decision when Gate trust changes before the serialized commit',async()=>{
+test('F7 refuses a deliberate Add when Gate trust changes before the serialized commit',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),gateId=await wire.thumbprint(gate.publicJwk),
         prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',officePublicJwk:office.publicJwk,relationshipRevision:1};
     let subject;const logs=[];
     subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
         initialGateHistory:[{gate:gateId,origin:'https://office.test',generation:1,state:'removed'}],
         logger:{forSource(){return {error(message,data){logs.push({message,data});}}; }},
-        approve:async()=>{subject.gateHistory.push({gate:gateId,origin:'https://office.test',generation:2,state:'active'});return true;}});
+        trustGateHook:async()=>{subject.gateHistory.push({gate:gateId,origin:'https://office.test',generation:2,state:'active'});}});
     await approveF7Challenge(subject,office,gate);
     assert.equal(subject.sent.at(-1).type,'pde.attach.refused',JSON.stringify(logs));
-    assert.equal(subject.trustCalls.length,0,'a stale approval must not commit Gate trust');
+    assert.equal(subject.trustCalls.length,1,'a deliberate Add attempts Gate trust after proof');
+    assert.equal(subject.gates.length,0,'stale Gate state must not commit trust');
     assert.equal(subject.deliveries.length,0,'a stale approval must not activate a Desk channel');
     subject.bridge.close();
 });
@@ -553,6 +562,24 @@ test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate 
     } finally {bridge.close();}
 });
 
+test('deliberate Add re-establishes removed Desk and Gate history without another approval',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
+        officeId='11111111-1111-4111-8111-111111111111',deskId='11111111-1111-4111-8111-222222222222',gateId=await wire.thumbprint(gate.publicJwk),
+        logs=[],subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,
+            initialAttachmentHistory:[{office:officeId,desk:'echo',generation:3,state:'removed'}],
+            initialGateHistory:[{gate:gateId,origin:'https://office.test',generation:2,state:'removed'}],
+            logger:{forSource(){return {error(message,data){logs.push({message,data});}};}},
+            approve:async()=>{assert.fail('deliberate Add already supplies re-establishment intent');}});
+    await approveF7Challenge(subject,office,gate);
+    assert.equal(subject.sent.at(-1).type,'pde.attached',JSON.stringify({logs,events:subject.events,trustCalls:subject.trustCalls,
+        attachments:subject.attachments,gates:subject.gates,gateOrigins:subject.gateOrigins}));
+    assert.equal(subject.events[0].confirmed,true,'removed Desk attachment is deliberately re-established');
+    assert.equal(subject.trustCalls.length,1);
+    assert.equal(subject.trustCalls[0].options.confirmed,true,'removed Gate trust is deliberately re-established');
+    assert.equal(subject.deliveries.length,1);
+    subject.bridge.close();
+});
+
 test('F7 v2 rejects invalid publisher evidence before either Desk-owned commit',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),subject=setup({identity:deskIdentity,
         officePublicJwk:office.publicJwk}),account=crypto.randomUUID(),gate=await wire.createIdentity();
@@ -668,7 +695,7 @@ test('wrong or replayed Office proof and a changed pinned key grant no channel a
         officePublicJwk:office.publicJwk,relationshipRevision:1};
     const revoked=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior:removed,
         approve:async()=>{throw Error('saved attachment must not request Person approval');}});
-    await approveChallenge(revoked,office,value=>value,async()=>{revoked.desk.snapshot().attachments.splice(0,1);});
+    await approveChallenge(revoked,office,value=>value,async()=>{revoked.attachments.splice(0,1);});
     assert.equal(revoked.deliveries.length,0); assert.equal(revoked.sent.at(-1).type,'pde.attach.refused');
     revoked.bridge.close();
 
@@ -677,7 +704,8 @@ test('wrong or replayed Office proof and a changed pinned key grant no channel a
     const reapproved=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior:legacy,
         approve:async value=>(legacyApproval=value,true)});
     await approveChallenge(reapproved,office);
-    assert.equal(legacyApproval.existing,legacy);
+    assert.equal(legacyApproval.existing.office,legacy.office);
+    assert.equal(legacyApproval.existing.officePublicJwk,undefined);
     assert.equal(legacyApproval.continuity,'first-authenticated-key');
     assert.equal(reapproved.events[0].bindOfficeKey,'11111111-1111-4111-8111-111111111111');
     assert.equal(reapproved.events[0].publicJwk.x,office.publicJwk.x);
