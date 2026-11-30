@@ -78,7 +78,11 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
         const fields=Object.keys(message).sort().join(',');
         const transfer=event.ports?.length ? [...event.ports] : [];
         if(type==='pde.attach') {
-            if(!parentOffice || fields!=='communication,desk,deskId,label,nonceOffice,office,publicJwk,type' || transfer.length!==1) return false;
+            const legacy=fields==='communication,desk,deskId,label,nonceOffice,office,publicJwk,type';
+            const v2=fields==='account,communication,desk,deskId,gate,label,nonceOffice,office,publicJwk,type,v'&&message.v===2;
+            if(!parentOffice || (!legacy&&!v2) || transfer.length!==1) return false;
+        } else if(type==='pde.reconnect') {
+            if(!parentOffice || fields!=='communication,desk,deskId,nonceOffice,office,publicJwk,type,v'||message.v!==1||transfer.length!==1) return false;
         } else if(type==='pde.desk.view.hello') {
             if(!deskTrustView || fields!=='launch,nonce,type,v' || message.v!==1 || transfer.length!==1) return false;
         } else if(type==='pde.channel.close') {

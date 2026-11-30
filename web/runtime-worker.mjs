@@ -240,7 +240,7 @@ scope.onconnect=(/** @type {MessageEvent} */ event)=>{
                 return;
             }
             if(message?.type==='office-window-message' && message.clientId===clientId && trustedOfficeOrigins.includes(message.origin)) {
-                const client=clients.get(clientId);if(client && message.data?.type==='pde.attach')client.trustedPresentation=true;
+                const client=clients.get(clientId);if(client && ['pde.attach','pde.reconnect'].includes(message.data?.type))client.trustedPresentation=true;
                 bridgeWindow?.dispatchMessage(message.data,message.origin,messageEvent.ports??[],clientId);return;
             }
             if(message?.type==='request' && typeof message.requestId==='string') {

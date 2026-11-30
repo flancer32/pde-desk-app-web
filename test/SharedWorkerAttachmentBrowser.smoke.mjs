@@ -125,7 +125,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
       const result=document.querySelector('#result'),frames=[document.querySelector('#desk-a'),document.querySelector('#desk-b')],endpointEvents=[];
       window.addEventListener('message',event=>{if(event.origin==='${deskOrigin}'&&event.data?.type==='worker-smoke-endpoint')endpointEvents.push({index:frames.findIndex(frame=>frame.contentWindow===event.source),...event.data});});
       const report=async value=>{result.textContent=value;await fetch('/result',{method:'POST',headers:{'content-type':'text/plain'},body:value});};
-      try{
+      let progress='runtime startup';try{
         const waiting=new Map(frames.map((frame,index)=>[frame.contentWindow,{frame,index,resolve:null}]));
         const readyPromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Desk identity not reported by the SharedWorker client')),15000);for(const item of waiting.values())item.resolve=value=>{clearTimeout(timer);item.deskId=value; if([...waiting.values()].every(entry=>entry.deskId))resolve([...waiting.values()].map(entry=>entry.deskId));};window.addEventListener('message',event=>{if(event.origin!=='${deskOrigin}')return;const item=waiting.get(event.source);if(!item)return;if(event.data?.type==='worker-smoke-ready'){item.resolve(event.data.deskId);}if(event.data?.type==='worker-smoke-fail'){clearTimeout(timer);reject(Error('Desk startup failed: '+event.data.kind+'; '+JSON.stringify(event.data.errors)));}});});
         frames.forEach(frame=>frame.src='${deskOrigin}/pde/settings');const deskIds=await readyPromise;
@@ -138,6 +138,10 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
           offices.push(office);officeIdentities.push(identity);
           channels.push(await browser.attachFrame({office,identity,frame:frames[index],origin:'${deskOrigin}',desk:'echo',deskId:deskIds[index],label:'Worker smoke '+index,wire,approveDesk:async()=>true,approvalTimeoutMs:7000}));
         }
+        channels[0].close();
+        channels[0]=await browser.attachFrame({office:offices[0],identity:officeIdentities[0],frame:frames[0],origin:'${deskOrigin}',desk:'echo',deskId:deskIds[0],
+          label:'Worker smoke 0',wire,offlineReconnect:true,approvalTimeoutMs:7000});
+        progress='production SharedWorker offline reconnect passed';
         const gate=await wire.createIdentity(),account=crypto.randomUUID(),gateOrigin='https://gate.example.test';
         const launchBytes=crypto.getRandomValues(new Uint8Array(32)),launch=btoa(String.fromCharCode(...launchBytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
         const popup=window.open('about:blank','worker-smoke-gate');if(!popup)throw Error('Gate trust popup was blocked');
@@ -210,7 +214,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         const readyAfterRestart=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Desk did not restart after its last client reloaded')),10000);const listener=event=>{if(event.source!==frames[0].contentWindow||event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-ready')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);};window.addEventListener('message',listener);});
         frames[0].src='${deskOrigin}/pde/settings?restart='+Date.now();
         const restartedDeskId=await readyAfterRestart;if(restartedDeskId!==deskIds[0])throw Error('Desk identity changed after last-view restart: '+restartedDeskId);
-        channels[0]=await browser.attachFrame({office:offices[0],identity:officeIdentities[0],frame:frames[0],origin:'${deskOrigin}',desk:'echo',deskId:restartedDeskId,label:'Worker smoke 0',wire,approveDesk:async()=>true,approvalTimeoutMs:7000});
+        channels[0]=await browser.attachFrame({office:offices[0],identity:officeIdentities[0],frame:frames[0],origin:'${deskOrigin}',desk:'echo',deskId:restartedDeskId,label:'Worker smoke 0',wire,offlineReconnect:true,approvalTimeoutMs:7000});
         const afterClose=await invoke(0);if(afterClose.outcome!=='success'||afterClose.result?.text!=='MiXeD')throw Error('Echo execution failed after standalone/peer close and Desk restart: '+JSON.stringify(afterClose));
         const echo2Origin='https://localhost:${deskHttpsPort}', waitReady=view=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo origin did not connect to SharedWorker')),10000);const listener=event=>{if(event.source!==view||event.origin!==echo2Origin||event.data?.type!=='worker-smoke-ready')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);};window.addEventListener('message',listener);}),
           readCase=(view,origin)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo settings state was not rendered')),5000);const listener=event=>{if(event.source!==view||event.origin!==origin||event.data?.type!=='worker-smoke-case-state')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data);};window.addEventListener('message',listener);view.postMessage({type:'worker-smoke-read-case'},origin);});
@@ -239,7 +243,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         frames[0].src='${deskOrigin}/pde/settings?after-reset='+Date.now();
         const recreatedDeskId=await recreatedReady;if(recreatedDeskId===deskIds[0])throw Error('Confirmed reset retained the previous Desk identity');
         await report('PASS:two shared Desk views; distinct Echo/Echo2 identities and settings; Gate trust; upper/lower/as-is; originating Office routing/no fallback; close/restart persistence; confirmed reset and fresh identity');
-      }catch(error){await report('FAIL:'+String(error?.stack??error));}
+      }catch(error){await report('FAIL:'+progress+':'+String(error?.stack??error));}
     </script>`;
     const result=new Promise(resolve=>officeServer.on('request',(req,res)=>{
         const file=officeFiles.get((req.url??'').split('?')[0]);

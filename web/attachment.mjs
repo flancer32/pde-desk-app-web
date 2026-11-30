@@ -217,9 +217,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
     };
     /** @param {MessageEvent} event @param {any} m @param {any} port @param {any} attempt @param {()=>boolean} live */
     const acceptV2 = async (event, m, port, attempt, live) => {
-        const requestFields=m.savedReconnect===true ? 'account,communication,desk,deskId,gate,label,nonceOffice,office,publicJwk,savedReconnect,type,v' :
-            'account,communication,desk,deskId,gate,label,nonceOffice,office,publicJwk,type,v';
-        if (!exact(m,requestFields) || m.v!==2 || m.savedReconnect!==undefined&&m.savedReconnect!==true ||
+        const requestFields='account,communication,desk,deskId,gate,label,nonceOffice,office,publicJwk,type,v';
+        if (!exact(m,requestFields) || m.v!==2 ||
             !uuid(m.account) || typeof m.gate!=='string' || !m.gate || m.gate.length>256 || typeof m.label!=='string' || m.label.length>128)
             throw Error('Invalid F7 v2 request');
         const prior=desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===m.office);
@@ -310,8 +309,6 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             record.gate===candidate.gateId);
         const requiresAttachmentApproval=attachmentHistory?.state==='removed',requiresGateApproval=!gateWasTrusted &&
             (!!current || requiresAttachmentApproval || gateHistory?.state==='removed' || gateRecordKnown || gateHistoryKnown);
-        if (m.savedReconnect===true && (!current || !current.officePublicJwk || !gateWasTrusted))
-            throw Error('Saved Desk reconnect requires the existing exact attachment and Gate pin');
         if ((requiresAttachmentApproval || requiresGateApproval) && !await approveAttachment({office:m.office,desk:m.desk,label:m.label,origin:event.origin,
             existing:current ?? null,publicJwk:m.publicJwk,continuity:current ? 'matched' : 'first-authenticated-key',clientId:attempt.clientId,
             ...(requiresGateApproval ? {gateId:candidate.gateId,gateOrigin:candidate.origin,gatePublicJwk:candidate.publicJwk} : {})})) throw Error('Desk/Gate trust declined');
@@ -379,7 +376,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         const initial=desk.snapshot(),prior=initial.attachments.find((/** @type {any} */ item)=>item.office===m.office),
             history=initial.attachmentHistory.filter((/** @type {any} */ item)=>item.office===m.office)
                 .sort((/** @type {any} */ a,/** @type {any} */ b)=>b.generation-a.generation)[0];
-        if(initial.historyMode!=='complete'||!prior||prior.desk!==m.desk||prior.origin!==event.origin||m.deskId!==desk.deskId||
+        if(!prior||prior.desk!==m.desk||prior.origin!==event.origin||m.deskId!==desk.deskId||
             !Number.isSafeInteger(prior.relationshipRevision)||prior.relationshipRevision<1||!sameKey(prior.officePublicJwk,m.publicJwk)||
             history?.state!=='active'||history.desk!==m.desk){refuse();return;}
         /** @type {any} */ const attempt={port,office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication,
@@ -406,14 +403,15 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 port.onmessage=event=>{
                     if(received){failUnexpected(attempt,port,'offline reconnect proof');return;}
                     received=true;clearTimeout(timer);attempt.cancelProof=null;rejectUnexpected(attempt,port,'offline proof verification');
-                    resolve(event.data);
+                    resolve({data:event.data,ports:event.ports??[]});
                 };
                 port.onmessageerror=()=>{clearTimeout(timer);attempt.cancelProof=null;reject(Error('Offline reconnect proof unreadable'));};
             });
-            if(!currentAttempt()||!exact(officeProof,'communication,desk,deskId,nonceDesk,nonceOffice,office,proof,type,v')||
-                officeProof.type!=='pde.reconnect.proof'||officeProof.v!==1||officeProof.office!==m.office||officeProof.desk!==m.desk||
-                officeProof.deskId!==m.deskId||officeProof.communication!==m.communication||officeProof.nonceOffice!==m.nonceOffice||
-                officeProof.nonceDesk!==nonceDesk||!await crypto.subtle.verify('Ed25519',officeKey,decodeSignature(officeProof.proof),transcript('office'))||
+            const proofData=officeProof?.data;
+            if(!currentAttempt()||(officeProof?.ports?.length??0)!==0||!exact(proofData,'communication,desk,deskId,nonceDesk,nonceOffice,office,proof,type,v')||
+                proofData.type!=='pde.reconnect.proof'||proofData.v!==1||proofData.office!==m.office||proofData.desk!==m.desk||
+                proofData.deskId!==m.deskId||proofData.communication!==m.communication||proofData.nonceOffice!==m.nonceOffice||
+                proofData.nonceDesk!==nonceDesk||!await crypto.subtle.verify('Ed25519',officeKey,decodeSignature(proofData.proof),transcript('office'))||
                 !currentAttempt())throw Error('Pinned Office key possession proof failed');
             const delivery={office:m.office,desk:m.desk,communication:m.communication};
             if(typeof desk.activateCommunication!=='function')throw Error('Desk owner activation guard unavailable');

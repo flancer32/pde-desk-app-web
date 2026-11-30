@@ -62,6 +62,17 @@ test('Office messages cross only the exact trusted parent boundary and allowed m
     assert.deepEqual(forwarded.transfer,[channelPort]);
     assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://office.test',data:{...data,extra:true},ports:[channelPort]},
         parent,['https://office.test']),false);
+    const v2={type:'pde.attach',v:2,gate:'gate',account:'account',office:'office',desk:'echo',deskId:'desk',label:'Echo',
+        communication:'communication',nonceOffice:'nonce',publicJwk:{kty:'OKP',crv:'Ed25519',x:'public'}};
+    assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://office.test',data:v2,ports:[channelPort]},parent,['https://office.test']),true,
+        'the exact F7 v2 admission reaches the Desk owner');
+    assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://office.test',data:{...v2,savedReconnect:true},ports:[channelPort]},
+        parent,['https://office.test']),false,'legacy savedReconnect is not part of the closed F7 v2 schema');
+    const reconnect={type:'pde.reconnect',v:1,office:'office',desk:'echo',deskId:'desk',communication:'communication',nonceOffice:'nonce',
+        publicJwk:{kty:'OKP',crv:'Ed25519',x:'public'}};
+    assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://office.test',data:reconnect,ports:[channelPort]},parent,['https://office.test']),true,
+        'offline reconnect keeps its transferred port through the production relay');
+    assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://office.test',data:reconnect,ports:[]},parent,['https://office.test']),false);
     client.close();
 });
 
