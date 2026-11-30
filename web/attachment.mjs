@@ -135,10 +135,12 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         if (!value || typeof value.type!=='string') return;
         if (value.type==='pde.desk.admin.launch') return;
         const entry=[...launches.values()].find((/** @type {any} */ candidate)=>candidate.binding===binding && candidate.pending?.request===value.request);
-        if (value.type==='pde.desk.admin.evidence' && exact(value,'gateOrigin,identity,proof,request,type,v') && value.v===1 &&
-            entry?.binding===binding && entry.pending?.request===value.request) {
+        if (value.type==='pde.desk.admin.evidence' && entry?.binding===binding && entry.pending?.request===value.request) {
             const pending=entry.pending;
             if (pending.expiresAt<=Date.now()) {clearTimeout(pending.timer);entry.pending=null;trustError(entry,pending.request,'expired');return;}
+            if (!exact(value,'identity,proof,request,type,v') || value.v!==1) {
+                clearTimeout(pending.timer);entry.pending=null;trustError(entry,pending.request,'invalid_evidence');return;
+            }
             try {
                 const candidate=await verifyGateDeskTrustEvidence({identity:value.identity,proof:value.proof,
                     expected:{origin:entry.officeOrigin,officeId:entry.office,deskId:entry.deskId,account:entry.account,attempt:pending.attempt},wire,crypto});
