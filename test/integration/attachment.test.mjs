@@ -11,13 +11,15 @@ const transcript = (value, role) => new TextEncoder().encode(JSON.stringify(['pd
 
 function setup({identity, officePublicJwk, approve = async () => true, prior = null,logger,clientId = null,wireService=wire,
     cryptoObject=globalThis.crypto,
-    initialGates = [],initialGateOrigins = [],initialGateHistory = [],savedReconnect = false,trustGateHook = null}) {
+    initialGates = [],initialGateOrigins = [],initialGateHistory = [],initialAttachmentHistory=[],savedReconnect = false,trustGateHook = null}) {
     const listeners=new Map(),parent = {}, events = [], deliveries = [], sent = [];
     /** @type {string[]} */ const received = [];
     const officeId='11111111-1111-4111-8111-111111111111';
-    const attachments = prior ? [prior] : [], gates=[...initialGates],gateOrigins=[...initialGateOrigins],attachmentHistory=[],gateHistory=[...initialGateHistory],trustCalls=[];
+    let attachmentRevision=prior?.relationshipRevision??0,portClosed=false;
+    const attachments = prior ? [prior] : [], gates=[...initialGates],gateOrigins=[...initialGateOrigins],attachmentHistory=[...initialAttachmentHistory],gateHistory=[...initialGateHistory],trustCalls=[],
+        consumers=[{office:prior?.office??'11111111-1111-4111-8111-111111111111',desk:'echo',permissions:['read'],removed:false,detached:false}];
     const windowObject = {parent,location:{origin:'https://desk.test'},addEventListener(type,fn) {listeners.set(type,fn);}, removeEventListener(type,fn){if(listeners.get(type)===fn)listeners.delete(type);}};
-    const desk = {deskId:'11111111-1111-4111-8111-222222222222', snapshot:()=>({attachments,gates,gateOrigins,attachmentHistory,gateHistory}),
+    const desk = {deskId:'11111111-1111-4111-8111-222222222222', snapshot:()=>({attachments,gates,gateOrigins,attachmentHistory,gateHistory,consumers,attachmentRevision}),
         async attach(input) {events.push(input); attachments.push(input);},
         async bindOfficeKey(office, publicJwk) {events.push({bindOfficeKey:office,publicJwk}); attachments[0].officePublicJwk=publicJwk; return attachments[0].relationshipRevision ?? 0;},
         async trustGate(publicJwk,options) {const gate=await wire.thumbprint(publicJwk);trustCalls.push({publicJwk,options});const hook=trustGateHook?.({publicJwk,options});if(hook)await hook;
@@ -26,12 +28,13 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
         openCommunication(d) {deliveries.push(d);}, closeCommunication(){},
         async receive(compact) {received.push(compact); if(compact==='bad') throw Error('invalid'); return 'signed-result';}};
     const bridge=installOfficeBridge({desk,identity,wire:wireService,crypto:cryptoObject,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve,logger});
-    /** @type {any} */ const port={postMessage(m){sent.push(m);},start(){},close(){}};
+    /** @type {any} */ const port={onmessage:null,postMessage(m){sent.push(m);},start(){},close(){portClosed=true;}};
     const event={source:parent,origin:'https://office.test',ports:[port],runtimeClientId:clientId,data:{type:'pde.attach',office:officeId,desk:'echo',deskId:'11111111-1111-4111-8111-222222222222',
         label:'Echo',communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:officePublicJwk,
         ...(savedReconnect ? {savedReconnect:true} : {})}};
     return {bridge,desk,identity,events,deliveries,sent,received,port,event,trustCalls,attachments,attachmentHistory,gateHistory,gates,gateOrigins,
-        receive(value){listeners.get('message')?.(value);}};
+        consumers,receive(value){listeners.get('message')?.(value);},setAttachmentRevision(value){attachmentRevision=value;if(attachments[0])attachments[0].relationshipRevision=value;},
+        get portClosed(){return portClosed;}};
 }
 
 async function approveChallenge(subject, officeIdentity, edit = value => value, beforeProof = async () => {}, afterProof = async () => {}) {
@@ -139,6 +142,102 @@ test('saved reconnect requires the exact surviving Desk attachment and Gate pin'
     await approveF7Challenge(missingPin,office,gateIdentity);
     assert.equal(missingPin.sent.at(-1).type,'pde.attach.refused');assert.equal(approvals,0,'missing Gate pin must not open Person approval');
     assert.equal(missingPin.events.length,0);assert.equal(missingPin.trustCalls.length,0);missingPin.bridge.close();
+});
+
+test('offline pde.reconnect v1 challenges only the exact saved Office pin and leaves authority unchanged',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
+        prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',officePublicJwk:office.publicJwk,
+            relationshipRevision:7},
+        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
+            approve:async()=>{assert.fail('offline reconnect must not prompt');},
+            initialGates:[],initialGateOrigins:[]}),
+        beforeAttachments=structuredClone(subject.attachments),beforeGates=structuredClone(subject.gates),beforeGateOrigins=structuredClone(subject.gateOrigins),
+        beforeConsumers=structuredClone(subject.consumers),
+        communication=crypto.randomUUID(),nonceOffice=crypto.randomUUID();
+    subject.receive({...subject.event,ports:[subject.port],data:{type:'pde.reconnect',v:1,office:prior.office,desk:'echo',deskId:subject.desk.deskId,
+        communication,nonceOffice,publicJwk:office.publicJwk}});
+    await new Promise(resolve=>setTimeout(resolve,20));
+
+    assert.equal(subject.sent.at(-1)?.type,'pde.reconnect.challenge','the Desk must answer the closed offline protocol');
+    assert.deepEqual(Object.keys(subject.sent.at(-1)).sort(),
+        ['communication','desk','deskId','nonceDesk','nonceOffice','office','proof','publicJwk','type','v'].sort());
+    assert.equal(subject.sent.at(-1).v,1);
+    assert.equal(subject.sent.at(-1).publicJwk.x,deskIdentity.publicJwk.x);
+    assert.notEqual(subject.sent.at(-1).nonceDesk,nonceOffice);
+    const challenge=subject.sent.at(-1),officeOrigin='https://office.test',deskOrigin='https://desk.test',
+        officeThumbprint=await wire.thumbprint(office.publicJwk),deskThumbprint=await wire.thumbprint(deskIdentity.publicJwk),
+        tuple={office:prior.office,desk:'echo',deskId:subject.desk.deskId,communication,nonceOffice,nonceDesk:challenge.nonceDesk},
+        transcript=role=>new TextEncoder().encode(JSON.stringify(['pde.office-desk.reconnect.v1',role,officeOrigin,deskOrigin,
+            tuple.office,tuple.desk,tuple.deskId,tuple.communication,tuple.nonceOffice,tuple.nonceDesk,officeThumbprint,deskThumbprint]));
+    assert.equal(await crypto.subtle.verify('Ed25519',await crypto.subtle.importKey('jwk',deskIdentity.publicJwk,'Ed25519',false,['verify']),
+        Buffer.from(challenge.proof,'base64url'),transcript('desk')),
+    true,'the challenge proves possession of the Desk identity pinned by Office');
+    assert.equal(subject.deliveries.length,0,'the channel is not active before Office proves its pinned key');
+    const officeProof=Buffer.from(await crypto.subtle.sign('Ed25519',office.privateKey,transcript('office'))).toString('base64url');
+    subject.port.onmessage({data:{type:'pde.reconnect.proof',v:1,...tuple,proof:officeProof}});
+    await new Promise(resolve=>setTimeout(resolve,20));
+    assert.equal(subject.sent.at(-1)?.type,'pde.reconnect.ready');
+    assert.equal(subject.deliveries.length,1,'Desk activates only after verifying the pinned Office proof');
+    assert.deepEqual(subject.attachments,beforeAttachments);
+    assert.deepEqual(subject.gates,beforeGates);
+    assert.deepEqual(subject.gateOrigins,beforeGateOrigins);
+    assert.deepEqual(subject.consumers,beforeConsumers,'offline reconnect cannot change Consumer permissions');
+    assert.equal(subject.events.length,0,'reconnect cannot create or replace an attachment');
+    assert.equal(subject.trustCalls.length,0,'reconnect cannot create Gate trust');
+    assert.equal(subject.deliveries.length,1,'the verified offline channel is active without changing saved authority');
+    subject.bridge.close();
+});
+
+test('offline reconnect refuses missing and durably revoked Desk records without silently reopening them',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
+        officeId='11111111-1111-4111-8111-111111111111',deskId='11111111-1111-4111-8111-222222222222';
+    for(const history of [[],[{office:officeId,desk:'echo',generation:4,state:'removed'}]]){
+        const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,
+            initialAttachmentHistory:history,approve:async()=>{assert.fail('offline reconnect cannot prompt for re-enrollment');}}),
+            beforeConsumers=structuredClone(subject.consumers);
+        subject.receive({...subject.event,ports:[subject.port],data:{type:'pde.reconnect',v:1,office:officeId,desk:'echo',deskId,
+            communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:office.publicJwk}});
+        await new Promise(resolve=>setTimeout(resolve,20));
+        assert.equal(subject.portClosed,true,'missing or revoked owner state must close the attempt');
+        assert.equal(subject.deliveries.length,0);
+        assert.equal(subject.events.length,0);
+        assert.equal(subject.trustCalls.length,0);
+        assert.deepEqual(subject.consumers,beforeConsumers);
+        subject.bridge.close();
+    }
+});
+
+test('offline reconnect refuses a Desk A-to-B-to-A revision change after proof and cannot replay the stale proof',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
+        prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',officePublicJwk:office.publicJwk,relationshipRevision:7},
+        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
+            approve:async()=>{assert.fail('offline reconnect cannot ask for approval');}}),
+        communication=crypto.randomUUID(),nonceOffice=crypto.randomUUID();
+    subject.receive({...subject.event,ports:[subject.port],data:{type:'pde.reconnect',v:1,office:prior.office,desk:'echo',deskId:subject.desk.deskId,
+        communication,nonceOffice,publicJwk:office.publicJwk}});
+    for(let i=0;i<100&&!subject.sent.some(value=>value.type==='pde.reconnect.challenge');i++)await new Promise(resolve=>setTimeout(resolve,2));
+    const challenge=subject.sent.find(value=>value.type==='pde.reconnect.challenge');
+    assert.ok(challenge,'the reconnect exchange must reach the fresh proof stage');
+    const officeOrigin='https://office.test',deskOrigin='https://desk.test',officeThumbprint=await wire.thumbprint(office.publicJwk),
+        deskThumbprint=await wire.thumbprint(deskIdentity.publicJwk),tuple={office:prior.office,desk:'echo',deskId:subject.desk.deskId,
+            communication,nonceOffice,nonceDesk:challenge.nonceDesk},
+        transcript=new TextEncoder().encode(JSON.stringify(['pde.office-desk.reconnect.v1','office',officeOrigin,deskOrigin,
+            tuple.office,tuple.desk,tuple.deskId,tuple.communication,tuple.nonceOffice,tuple.nonceDesk,officeThumbprint,deskThumbprint])),
+        proof=Buffer.from(await crypto.subtle.sign('Ed25519',office.privateKey,transcript)).toString('base64url');
+    // Simulate removal and re-enrollment with the same IDs and key: the revision must remain non-reusable.
+    subject.setAttachmentRevision(8);
+    subject.setAttachmentRevision(9);
+    const staleMessage={type:'pde.reconnect.proof',v:1,...tuple,proof};
+    subject.port.onmessage({data:staleMessage});
+    await new Promise(resolve=>setTimeout(resolve,20));
+    assert.equal(subject.portClosed,true);
+    assert.equal(subject.deliveries.length,0);
+    assert.equal(subject.attachments[0].relationshipRevision,9,'the current A binding keeps its new non-reused revision');
+    const deliveriesAfterStaleProof=subject.deliveries.length;
+    subject.port.onmessage?.({data:staleMessage});
+    await new Promise(resolve=>setTimeout(resolve,20));
+    assert.equal(subject.deliveries.length,deliveriesAfterStaleProof,'replay after an ABA revision must not activate a channel');
+    subject.bridge.close();
 });
 
 test('F7 refuses a repeated evidence frame while publisher verification is async',async()=>{
