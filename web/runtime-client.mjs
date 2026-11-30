@@ -69,8 +69,8 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
             port.postMessage({type:'request',requestId,action,args});
         });
     };
-    /** @param {MessageEvent} event @param {Window} parentWindow @param {string[]} trustedOrigins */
     const trustViewSources=new Map();
+    /** @param {MessageEvent} event @param {Window} parentWindow @param {string[]} trustedOrigins */
     const forwardOfficeMessage = (event,parentWindow,trustedOrigins) => {
         const message=event?.data,type=message?.type;
         const parentOffice=event?.source===parentWindow && trustedOrigins.includes(event.origin);
