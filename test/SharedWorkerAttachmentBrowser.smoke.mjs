@@ -147,14 +147,15 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         const popup=window.open('about:blank','worker-smoke-gate');if(!popup)throw Error('Gate trust popup was blocked');
         let viewLoaded=false,launchArmed=false,started=false,resolveGate;
         const gateResult=new Promise(resolve=>{resolveGate=resolve;});
-        const startTrust=()=>{if(viewLoaded&&launchArmed&&!started){started=true;popup.postMessage({type:'pde.desk.view.start',v:1,launch},'${deskOrigin}');}};
+        const startTrust=()=>{if(viewLoaded&&launchArmed&&!started){started=true;progress='Trust popup loaded and Desk launch armed; sending start';popup.postMessage({type:'pde.desk.view.start',v:1,launch},'${deskOrigin}');}};
         window.addEventListener('message',event=>{
           if(event.origin!== '${deskOrigin}'||event.source!==popup)return;
-          if(event.data?.type==='pde.desk.view.loaded'&&event.data.launch===launch){viewLoaded=true;startTrust();return;}
-          if(event.data?.type==='worker-smoke-gate-result'){resolveGate({ok:true,status:event.data.status});return;}
-          if(event.data?.type==='worker-smoke-gate-failure')resolveGate({ok:false,status:event.data.status});
+          if(event.data?.type==='pde.desk.view.loaded'&&event.data.launch===launch){viewLoaded=true;progress='Desk trust popup loaded; waiting for owner launch';startTrust();return;}
+          if(event.data?.type==='worker-smoke-gate-result'){progress='Trust popup confirmed Gate';resolveGate({ok:true,status:event.data.status});return;}
+          if(event.data?.type==='worker-smoke-gate-failure'){progress='Trust popup failed: '+String(event.data.status);resolveGate({ok:false,status:event.data.status});}
         });
         channels[0].onAdmin(async message=>{
+          progress='Desk admin received '+String(message.type);
           if(message.type==='pde.desk.admin.armed'&&message.launch===launch){launchArmed=true;startTrust();return;}
           if(message.type==='pde.desk.admin.ready'&&message.launch===launch){
             const fingerprint=await wire.thumbprint(message.publicJwk);
@@ -172,6 +173,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         });
         const launchParams=new URLSearchParams({pdeDeskView:'1',launch,officeOrigin:location.origin,frameIndex:'0'});
         channels[0].sendAdmin({type:'pde.desk.admin.launch',v:1,launch,expiresAt:Date.now()+60000,account});
+        progress='Owner launch sent; waiting for popup loaded/admin armed';
         popup.location.href='${deskOrigin}/pde/settings#'+launchParams.toString();
         const trust=await Promise.race([gateResult,new Promise((_,reject)=>setTimeout(()=>reject(Error('Gate trust flow timed out')),15000))]);
         if(!trust.ok)throw Error('Gate trust failed: '+trust.status);

@@ -175,7 +175,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             !exact(m,'launch,nonce,type,v') || m.v!==1 || !validToken(m.launch) || !validToken(m.nonce) ||
             event.ports?.length!==1) return true;
         const entry=launches.get(m.launch);
-        if (!entry || (entry.binding.clientId ?? null)!==(event.runtimeClientId ?? null) || entry.used || entry.expiresAt<=Date.now() || bindings.get(entry.office)!==entry.binding ||
+        if (!entry || entry.used || entry.expiresAt<=Date.now() || bindings.get(entry.office)!==entry.binding ||
             entry.binding.generation!==entry.generation || !entry.officeOrigin) {event.ports[0].close();return true;}
         entry.used=true;clearTimeout(entry.timer);entry.expiresAt=Number.MAX_SAFE_INTEGER;entry.source=event.source;entry.port=event.ports[0];
         const viewPort=entry.port;
@@ -239,6 +239,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             attempt.cancelProof=(/** @type {Error} */ error)=>{clearTimeout(timer);reject(error);};
             port.onmessage=(/** @type {MessageEvent} */ event)=>{
                 if(received){failUnexpected(attempt,port,'publisher evidence');return;}
+                if((event.ports?.length??0)!==0){received=true;clearTimeout(timer);attempt.cancelProof=null;
+                    for(const transferred of event.ports??[])try{transferred.close();}catch{}reject(Error('Publisher evidence cannot transfer ports'));return;}
                 received=true;clearTimeout(timer);attempt.cancelProof=null;rejectUnexpected(attempt,port,'publisher verification');
                 resolve(event.data);
             };
@@ -268,6 +270,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             attempt.cancelProof=(/** @type {Error} */ error)=>{clearTimeout(timer);reject(error);};
             port.onmessage=(/** @type {MessageEvent} */ event)=>{
                 if(received){failUnexpected(attempt,port,'Office attachment proof');return;}
+                if((event.ports?.length??0)!==0){received=true;clearTimeout(timer);attempt.cancelProof=null;
+                    for(const transferred of event.ports??[])try{transferred.close();}catch{}reject(Error('Office proof cannot transfer ports'));return;}
                 received=true;clearTimeout(timer);attempt.cancelProof=null;rejectUnexpected(attempt,port,'Office proof verification');
                 resolve(event.data);
             };

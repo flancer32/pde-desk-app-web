@@ -62,7 +62,7 @@ async function approveChallenge(subject, officeIdentity, edit = value => value, 
 }
 
 /** Complete the signed F7 v2 exchange against a Desk bridge. */
-async function approveF7Challenge(subject, officeIdentity, gateIdentity, {duplicateEvidence=false} = {}) {
+async function approveF7Challenge(subject, officeIdentity, gateIdentity, {duplicateEvidence=false,evidencePorts=[],proofPorts=[]} = {}) {
     const account=crypto.randomUUID(),gate=await wire.thumbprint(gateIdentity.publicJwk),officeOrigin=subject.event.origin,event={...subject.event.data,v:2,gate,account};
     subject.receive({...subject.event,data:event});
     for(let i=0;i<100&&!subject.sent.some(value=>value.type==='pde.attach.pending');i++)await new Promise(resolve=>setTimeout(resolve,2));
@@ -75,8 +75,12 @@ async function approveF7Challenge(subject, officeIdentity, gateIdentity, {duplic
     await verifyGateDeskTrustEvidence({identity:{id:gate,publicJwk},proof:publisherProof,
         expected:{origin:officeOrigin,officeId,deskId,account,attempt:pending.attempt},wire});
     const evidenceMessage={data:{...pending,type:'pde.attach.evidence',identity:{id:gate,publicJwk},proof:publisherProof}};
-    subject.port.onmessage(evidenceMessage);
+    subject.port.onmessage({...evidenceMessage,ports:evidencePorts});
     if(duplicateEvidence) subject.port.onmessage(evidenceMessage);
+    if(evidencePorts.length){
+        for(let i=0;i<100&&!subject.sent.some(value=>value.type==='pde.attach.refused');i++)await new Promise(resolve=>setTimeout(resolve,2));
+        return;
+    }
     if(duplicateEvidence){
         for(let i=0;i<100&&!subject.sent.some(value=>value.type==='pde.attach.refused');i++)await new Promise(resolve=>setTimeout(resolve,2));
         return;
@@ -88,7 +92,7 @@ async function approveF7Challenge(subject, officeIdentity, gateIdentity, {duplic
     const challenge=subject.sent.find(value=>value.type==='pde.attach.challenge'&&value.v===2);assert.ok(challenge,subject.sent.map(value=>value.type).join(','));
     const proof=Buffer.from(await crypto.subtle.sign('Ed25519',officeIdentity.privateKey,transcriptV2('office'))).toString('base64url');
     subject.port.onmessage({data:{type:'pde.attach.proof',v:2,office:officeId,desk:event.desk,deskId,communication:pending.communication,
-        nonceOffice:pending.nonceOffice,nonceDesk:pending.nonceDesk,attempt:pending.attempt,publisherChallengeId:challengeId,publicJwk:officeIdentity.publicJwk,proof}});
+        nonceOffice:pending.nonceOffice,nonceDesk:pending.nonceDesk,attempt:pending.attempt,publisherChallengeId:challengeId,publicJwk:officeIdentity.publicJwk,proof},ports:proofPorts});
     for(let i=0;i<100&&!subject.sent.some(value=>value.type==='pde.attached'||value.type==='pde.attach.refused');i++)await new Promise(resolve=>setTimeout(resolve,2));
 }
 
@@ -139,6 +143,17 @@ test('F7 v2 rejects the retired savedReconnect request field',async()=>{
     assert.equal(subject.sent.at(-1)?.type,'pde.attach.refused');
     assert.equal(subject.events.length,0);assert.equal(subject.trustCalls.length,0);assert.equal(subject.deliveries.length,0);
     subject.bridge.close();
+});
+
+test('F7 v2 evidence and proof cannot transfer additional ports',async()=>{
+    for(const frame of ['evidence','proof']){
+        const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
+            subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,approve:async()=>true});
+        await approveF7Challenge(subject,office,gate,frame==='evidence'?{evidencePorts:[{}]}:{proofPorts:[{}]});
+        assert.equal(subject.sent.at(-1)?.type,'pde.attach.refused',`${frame} port transfer must fail closed`);
+        assert.equal(subject.events.length,0);assert.equal(subject.trustCalls.length,0);assert.equal(subject.deliveries.length,0);
+        subject.bridge.close();
+    }
 });
 
 test('offline pde.reconnect v1 challenges only the exact saved Office pin and leaves authority unchanged',async()=>{
@@ -369,16 +384,13 @@ test('Desk arms one Office launch and sends its identity only over the exact-ori
     const viewMessages=[],viewPort={postMessage(value){viewMessages.push(value);},start(){},close(){this.closed=true;}};
     subject.receive({source:{},origin:'https://attacker.test',runtimeClientId:'origin-client',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
     assert.equal(viewMessages.length,0);
-    const wrongClientPort={...viewPort,closed:false};
-    subject.receive({source:{},origin:'https://desk.test',runtimeClientId:'other-client',ports:[wrongClientPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
-    assert.equal(wrongClientPort.closed,true,'a sibling Desk view cannot claim this Office-bound launch');
-    subject.receive({source:{},origin:'https://desk.test',runtimeClientId:'origin-client',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
+    subject.receive({source:{},origin:'https://desk.test',runtimeClientId:'other-client',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
     for (let i=0;i<100 && !viewMessages.length;i++) await new Promise(resolve=>setTimeout(resolve,2));
     assert.equal(viewMessages[0]?.type,'pde.desk.view.ready');
     const ready=viewMessages[0],key=await crypto.subtle.importKey('jwk',ready.publicJwk,'Ed25519',false,['verify']);
     assert.equal(await crypto.subtle.verify('Ed25519',key,Uint8Array.from(atob(ready.proof.replaceAll('-','+').replaceAll('_','/').padEnd(88,'=')),c=>c.charCodeAt(0)),
         new TextEncoder().encode(JSON.stringify(['pde.desk.view.v1',launch,nonce,ready.deskId,'OKP','Ed25519',ready.publicJwk.x]))),true);
-    assert.equal(subject.sent.at(-1).type,'pde.desk.admin.ready');
+    assert.equal(subject.sent.at(-1).type,'pde.desk.admin.ready','an authenticated same-origin sibling view can use the live owner launch');
     subject.bridge.close();
 });
 

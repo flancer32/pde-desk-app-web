@@ -239,8 +239,9 @@ scope.onconnect=(/** @type {MessageEvent} */ event)=>{
                 if(pending && pending.clientId===clientId){approvals.delete(message.requestId);pending.resolve(message.approved===true);}
                 return;
             }
-            if(message?.type==='office-window-message' && message.clientId===clientId && trustedOfficeOrigins.includes(message.origin)) {
-                const client=clients.get(clientId);if(client && ['pde.attach','pde.reconnect'].includes(message.data?.type))client.trustedPresentation=true;
+            if(message?.type==='office-window-message' && message.clientId===clientId &&
+                (trustedOfficeOrigins.includes(message.origin) || message.data?.type==='pde.desk.view.hello' && message.origin===scope.location.origin)) {
+                const client=clients.get(clientId);if(client && typeof message.data?.type==='string' && ['pde.attach','pde.reconnect'].includes(message.data.type))client.trustedPresentation=true;
                 bridgeWindow?.dispatchMessage(message.data,message.origin,messageEvent.ports??[],clientId);return;
             }
             if(message?.type==='request' && typeof message.requestId==='string') {
