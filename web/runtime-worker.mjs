@@ -143,7 +143,7 @@ async function startRuntime(descriptors, defaultExposition) {
         onBindingClose:(/** @type {any} */ {delivery,clientId})=>{const current=endpoints.get(delivery.office);
             if(current && current.clientId===clientId && current.communication===delivery.communication)endpoints.delete(delivery.office);},
         approveAttachment:requestAttachmentApproval,
-        trustedOfficeOrigins:deskConfig.trustedOfficeOrigins,announceAvailability:false,logger});
+        trustedOfficeOrigins:deskConfig.trustedOfficeOrigins,logger});
     broadcastState();
     return currentState();
 }

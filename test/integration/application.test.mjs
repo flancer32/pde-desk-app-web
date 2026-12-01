@@ -22,7 +22,7 @@ test('DI resolves browser application composition and creates a Desk Core runtim
     container.register('Pde_Desk_Web_Browser_storage__openInstallation', async()=>({identity, state:null, save:async()=>{}, close(){storageCloses++;}}));
     container.register('Pde_Desk_Web_Browser_attachment__installOfficeBridge', /** @param {{desk:any}} input */ ({desk})=>{
         attachedDesk = desk;
-        return {announceAvailability(){}, close(){bridgeCloses++;}};
+        return {close(){bridgeCloses++;}};
     });
 
     const application = await container.get('Pde_Desk_Web_Application$');
@@ -32,7 +32,7 @@ test('DI resolves browser application composition and creates a Desk Core runtim
     assert.equal(runtime.desk, attachedDesk);
     assert.equal(runtime.desk.snapshot().version,5);
     assert.equal(typeof runtime.desk.receive, 'function');
-    assert.equal(typeof runtime.announceAvailability, 'function');
+    assert.equal('announceAvailability' in runtime, false);
     runtime.close();runtime.close();
     assert.equal(storageCloses,1);
     assert.equal(bridgeCloses,1);
@@ -41,9 +41,9 @@ test('DI resolves browser application composition and creates a Desk Core runtim
 test('clean installation holds the Web Lock through successful database deletion',async()=>{
     const wire=createWire({crypto:globalThis.crypto}),identity={...await wire.createIdentity(),deskId:crypto.randomUUID()};
     let lockReleased=false,deletionHeldLock=false;
-    const lockManager={request(_name,_options,callback){return Promise.resolve(callback({})).then(()=>{lockReleased=true;});}};
+    const lockManager={request(/** @type {string} */ _name,/** @type {any} */ _options,/** @type {(lock:any)=>any} */ callback){return Promise.resolve(callback({})).then(()=>{lockReleased=true;});}};
     const application=createDeskApplication({openInstallation:async()=>({identity,state:null,save:async()=>{},close(){}}),
-        deleteInstallation:async()=>{deletionHeldLock=!lockReleased;},installOfficeBridge:()=>({close(){},announceAvailability(){}})});
+        deleteInstallation:async()=>{deletionHeldLock=!lockReleased;},installOfficeBridge:()=>({close(){}})});
     const runtime=await application({wire,createDesk:()=>()=>({deskId:identity.deskId}),adapters:[],lockManager,
         windowObject:{navigator:{locks:lockManager}}});
     await runtime.resetDeskInstallation();
@@ -58,7 +58,7 @@ test('Desk startup refuses historical v3 state without changing or removing it',
     let saveCalls=0,bridgeStarted=false,closed=false;
     const installation={identity,state:legacy,async save(){saveCalls++;},close(){closed=true;}};
     const application=createDeskApplication({openInstallation:async()=>installation,installOfficeBridge:()=>{
-        bridgeStarted=true;return {announceAvailability(){},close(){}};
+        bridgeStarted=true;return {close(){}};
     }});
     const createDesk=await container.get('Pde_Desk_Core_Desk__createDesk');
     await assert.rejects(application({wire,createDesk,adapters:[echoAdapter],defaultExposition:['call'],storage:installation,

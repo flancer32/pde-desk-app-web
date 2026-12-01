@@ -3,30 +3,50 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {createDocumentLifecycle} from '../../web/document-lifecycle.mjs';
-import {createReadinessGate} from '../../web/readiness.mjs';
+import {createDeskReadinessResponder,createReadinessGate} from '../../web/readiness.mjs';
 
 function fakeWindow() {
-    const listeners = new Map();
-    return {
-        addEventListener(name, listener) {
+    /** @type {Map<string,Set<(event:any)=>void>>} */ const listeners = new Map();
+    /** @type {any} */ const windowObject={
+        addEventListener(/** @type {string} */ name, /** @type {(event:any)=>void} */ listener) {
             const group = listeners.get(name) ?? new Set();
             group.add(listener);
             listeners.set(name, group);
         },
-        dispatch(name, event = {}) {for (const listener of listeners.get(name) ?? []) listener(event);},
+        removeEventListener(/** @type {string} */ name, /** @type {(event:any)=>void} */ listener){listeners.get(name)?.delete(listener);},
+        dispatch(/** @type {string} */ name, /** @type {any} */ event = {}) {for (const listener of listeners.get(name) ?? []) listener(event);},
     };
+    windowObject.parent=windowObject;
+    return windowObject;
 }
 
-async function installDocumentScreen(windowObject) {
+test('inline document bootstrap captures Office readiness before delayed Desk module import',async()=>{
+    const windowObject=fakeWindow();
+    /** @type {{data:any;origin:string}[]} */ const sent=[];
+    const parent={postMessage:(/** @type {any} */ data,/** @type {string} */ origin)=>sent.push({data,origin})};
+    windowObject.parent=parent;
+    await installDocumentScreen(windowObject);
+    const request={type:'pde.desk.readiness.request',v:1,request:'R'.repeat(42)+'A'};
+    windowObject.dispatch('message',{source:parent,origin:'https://office.example',data:request});
+
+    // This is the first point at which the delayed desk.mjs module has executed.
+    const responder=createDeskReadinessResponder({windowObject,trustedOfficeOrigins:['https://office.example'],logger:{info(){}}});
+    responder.runtimeReady();responder.presentationReady();
+    assert.deepEqual(sent,[{origin:'https://office.example',data:{type:'pde.desk.readiness.response',v:1,
+        request:request.request,status:'ready',reason:null}}]);
+    responder.close();
+});
+
+async function installDocumentScreen(/** @type {any} */ windowObject) {
     const html = await readFile(new URL('../../tmpl/web/document.html', import.meta.url), 'utf8');
     const source = html.match(/<script>\s*([\s\S]*?)<\/script>/)?.[1];
     assert.ok(source, 'shared document screen script exists');
-    const elements = new Map();
+    /** @type {Map<string,any>} */ const elements = new Map();
     for (const id of ['desk-loading','desk-loading-status','desk-loading-failure','desk-app','desk-owner-view',
         'desk-trust-view','desk-presentation-failure']) {
         elements.set(id, {hidden:id !== 'desk-loading', textContent:'', focused:false, focus() {this.focused=true;}});
     }
-    const documentObject = {getElementById:id => elements.get(id) ?? null};
+    const documentObject = {getElementById:(/** @type {string} */ id) => elements.get(id) ?? null};
     const bootstrap = source.slice(0, source.indexOf("    import('/pde/desk/desk-entry.mjs')")) + '\n})();';
     vm.runInNewContext(bootstrap, {window:windowObject, document:documentObject});
     return elements;
@@ -63,7 +83,7 @@ test('BFCache restoration retires a ready Desk and reveals its focused lifecycle
 test('pagehide during pending Runtime acquisition closes the late Runtime and suppresses readiness', async() => {
     const windowObject = fakeWindow();
     const lifecycle = createDocumentLifecycle(windowObject);
-    let resolveRuntime;
+    /** @type {(runtime:any)=>void} */ let resolveRuntime=()=>{};
     let starts = 0, closes = 0, ownerReleases = 0, announcements = 0, ready = 0;
     const acquisition = lifecycle.acquire(() => {
         starts++;
@@ -91,7 +111,7 @@ test('retirement before initialization prevents Runtime start and handles initia
     const windowObject = fakeWindow();
     const lifecycle = createDocumentLifecycle(windowObject);
     let starts = 0;
-    let rejectStart;
+    /** @type {(error:Error)=>void} */ let rejectStart=()=>{};
     const pending = lifecycle.acquire(() => {
         starts++;
         return new Promise((_resolve, reject) => {rejectStart=reject;});

@@ -89,6 +89,29 @@
         failure.hidden = false;
         failure.focus?.();
     };
+    let readinessConsumer = null;
+    let earlyReadinessRequest = null;
+    const readinessMessage = event => {
+        const message = event.data;
+        if (event.source !== window.parent || event.ports?.length || !message || typeof message !== 'object' || Array.isArray(message) ||
+            message.type !== 'pde.desk.readiness.request' || Object.keys(message).sort().join(',') !== 'request,type,v' ||
+            message.v !== 1 || typeof message.request !== 'string' || !/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(message.request)) return;
+        if (readinessConsumer) readinessConsumer(event);
+        else if (!earlyReadinessRequest) earlyReadinessRequest = event;
+    };
+    if (window.parent !== window) window.addEventListener('message', readinessMessage);
+    window.__pdeDeskReadinessBootstrap = Object.freeze({
+        subscribe(listener) {
+            readinessConsumer = listener;
+            if (earlyReadinessRequest) {
+                const request = earlyReadinessRequest;
+                earlyReadinessRequest = null;
+                listener(request);
+            }
+            return () => {if (readinessConsumer === listener) readinessConsumer = null;};
+        },
+        close() {if (window.parent !== window) window.removeEventListener('message', readinessMessage);readinessConsumer = null;earlyReadinessRequest = null;},
+    });
     import('/pde/desk/desk-entry.mjs').catch(() => window.__pdeDeskFail('module'));
 })();
 </script></body></html>

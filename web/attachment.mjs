@@ -3,7 +3,7 @@ import {verifyGateDeskTrustEvidence} from './gate-trust.mjs';
 /** Attachments authenticate both browser installations before opening the Core channel. */
 /** @param {any} options */
 export function installOfficeBridge({desk, identity, wire, windowObject = window, trustedOfficeOrigins = [], approveAttachment,
-    crypto = globalThis.crypto, proofTimeoutMs = 150000, announceAvailability = true, logger,
+    crypto = globalThis.crypto, proofTimeoutMs = 150000, logger,
     onBindingOpen = () => {},onBindingClose = () => {}}) {
     if (typeof approveAttachment !== 'function' || !identity?.privateKey || identity.publicJwk?.kty !== 'OKP' ||
         identity.publicJwk?.crv !== 'Ed25519' || typeof identity.publicJwk.x !== 'string' || identity.publicJwk.d !== undefined)
@@ -618,11 +618,6 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
     };
     windowObject.addEventListener('message', listener);
     windowObject.addEventListener('pagehide',()=>dropLaunches(),{once:true});
-    const announce = () => {
-        if (windowObject.parent !== windowObject) for (const origin of trustedOfficeOrigins)
-            windowObject.parent.postMessage?.({type:'pde.desk.available'}, origin);
-    };
-    if (announceAvailability) announce();
     return {close() {
         closed = true; windowObject.removeEventListener('message', listener);
         dropLaunches();
@@ -635,6 +630,6 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             attempt.port.close();
         }
         attempts.clear();
-    }, announceAvailability:announce};
+    }};
 }
 export const __deps__ = Object.freeze({installOfficeBridge:Object.freeze({logger:'TeqFw_Log_Provider$'})});

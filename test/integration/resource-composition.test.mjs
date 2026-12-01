@@ -19,11 +19,14 @@ test('Resource composition requires its full contract and rejects malformed or d
     assert.throws(() => validateResourceComposition({adapters:[{operations:[operation]}], defaultExposition:['missing'], presentation:{mount(){}}}), /invalid Default Exposition/);
 });
 
-test('Desk validates Resource composition, connects to SharedWorker before mounting, and announces after listener setup', async() => {
+test('Desk installs parent readiness early and responds only after Runtime and Presentation initialization', async() => {
     const source = await fs.readFile(new URL('../../web/desk.mjs', import.meta.url), 'utf8');
     const startup = source.slice(source.indexOf('async function startDesk()'));
     assert.ok(startup.indexOf('validateResourceComposition(resourceApplication)') < startup.indexOf('new Container('));
     assert.ok(startup.indexOf('connectDeskRuntime(') < startup.indexOf('presentation.mount('));
-    assert.ok(startup.indexOf('connectPresentationWindow({') < startup.indexOf('readiness.mountComplete()'));
-    assert.match(startup, /createReadinessGate\(\(\)\s*=>\s*\{[\s\S]*?application\.announceAvailability\(\);[\s\S]*?window\.__pdeDeskReady/);
+    assert.ok(source.indexOf('createDeskReadinessResponder(') < source.indexOf('async function startDesk()'));
+    assert.ok(startup.indexOf('readinessResponder.runtimeReady()') < startup.indexOf('presentation.mount('));
+    assert.ok(startup.indexOf('connectPresentationWindow({') < startup.indexOf('presentationListenerReady = true'));
+    assert.match(startup, /presentationListenerReady&&resourcePresentationReady&&resourceMountComplete\)readinessResponder\.presentationReady\(\)/);
+    assert.doesNotMatch(source, /announceAvailability|pde\.desk\.available/);
 });

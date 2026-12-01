@@ -26,7 +26,7 @@ export function createDeskApplication({openInstallation, deleteInstallation, ins
         dispatchOperation:dispatch = dispatchOperation,
         onStateChanged:stateChanged = onStateChanged,
         onBindingOpen = () => {}, onBindingClose = () => {},
-        announceAvailability = true,logger}) {
+        logger}) {
         const owner=await acquireOwner(lockManager);
         /** @type {any} */ let installation;
         /** @type {any} */ let bridge;
@@ -37,10 +37,10 @@ export function createDeskApplication({openInstallation, deleteInstallation, ins
                 save:async(/** @type {any} */ state)=>{await installation.save(state);stateChanged?.(state);},allowArguments,
                 ...(dispatch ? {dispatchOperation:dispatch} : {})});
             bridge = installOfficeBridge({desk, identity:installation.identity, wire, windowObject, trustedOfficeOrigins,
-                approveAttachment, announceAvailability,onBindingOpen,onBindingClose});
+                approveAttachment,onBindingOpen,onBindingClose});
             let closed = false, resetStarted = false;
             const close = () => {if (closed) return; closed = true; bridge.close();installation.close?.();void owner.release();};
-            return Object.freeze({desk, announceAvailability:bridge.announceAvailability,
+            return Object.freeze({desk,
                 close,
                 /** @param {any} [options] */
                 async resetDeskInstallation(options) {
