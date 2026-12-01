@@ -39,10 +39,9 @@ export interface DeskWebCapabilities {
     mountPolicyEditor(input:{container:HTMLElement;document:Document;operationNotes?:Record<string,string>}):{
         ready:Promise<void>;refresh:()=>Promise<void>;
     };
-    resetPresentationChannel():boolean;
     mountResourceSettings(input:{container:HTMLElement;document:Document}):'mounted'|'failed'|'skipped';
     getAdminAvailability():{
-        trust:{available:boolean;reason:string};policy:{available:boolean;reason:string};reset:{available:boolean;reason:string};
+        trust:{available:boolean;reason:string};policy:{available:boolean;reason:string};
     };
 }
 export interface DeskWebPolicyContext {

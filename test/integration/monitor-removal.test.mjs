@@ -40,7 +40,7 @@ test('Desk bootstrap delegates application composition through bounded capabilit
     assert.doesNotMatch(startup, /querySelectorAll\('\[data-route-view\]'/);
     assert.doesNotMatch(startup, /application\.desk\.(?:trustGate|setPolicy)/);
     for (const capability of ['readLocalInstallation', 'requestOfficeAttachmentApproval', 'approveGateKey',
-        'saveLocalPolicy', 'resetPresentationChannel', 'mountResourceSettings'])
+        'saveLocalPolicy', 'mountResourceSettings'])
         assert.match(capabilities, new RegExp(`\\b${capability}\\b`));
     assert.doesNotMatch(capabilities, /privateKey|localStorage|indexedDB|commandBus/i);
 });

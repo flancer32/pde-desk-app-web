@@ -11,7 +11,6 @@ import config from './desk-config.mjs';
 const {adapters, defaultExposition, presentation} = resourceApplication;
 /** @type {any} */ let application;
 /** @type {any} */ let router;
-/** @type {any} */ let presentationWindow;
 /** @type {any} */ let applicationPresentation;
 let deskReady = false;
 let startupStage = 'loading browser components';
@@ -47,8 +46,7 @@ function remoteApplication() {
     return {desk,resetDeskInstallation(/** @type {any} */ options){return runtimeClient.resetDeskInstallation(options);}};
 }
 const capabilities = createDeskCapabilities({getLifecycle:() => dashboardLifecycle, getApplication:() => application,
-    getAdapters:() => adapters, getPresentationWindow:() => presentationWindow,
-    trustedOfficeOrigins:config.trustedOfficeOrigins, windowObject:window, presentation,
+    getAdapters:() => adapters, windowObject:window, presentation,
     getPresentation:() => applicationPresentation, settingsState:{mounted:false, mounting:false}});
 
 /** @param {string} stage @param {unknown} error */

@@ -21,7 +21,6 @@ function fixture({embedded = false, attached = false, selectedOffice = null} = {
             consumer:'consumer-id',office:'office-id',desk:'desk'},officeLabel:'Office',
         gateOAuthStatus:'unknown',policy:['call']}];},
         updateConsumerPolicy:async(context, expected, codes) => {calls.policies.push({context,expected,codes});}};
-    const presentationWindow = {documentToken:embedded ? {} : null, renewChannel:() => {calls.reset++; return true;}};
     const state = {mounted:false, mounting:false};
     const policyContext = {deskId:'desk-id',gate:'gate-id',account:'account-id',consumer:'consumer-id',office:'office-id',desk:'desk'};
     const presentation = {settings:input => {calls.settings = input; input.container.append(input.document.createElement('form'));}};
@@ -30,7 +29,7 @@ function fixture({embedded = false, attached = false, selectedOffice = null} = {
     }};
     const capabilities = createDeskCapabilities({getLifecycle:() => lifecycle, getApplication:() => application,
         getAdapters:() => [{operations:[{code:'call', definition:{document:{description:'Call', inputSchema:{type:'object'}}}}]}],
-        getPresentationWindow:() => presentationWindow, trustedOfficeOrigins:['https://office.example'], windowObject,
+        windowObject,
         presentation, getPresentation:() => ({settingsReady() {calls.settingsReady = true;}}), settingsState:state});
     return {capabilities,calls,windowObject,policyContext,setConfirmation:value => {confirmation = value;},setLifecycle:value => {lifecycle = value;}};
 }
@@ -38,7 +37,7 @@ function fixture({embedded = false, attached = false, selectedOffice = null} = {
 test('Resource receives only the bounded infrastructure capability surface', async() => {
     const {capabilities,calls,policyContext,setConfirmation} = fixture();
     assert.deepEqual(Object.keys(capabilities).sort(), ['approveGateKey','getAdminAvailability','mountResourceSettings','removeGateTrust','removeOfficeAttachment',
-        'mountPolicyEditor','readLocalInstallation','requestOfficeAttachmentApproval','resetDeskInstallation','resetPresentationChannel','saveLocalPolicy'].sort());
+        'mountPolicyEditor','readLocalInstallation','requestOfficeAttachmentApproval','resetDeskInstallation','saveLocalPolicy'].sort());
     const model = capabilities.readLocalInstallation();
     assert.equal(model.status, 'available');
     assert.equal(model.installation.id, 'desk-id');
@@ -70,7 +69,6 @@ test('Resource receives only the bounded infrastructure capability surface', asy
     assert.deepEqual(await capabilities.saveLocalPolicy({context:policyContext, expectedPolicy:['call'], operationCodes:[], operationNotes:{call:'Resource-specific note.'}}),
         {status:'saved', operationCodes:[]});
     assert.deepEqual(calls.policies, [{context:policyContext, expected:['call'], codes:[]}]);
-    assert.equal(capabilities.resetPresentationChannel(), false, 'standalone documents cannot reset a presentation channel');
     assert.deepEqual(await capabilities.resetDeskInstallation(), {status:'reset'});
     assert.equal(calls.resetDatabase, 'pde-desk');
     assert.equal(calls.closed, true);
@@ -93,19 +91,16 @@ test('Desk Runtime Owner can revoke a saved Office attachment with explicit conf
     assert.deepEqual(await capabilities.removeOfficeAttachment({office:officeId,relationshipRevision:1}), {status:'cancelled'});
     assert.deepEqual(calls.detachedOffices, [officeId]);
 });
-test('embedded Runtime Owner may administer local Policy while Gate trust remains standalone-only', async() => {
+test('embedded execution does not expose standalone administration', async() => {
     const {capabilities,calls,policyContext} = fixture({embedded:true});
     const availability = capabilities.getAdminAvailability();
     assert.equal(availability.trust.available, false);
-    assert.equal(availability.policy.available, true);
-    assert.equal(availability.reset.available, true);
+    assert.equal(availability.policy.available, false);
+    assert.equal('reset' in availability,false);
     await assert.rejects(capabilities.approveGateKey({publicJwk:{}, confirmed:true}), /Open this Desk directly/);
     await assert.rejects(capabilities.removeGateTrust({gate:'gate-id'}), /Open this Desk directly/);
-    assert.deepEqual(await capabilities.saveLocalPolicy({context:policyContext, expectedPolicy:['call'], operationCodes:[]}),
-        {status:'saved', operationCodes:[]});
-    assert.deepEqual(calls.policies.at(-1), {context:policyContext, expected:['call'], codes:[]});
-    assert.equal(capabilities.resetPresentationChannel(), true);
-    assert.equal(calls.reset, 1);
+    await assert.rejects(capabilities.saveLocalPolicy({context:policyContext, expectedPolicy:['call'], operationCodes:[]}), /Open this Desk directly/);
+    assert.deepEqual(calls.policies,[]);
     await assert.rejects(capabilities.resetDeskInstallation(), /Open this Desk directly/);
 });
 

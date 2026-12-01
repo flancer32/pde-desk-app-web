@@ -6,11 +6,11 @@ import {resolveOfficeContext} from './office-context.mjs';
 
 /**
  * Build the bounded capabilities a Resource presentation may use.
- * @param {{getLifecycle:()=>any;getApplication:()=>any;getAdapters:()=>any[];getPresentationWindow:()=>any;
- * trustedOfficeOrigins:string[];windowObject:Window;presentation:any;getPresentation:()=>any;settingsState:{mounted:boolean;mounting:boolean}}} deps
+ * @param {{getLifecycle:()=>any;getApplication:()=>any;getAdapters:()=>any[];
+ * windowObject:Window;presentation:any;getPresentation:()=>any;settingsState:{mounted:boolean;mounting:boolean}}} deps
  */
-export function createDeskCapabilities({getLifecycle, getApplication, getAdapters, getPresentationWindow,
-    trustedOfficeOrigins, windowObject, presentation, getPresentation, settingsState}) {
+export function createDeskCapabilities({getLifecycle, getApplication, getAdapters,
+    windowObject, presentation, getPresentation, settingsState}) {
     const readLocal = createDashboardReader({getLifecycle, getApplication, getAdapters});
 
     /** Request the Person's approval for a validated Office attachment candidate. @param {any} request */
@@ -88,7 +88,7 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
     /** Save one Policy only when the selected Consumer still has the expected Policy.
      * @param {{context:any;expectedPolicy:string[];operationCodes:string[]}} input */
     const saveLocalPolicy = async ({context, expectedPolicy, operationCodes}) => {
-        const application = requireRuntimeOwner();
+        const application = requireStandaloneOwner();
         if (context?.deskId !== application.desk.deskId) throw Error('The selected Policy belongs to another Desk');
         requireSelectedOffice(application,context.office);
         await application.desk.updateConsumerPolicy(context, expectedPolicy, operationCodes);
@@ -138,14 +138,6 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         });
     };
 
-    /** Reset only an eligible embedded Presentation channel. @returns {boolean} */
-    const resetPresentationChannel = () => {
-        const view = getPresentationWindow();
-        const eligible = windowObject.parent !== windowObject && view?.documentToken && trustedOfficeOrigins.length > 0;
-        if (!eligible) return false;
-        return view.renewChannel() === true;
-    };
-
     /** Mount only the Resource's declared settings integration. @param {{container:HTMLElement;document:Document}} input */
     const mountResourceSettings = ({container, document}) => renderResourceSettingsMount({
         state:settingsState,
@@ -164,8 +156,6 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         lifecycle:getLifecycle().status,
         actionsReady:true,
         standalone:windowObject.parent === windowObject,
-        presentationEligible:Boolean(windowObject.parent !== windowObject && getPresentationWindow()?.documentToken &&
-            trustedOfficeOrigins.length),
     });
 
     return Object.freeze({
@@ -177,7 +167,6 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         saveLocalPolicy,
         resetDeskInstallation,
         mountPolicyEditor,
-        resetPresentationChannel,
         mountResourceSettings,
         getAdminAvailability:adminAvailability,
     });
