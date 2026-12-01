@@ -236,14 +236,17 @@ test('offline reconnect rejects transferred ports on the post-challenge Office p
 
 test('offline reconnect refuses missing and durably revoked Desk records without silently reopening them',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
-        officeId='11111111-1111-4111-8111-111111111111',deskId='11111111-1111-4111-8111-222222222222';
+        officeId='11111111-1111-4111-8111-111111111111',deskId='11111111-1111-4111-8111-222222222222',diagnostics=[];
     for(const history of [[],[{office:officeId,desk:'echo',generation:4,state:'removed'}]]){
         const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,
-            initialAttachmentHistory:history,approve:async()=>{assert.fail('offline reconnect cannot prompt for re-enrollment');}}),
+            initialAttachmentHistory:history,logger:{forSource:()=>({info(_prefix,message){diagnostics.push(message);},error(){}})},
+            approve:async()=>{assert.fail('offline reconnect cannot prompt for re-enrollment');}}),
             beforeConsumers=structuredClone(subject.consumers);
         subject.receive({...subject.event,ports:[subject.port],data:{type:'pde.reconnect',v:1,office:officeId,desk:'echo',deskId,
             communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:office.publicJwk}});
         await new Promise(resolve=>setTimeout(resolve,20));
+        assert.ok(diagnostics.some(item=>item.component==='desk.offline-reconnect'&&item.outcome==='refused'&&
+            item.reason==='saved-attachment-mismatch'),'the Desk logs the fail-closed relationship reason without changing protocol or authority');
         assert.equal(subject.portClosed,true,'missing or revoked owner state must close the attempt');
         assert.equal(subject.deliveries.length,0);
         assert.equal(subject.events.length,0);
