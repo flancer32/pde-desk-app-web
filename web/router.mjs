@@ -10,8 +10,7 @@ const routeAt = pathname => DESK_ROUTES.includes(pathname) ? pathname : null;
 export function createDeskRouter({windowObject = window, documentObject = document, changed = () => {}} = {}) {
     if (!windowObject?.history || !windowObject?.location || !documentObject?.addEventListener || typeof changed !== 'function')
         throw Error('Invalid Desk router dependencies');
-    let route = routeAt(windowObject.location.pathname), revision = 0, lastSequence = 0, presentationGeneration = 0,
-        started = false, closed = false;
+    let route = routeAt(windowObject.location.pathname), revision = 0, started = false, closed = false;
     const scopedUrl=/** @param {string|null} path */ path=>`${path??'/'}${windowObject.location.search??''}`;
     const listeners = new Set();
     let queue = Promise.resolve();
@@ -94,34 +93,7 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         return enqueue(() => commit(destination, 'local', 'push'));
     }
 
-    /** @param {string} destination @param {{expectedRevision:number;sequence:number;bindingId?:number}} options */
-    function apply(destination, {expectedRevision, sequence, bindingId}) {
-        return enqueue(() => {
-            if (bindingId !== undefined && bindingId !== presentationGeneration)
-                return {status:'unavailable', code:'not-ready', ...snapshot()};
-            if (!Number.isSafeInteger(sequence) || sequence <= lastSequence) return {status:'rejected', code:'stale-sequence', ...snapshot()};
-            lastSequence = sequence;
-            if (expectedRevision !== revision) return {status:'rejected', code:'stale-state', ...snapshot()};
-            if (!DESK_ROUTES.includes(destination)) return {status:'rejected', code:'invalid-route', ...snapshot()};
-            return commit(destination, 'presentation', destination === route ? false : 'push');
-        });
-    }
-
-    function invalidatePresentationBinding() {
-        presentationGeneration++;
-        return presentationGeneration;
-    }
-
-    function beginPresentationBinding() {
-        const bindingId = invalidatePresentationBinding();
-        const ready = enqueue(() => {
-            if (bindingId === presentationGeneration) {lastSequence = 0; revision = 0;}
-            return bindingId;
-        });
-        return Object.freeze({bindingId, ready});
-    }
-
-    return Object.freeze({start, navigate, apply, invalidatePresentationBinding, beginPresentationBinding,
+    return Object.freeze({start, navigate,
         /** @param {(snapshot:any,source:string)=>void} listener */
         subscribe(listener) {if (typeof listener !== 'function') throw Error('Listener must be a function'); listeners.add(listener); return () => listeners.delete(listener);},
         get state() {return snapshot();},

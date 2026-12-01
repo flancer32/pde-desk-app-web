@@ -18,22 +18,18 @@ function browser(pathname = '/',search='') {
             click(event) {documentListeners.get('click')?.(event);}}};
 }
 
-test('standard routes share one History state for direct entry, presentation commands and local changes', async () => {
+test('standard routes share one History state for direct entry and local changes', async () => {
     const env = browser('/pde/connect'), observations = [];
     const router = createDeskRouter(/** @type {any} */ ({...env, changed:event => observations.push(event)}));
     assert.deepEqual(router.start(), {route:'/pde/connect', revision:0});
-    assert.deepEqual(await router.apply('/pde/monitor', {expectedRevision:0, sequence:1}),
+    assert.deepEqual(await router.navigate('/pde/monitor'),
         {status:'applied', code:'ok', route:'/pde/monitor', revision:1});
-    assert.deepEqual(await router.apply('/pde/monitor', {expectedRevision:1, sequence:2}),
+    assert.deepEqual(await router.navigate('/pde/monitor'),
         {status:'applied', code:'ok', route:'/pde/monitor', revision:1});
     assert.deepEqual(await router.navigate('/pde/settings'), {status:'applied', code:'ok', route:'/pde/settings', revision:2});
-    assert.deepEqual(await router.apply('/pde/monitor', {expectedRevision:1, sequence:3}),
-        {status:'rejected', code:'stale-state', route:'/pde/settings', revision:2});
-    assert.deepEqual(await router.apply('/pde/dashboard', {expectedRevision:2, sequence:3}),
-        {status:'rejected', code:'stale-sequence', route:'/pde/settings', revision:2});
     assert.deepEqual(env.writes, [['push','/pde/monitor'], ['push','/pde/settings']]);
-    assert.equal(observations.filter(value => value.source === 'presentation').length, 1);
-    assert.equal(observations.filter(value => value.source === 'local').length, 1);
+    assert.equal(observations.filter(value => value.source === 'local').length, 2);
+    assert.equal('apply' in router, false);
     env.location.pathname = '/pde/dashboard'; env.windowObject.pop();
     await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(router.state, {route:'/pde/dashboard', revision:3});
