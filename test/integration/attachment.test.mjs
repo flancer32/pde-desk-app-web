@@ -10,7 +10,7 @@ const transcript = (value, role) => new TextEncoder().encode(JSON.stringify(['pd
     value.desk, value.deskId, value.communication, value.nonceOffice, value.nonceDesk]));
 
 function setup({identity, officePublicJwk, approve = async () => true, prior = null,logger,clientId = null,wireService=wire,
-    cryptoObject=globalThis.crypto,
+    cryptoObject=globalThis.crypto,onBindingOpen=()=>{},onBindingClose=()=>{},postMessage,
     initialGates = [],initialGateOrigins = [],initialGateHistory = [],initialAttachmentHistory=[],historyMode='complete',trustGateHook = null}) {
     const listeners=new Map(),parent = {}, events = [], deliveries = [], sent = [];
     /** @type {string[]} */ const received = [];
@@ -48,8 +48,9 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
         },
         openCommunication(d) {deliveries.push(d);}, closeCommunication(){},
         async receive(compact) {received.push(compact); if(compact==='bad') throw Error('invalid'); return 'signed-result';}};
-    const bridge=installOfficeBridge({desk,identity,wire:wireService,crypto:cryptoObject,windowObject,trustedOfficeOrigins:['https://office.test'],approveAttachment:approve,logger});
-    /** @type {any} */ const port={onmessage:null,postMessage(m){sent.push(m);},start(){},close(){portClosed=true;}};
+    const bridge=installOfficeBridge({desk,identity,wire:wireService,crypto:cryptoObject,windowObject,trustedOfficeOrigins:['https://office.test'],
+        approveAttachment:approve,logger,onBindingOpen,onBindingClose});
+    /** @type {any} */ const port={onmessage:null,postMessage(m){postMessage?.(m);sent.push(m);},start(){},close(){portClosed=true;}};
     const event={source:parent,origin:'https://office.test',ports:[port],runtimeClientId:clientId,data:{type:'pde.attach',office:officeId,desk:'echo',deskId:'11111111-1111-4111-8111-222222222222',
         label:'Echo',communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:officePublicJwk}};
     return {bridge,desk,identity,events,deliveries,sent,received,port,event,trustCalls,attachments,attachmentHistory,gateHistory,gates,gateOrigins,
@@ -205,9 +206,9 @@ test('explicit F7 Add cannot replace a relationship pinned to another Office ori
     subject.bridge.close();
 });
 
-test('fresh F7 Add completes a residual v4 Desk record without an origin, key, revision, or history',async()=>{
+test('fresh F7 Add completes a residual v4 Desk record without an origin, key, or history',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
-        officeId='11111111-1111-4111-8111-111111111111',prior={office:officeId,desk:'echo',label:'Echo'},
+        officeId='11111111-1111-4111-8111-111111111111',prior={office:officeId,desk:'echo',label:'Echo',relationshipRevision:7},
         subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,historyMode:'legacy-unknown',
             approve:async approval=>approval.continuity==='first-authenticated-key'}),beforeConsumers=structuredClone(subject.consumers);
     await approveF7Challenge(subject,office,gate);
@@ -236,6 +237,22 @@ test('post-replacement Gate failure closes the old Desk binding before refusing 
     assert.equal(newPortClosed,true,'the failed F7 attempt is closed');
     assert.equal(subject.sent.at(-1)?.type,'pde.attach.refused');
     assert.equal(subject.deliveries.length,1,'the old channel is not published as the replacement');
+    subject.bridge.close();
+});
+
+test('failed attached confirmation rolls back the newly published Desk binding',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
+        officeId='11111111-1111-4111-8111-111111111111',prior={office:officeId,desk:'echo',label:'Echo',
+            officePublicJwk:office.publicJwk,relationshipRevision:7},opened=[],closed=[],
+        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
+            initialAttachmentHistory:[{office:officeId,desk:'echo',generation:7,state:'active'}],
+            onBindingOpen:value=>opened.push(value),onBindingClose:value=>closed.push(value),
+            postMessage:message=>{if(message.type==='pde.attached')throw Error('Office attachment port is closed');}});
+    await approveF7Challenge(subject,office,gate);
+    assert.equal(subject.sent.at(-1)?.type,'pde.attach.refused');
+    assert.equal(opened.length,1);
+    assert.equal(closed.length,1,'failed publication removes the browser endpoint binding');
+    assert.equal(subject.deliveries.length,0,'failed publication does not activate the Desk channel');
     subject.bridge.close();
 });
 

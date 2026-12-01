@@ -341,7 +341,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         if (gateStateSignature(verifiedState)!==beforeGateState) throw Error('Gate trust changed during approval');
         if (!currentAttempt()) throw Error('Attachment attempt expired before Desk commit');
         attempt.committing=true;
-        let revision=current?.relationshipRevision??0,attachmentWasExisting=false;
+        let revision=current?.relationshipRevision??0;
         if (!current) revision=await desk.attach({office:m.office,desk:m.desk,label:m.label,origin:event.origin,officePublicJwk:m.publicJwk,
             ...(requiresAttachmentReestablishment ? {confirmed:true} : {}),
             expectedAttachmentRevision:state.attachmentRevision??0,validateCurrent:currentAttempt});
@@ -365,17 +365,28 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         }
         else if (!gateIsTrusted(desk.snapshot())) throw Error('Desk Gate trust changed before channel activation');
         const delivery={office:m.office,desk:m.desk,communication:m.communication};
-        let binding;
+        /** @type {any} */ let binding;
         const previous=bindings.get(m.office);
+        const attached={type:'pde.attached',v:2,office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication,
+            nonceOffice:m.nonceOffice,nonceDesk,attempt:attemptId,publisherChallengeId:challengeId,
+            attachment:'committed',gateTrust:gateWasTrusted?'existing':'committed'};
         if(typeof desk.activateCommunication!=='function')throw Error('Desk owner activation guard unavailable');
         await desk.activateCommunication(delivery,{expectedRelationshipRevision:revision,
             validateCurrent:()=>currentAttempt()&&gateIsTrusted(desk.snapshot()),publish(){
                 if(!currentAttempt()||!gateIsTrusted(desk.snapshot()))throw Error('Attachment attempt or Gate trust changed before activation');
                 binding={port,delivery,deskId:m.deskId,origin:event.origin,generation:++generation,clientId:event.runtimeClientId??null};
                 bindings.set(m.office,binding);
+                try {
+                    onBindingOpen({delivery,clientId:binding.clientId});
+                    port.postMessage(attached);
+                } catch(error) {
+                    if(bindings.get(m.office)===binding){if(previous)bindings.set(m.office,previous);else bindings.delete(m.office);}
+                    onBindingClose({delivery,clientId:binding.clientId});
+                    throw error;
+                }
                 return true;
             }});
-        if(!currentAttempt()||!binding||bindings.get(m.office)!==binding)throw Error('Attachment attempt expired during channel activation');
+        if(!binding||bindings.get(m.office)!==binding)throw Error('Desk channel publication was not retained');
         if(previous&&previous!==binding){dropLaunches(m.office);desk.closeCommunication(previous.delivery);
             onBindingClose({delivery:previous.delivery,clientId:previous.clientId});notifyOfficeOfClosedChannel(previous);previous.port.close();}
         port.onmessage=async (/** @type {MessageEvent} */ received)=>{
@@ -387,10 +398,6 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             try {const content=await desk.receive(value.content,delivery);if(content!==undefined&&bindings.get(m.office)===binding)port.postMessage({id:value.id,content});}
             catch {if(bindings.get(m.office)===binding)port.postMessage({id:value.id,error:'Desk request could not be completed'});}
         };
-        port.postMessage({type:'pde.attached',v:2,office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication,
-            nonceOffice:m.nonceOffice,nonceDesk,attempt:attemptId,publisherChallengeId:challengeId,
-            attachment:attachmentWasExisting?'existing':'committed',gateTrust:gateWasTrusted?'existing':'committed'});
-        onBindingOpen({delivery,clientId:binding.clientId});
     };
     /** Accept only an existing owner-local attachment; this path never reads or writes Gate trust.
      * @param {MessageEvent} event @param {any} m
