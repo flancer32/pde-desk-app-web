@@ -70,7 +70,14 @@ function createBridgeWindow() {
         /** @param {any} data @param {string} origin @param {MessagePort[]} [ports] @param {string} [clientId] */
         dispatchMessage(data,origin,ports=[],clientId){
             const source=data?.type==='pde.desk.view.hello'?Object.freeze({clientId}):parent;
-            const event={data,origin,ports,source,runtimeClientId:clientId};
+            const event={data,origin,ports,source,runtimeClientId:clientId,
+                reportDiagnostic:(record)=>{
+                    const client=clients.get(clientId);
+                    if(!client||record?.component!=='desk.offline-reconnect'||typeof record.stage!=='string'||typeof record.outcome!=='string')return;
+                    const reason=typeof record.reason==='string'&&/^[a-z0-9-]{1,80}$/.test(record.reason)?record.reason:undefined;
+                    try {client.port.postMessage({type:'attachment-diagnostic',component:record.component,stage:record.stage,outcome:record.outcome,
+                        origin,...(reason?{reason}:{})});} catch {}
+                }};
             for(const listener of listeners.get('message')??[]) listener(event);
         }};
     return bridgeWindow;

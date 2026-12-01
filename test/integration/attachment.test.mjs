@@ -209,6 +209,25 @@ test('offline pde.reconnect v1 challenges only the exact saved Office pin and le
     subject.bridge.close();
 });
 
+test('offline reconnect reports an unknown saved Office origin as a bounded refusal',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),records=[],officeId='11111111-1111-4111-8111-111111111111',
+        prior={office:officeId,desk:'echo',label:'Echo',officePublicJwk:office.publicJwk,relationshipRevision:1},
+        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
+            initialAttachmentHistory:[{office:officeId,desk:'echo',generation:1,state:'active'}]});
+    const message={type:'pde.reconnect',v:1,office:officeId,desk:'echo',deskId:subject.desk.deskId,communication:crypto.randomUUID(),
+        nonceOffice:crypto.randomUUID(),publicJwk:office.publicJwk};
+    subject.receive({...subject.event,data:message,reportDiagnostic:record=>records.push(record)});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(records.map(({stage,outcome,reason})=>({stage,outcome,reason})),[
+        {stage:'request',outcome:'received',reason:undefined},
+        {stage:'request',outcome:'accepted',reason:undefined},
+        {stage:'request',outcome:'refused',reason:'saved-attachment-mismatch'},
+    ]);
+    assert.equal(subject.sent.length,0,'Desk refuses without changing its saved relationship or opening a reconnect channel');
+    assert.equal(subject.attachments[0].origin,undefined,'unknown origin remains unknown until an authorized re-establishment');
+    subject.bridge.close();
+});
+
 test('offline reconnect rejects transferred ports on the post-challenge Office proof',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
         prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',origin:'https://office.test',officePublicJwk:office.publicJwk,

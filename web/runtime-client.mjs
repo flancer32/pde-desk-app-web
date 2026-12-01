@@ -30,6 +30,14 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
             connectedState=true;notify(message.state);resolveConnected();return;
         }
         if (message?.type === 'state') {notify(message.state);return;}
+        if (message?.type === 'attachment-diagnostic') {
+            if (message.component==='desk.offline-reconnect'&&typeof message.stage==='string'&&typeof message.outcome==='string'&&
+                typeof message.origin==='string'&&(message.reason===undefined||typeof message.reason==='string')) {
+                try {console.info('[PDE Desk]',JSON.stringify({component:message.component,stage:message.stage,outcome:message.outcome,
+                    origin:message.origin,...(message.reason?{reason:message.reason}:{})}));} catch {}
+            }
+            return;
+        }
         if (message?.type === 'attachment-approval') {
             Promise.resolve().then(()=>window.confirm(`${message.gateId ? `Trust Gate ${message.gateId} at ${message.gateOrigin ?? 'unknown origin'} and attach this Desk` : `Attach this Desk`} as ${message.desk} to Office ${message.office} at ${message.origin}?\nOffice key: ${message.fingerprint}\nKey continuity: ${message.continuity}${message.gatePublicJwk ? `\nGate public key: ${JSON.stringify(message.gatePublicJwk)}` : ''}`))
                 .then(approved=>port.postMessage({type:'attachment-approval-result',requestId:message.requestId,approved}),
@@ -70,9 +78,16 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
         });
     };
     const trustViewSources=new Map();
+    /** @param {string} component @param {string} stage @param {string} outcome @param {string} origin @param {string} [reason] */
+    const reportAttachmentRelay=(component,stage,outcome,origin,reason)=>{
+        try {console.info('[PDE Desk]',JSON.stringify({component,stage,outcome,origin,...(reason?{reason}:{})}));} catch {}
+    };
     /** @param {MessageEvent} event @param {Window} parentWindow @param {string[]} trustedOrigins */
     const forwardOfficeMessage = (event,parentWindow,trustedOrigins) => {
         const message=event?.data,type=message?.type;
+        const isAttachment=type==='pde.attach'||type==='pde.reconnect';
+        const relayComponent='desk.attachment-relay';
+        if(isAttachment)reportAttachmentRelay(relayComponent,'message-received','observed',event.origin);
         const parentOffice=event?.source===parentWindow && trustedOrigins.includes(event.origin);
         let deskTrustView=false;
         if(type==='pde.desk.view.hello'&&event?.origin===globalThis.location?.origin){
@@ -89,22 +104,34 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
                 }
             } catch {deskTrustView=false;}
         }
-        if(closed || (!parentOffice && !deskTrustView) || type===undefined) return false;
+        const refuse=(reason)=>{if(isAttachment)reportAttachmentRelay(relayComponent,'message-forwarding','refused',event.origin,reason);return false;};
+        if(closed)return refuse('runtime-closed');
+        if(!parentOffice&&!deskTrustView){
+            const reason=event?.source!==parentWindow?'wrong-parent-window':!trustedOrigins.includes(event?.origin)?'untrusted-office-origin':'untrusted-source';
+            return refuse(reason);
+        }
+        if(type===undefined)return false;
         const fields=Object.keys(message).sort().join(',');
         const transfer=event.ports?.length ? [...event.ports] : [];
         if(type==='pde.attach') {
             const legacy=fields==='communication,desk,deskId,label,nonceOffice,office,publicJwk,type';
             const v2=fields==='account,communication,desk,deskId,gate,label,nonceOffice,office,publicJwk,type,v'&&message.v===2;
-            if(!parentOffice || (!legacy&&!v2) || transfer.length!==1) return false;
+            if(!parentOffice||(!legacy&&!v2))return refuse('invalid-message-shape');
+            if(transfer.length!==1)return refuse('unexpected-port-count');
         } else if(type==='pde.reconnect') {
-            if(!parentOffice || fields!=='communication,desk,deskId,nonceOffice,office,publicJwk,type,v'||message.v!==1||transfer.length!==1) return false;
+            if(!parentOffice||fields!=='communication,desk,deskId,nonceOffice,office,publicJwk,type,v'||message.v!==1)
+                return refuse('invalid-message-shape');
+            if(transfer.length!==1)return refuse('unexpected-port-count');
         } else if(type==='pde.desk.view.hello') {
             if(!deskTrustView || fields!=='launch,nonce,type,v' || message.v!==1 || transfer.length!==1) return false;
         } else if(type==='pde.channel.close') {
             if(!parentOffice || fields!=='communication,desk,deskId,office,type' || transfer.length!==0) return false;
         } else return false;
-        try {port.postMessage({type:'office-window-message',clientId,origin:event.origin,data:message},transfer);return true;}
-        catch {for(const item of transfer)item.close();return false;}
+        try {
+            port.postMessage({type:'office-window-message',clientId,origin:event.origin,data:message},transfer);
+            if(isAttachment)reportAttachmentRelay(relayComponent,'message-forwarding','forwarded',event.origin);
+            return true;
+        } catch {for(const item of transfer)item.close();return refuse('runtime-forward-failed');}
     };
     const descriptors = [];
     for (const adapter of adapters) for (const operation of adapter.operations) {

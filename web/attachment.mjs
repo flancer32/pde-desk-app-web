@@ -12,9 +12,11 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
     const bindings = new Map(), attempts = new Map(), launches = new Map();
     let closed = false, generation = 0, offlineReconnectDiagnosticCount=0;
     /** @param {string} stage @param {string} outcome @param {Record<string,unknown>} details */
-    const offlineReconnectDiagnostic=(stage,outcome,details)=>{
+    const offlineReconnectDiagnostic=(stage,outcome,details,event)=>{
         if(offlineReconnectDiagnosticCount++>=32)return;
         try {log.info('[PDE Desk]',{component:'desk.offline-reconnect',stage,outcome,...details});} catch {}
+        const reason=typeof details?.reason==='string'&&/^[a-z0-9-]{1,80}$/.test(details.reason)?details.reason:undefined;
+        try {event?.reportDiagnostic?.({component:'desk.offline-reconnect',stage,outcome,...(reason?{reason}:{})});} catch {}
     };
     /** @param {any} binding */ const notifyOfficeOfClosedChannel = binding => {
         const {office,desk,communication}=binding.delivery;
@@ -373,23 +375,31 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         const refuse=()=>{for(const transferred of event.ports??[])try{transferred.close();}catch{}};
         const ownOrigin=windowObject.location?.origin;
         let parsedOwnOrigin;
-        try {parsedOwnOrigin=new URL(ownOrigin);} catch {refuse();return;}
-        if(closed||event.source!==windowObject.parent||!trustedOfficeOrigins.includes(event.origin)||
-            event.ports?.length!==1||parsedOwnOrigin.origin!==ownOrigin||parsedOwnOrigin.protocol!=='https:'&&
-            !(parsedOwnOrigin.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(parsedOwnOrigin.hostname))||
-            !exact(m,'communication,desk,deskId,nonceOffice,office,publicJwk,type,v')||m.type!=='pde.reconnect'||m.v!==1||
-            !uuid(m.office)||!uuid(m.deskId)||!uuid(m.communication)||!uuid(m.nonceOffice)||!/^[a-z][a-z0-9_]{0,31}$/.test(m.desk)||
-            !publicEd25519(m.publicJwk)){refuse();return;}
+        const reportRefusal=reason=>{offlineReconnectDiagnostic('request','refused',{origin:event.origin,reason},event);refuse();};
+        offlineReconnectDiagnostic('request','received',{origin:event.origin},event);
+        try {parsedOwnOrigin=new URL(ownOrigin);} catch {reportRefusal('invalid-desk-origin');return;}
+        if(closed){reportRefusal('runtime-closed');return;}
+        if(event.source!==windowObject.parent){reportRefusal('wrong-parent-window');return;}
+        if(!trustedOfficeOrigins.includes(event.origin)){reportRefusal('untrusted-office-origin');return;}
+        if(parsedOwnOrigin.origin!==ownOrigin||parsedOwnOrigin.protocol!=='https:'&&
+            !(parsedOwnOrigin.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(parsedOwnOrigin.hostname)))
+            {reportRefusal('invalid-desk-origin');return;}
+        if(event.ports?.length!==1){reportRefusal('unexpected-port-count');return;}
+        if(!exact(m,'communication,desk,deskId,nonceOffice,office,publicJwk,type,v')||m.type!=='pde.reconnect'||m.v!==1)
+            {reportRefusal('invalid-message-shape');return;}
+        if(!uuid(m.office)||!uuid(m.deskId)||!uuid(m.communication)||!uuid(m.nonceOffice)||
+            !/^[a-z][a-z0-9_]{0,31}$/.test(m.desk)||!publicEd25519(m.publicJwk))
+            {reportRefusal('invalid-message-fields');return;}
         const details={origin:event.origin,office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication};
-        offlineReconnectDiagnostic('request','accepted',details);
-        if(attempts.has(m.office)){offlineReconnectDiagnostic('request','refused',{...details,reason:'attachment-busy'});refuse();return;}
+        offlineReconnectDiagnostic('request','accepted',details,event);
+        if(attempts.has(m.office)){offlineReconnectDiagnostic('request','refused',{...details,reason:'attachment-busy'},event);refuse();return;}
         const initial=desk.snapshot(),prior=initial.attachments.find((/** @type {any} */ item)=>item.office===m.office),
             history=initial.attachmentHistory.filter((/** @type {any} */ item)=>item.office===m.office)
                 .sort((/** @type {any} */ a,/** @type {any} */ b)=>b.generation-a.generation)[0];
         if(!prior||prior.desk!==m.desk||prior.origin!==event.origin||m.deskId!==desk.deskId||
             !Number.isSafeInteger(prior.relationshipRevision)||prior.relationshipRevision<1||!sameKey(prior.officePublicJwk,m.publicJwk)||
             history?.state!=='active'||history.desk!==m.desk){
-            offlineReconnectDiagnostic('request','refused',{...details,reason:'saved-attachment-mismatch'});refuse();return;
+            offlineReconnectDiagnostic('request','refused',{...details,reason:'saved-attachment-mismatch'},event);refuse();return;
         }
         /** @type {any} */ const attempt={port,office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication,
             clientId:event.runtimeClientId??null,cancelProof:null,protocolError:null,revision:prior.relationshipRevision,protocol:'reconnect'};
@@ -407,7 +417,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             const deskProof=encodeSignature(await crypto.subtle.sign('Ed25519',identity.privateKey,transcript('desk')));
             if(!currentAttempt())throw Error('Offline reconnect attempt expired or was replaced');
             port.postMessage({type:'pde.reconnect.challenge',v:1,...common,publicJwk:{kty:'OKP',crv:'Ed25519',x:identity.publicJwk.x},proof:deskProof});
-            offlineReconnectDiagnostic('challenge','sent',details);
+            offlineReconnectDiagnostic('challenge','sent',details,event);
             port.start?.();
             const officeProof=await new Promise((resolve,reject)=>{
                 const timer=setTimeout(()=>reject(Error('Offline reconnect proof timed out')),proofTimeoutMs);
@@ -426,7 +436,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 proofData.deskId!==m.deskId||proofData.communication!==m.communication||proofData.nonceOffice!==m.nonceOffice||
                 proofData.nonceDesk!==nonceDesk||!await crypto.subtle.verify('Ed25519',officeKey,decodeSignature(proofData.proof),transcript('office'))||
                 !currentAttempt())throw Error('Pinned Office key possession proof failed');
-            offlineReconnectDiagnostic('proof','accepted',details);
+            offlineReconnectDiagnostic('proof','accepted',details,event);
             const delivery={office:m.office,desk:m.desk,communication:m.communication};
             if(typeof desk.activateCommunication!=='function')throw Error('Desk owner activation guard unavailable');
             attempt.committing=true;
@@ -449,13 +459,13 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 if(previous){dropLaunches(m.office);onBindingClose({delivery:previous.delivery,clientId:previous.clientId});
                     notifyOfficeOfClosedChannel(previous);previous.port.close();}
                 onBindingOpen({delivery,clientId:binding.clientId});
-                offlineReconnectDiagnostic('channel','activated',details);
+                offlineReconnectDiagnostic('channel','activated',details,event);
             }});
         } catch(error) {
             const reason=error instanceof Error&&error.message==='Offline reconnect proof timed out'?'proof-timeout':
                 error instanceof Error&&error.message==='Pinned Office key possession proof failed'?'office-key-proof-failed':
                 error instanceof Error&&error.message==='Offline reconnect attempt expired or was replaced'?'attempt-expired':'protocol-failed';
-            offlineReconnectDiagnostic('channel','failed',{...details,reason});
+            offlineReconnectDiagnostic('channel','failed',{...details,reason},event);
             try{port.close();}catch{}
         } finally {if(attempts.get(m.office)===attempt)attempts.delete(m.office);}
     };

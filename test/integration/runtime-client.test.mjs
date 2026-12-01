@@ -76,6 +76,23 @@ test('Office messages cross only the exact trusted parent boundary and allowed m
     client.close();
 });
 
+test('Desk document console records reconnect relay and worker refusal stages without payload data',async t=>{
+    const logs=[];t.mock.method(console,'info',(...args)=>logs.push(args.map(String).join(' ')));
+    const mock=workerMock(),client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)}),parent={},port={close(){}};
+    const reconnect={type:'pde.reconnect',v:1,office:'office',desk:'echo',deskId:'desk',communication:'communication',nonceOffice:'nonce',
+        publicJwk:{kty:'OKP',crv:'Ed25519',x:'public'}};
+    assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://attacker.test',data:reconnect,ports:[port]},parent,['https://office.test']),false);
+    mock.worker.port.onmessage({data:{type:'attachment-diagnostic',component:'desk.offline-reconnect',stage:'request',outcome:'refused',
+        origin:'https://office.test',reason:'saved-attachment-mismatch'}});
+    assert.ok(logs.some(line=>line.includes('desk.attachment-relay')&&line.includes('untrusted-office-origin')),
+        'document logs why Office reconnect was rejected before SharedWorker delivery');
+    assert.ok(logs.some(line=>line.includes('desk.offline-reconnect')&&line.includes('saved-attachment-mismatch')),
+        'document receives the owner-confirmed offline reconnect refusal');
+    assert.ok(logs.every(line=>!line.includes('public')&&!line.includes('office\",')&&!line.includes('communication')),
+        'diagnostics do not include protocol payload or identity fields');
+    client.close();
+});
+
 
 test('attachment approval displays the Worker-computed fingerprint',async()=>{
     const mock=workerMock(),prompts=[];
