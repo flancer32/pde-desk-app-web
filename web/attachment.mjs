@@ -208,6 +208,16 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             clearTimeout(entry.timer);clearTimeout(entry.pending?.timer);entry.port?.close();launches.delete(key);
         }
     };
+    /** Retire an owner-confirmed prior attachment immediately after its durable replacement.
+     * @param {string} office
+     */
+    const retireBinding=office=>{
+        dropLaunches(office);
+        const previous=bindings.get(office);
+        if(!previous)return;
+        bindings.delete(office);desk.closeCommunication(previous.delivery);
+        onBindingClose({delivery:previous.delivery,clientId:previous.clientId});notifyOfficeOfClosedChannel(previous);previous.port.close();
+    };
     const windowListener=acceptViewHello;
     /** @param {any} attempt @param {MessagePort} port @param {string} stage @returns {Error} */
     const failUnexpected = (attempt,port,stage) => {
@@ -296,7 +306,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         if (!currentAttempt()) throw Error('Attachment attempt expired during proof verification');
         const state=desk.snapshot(), current=state.attachments.find((/** @type {any} */ item)=>item.office===m.office);
         if (current && (current.desk!==m.desk || (prior?.relationshipRevision??0)!==(current.relationshipRevision??0) ||
-            !sameKey(current.officePublicJwk,m.publicJwk))) throw Error('Attachment changed during proof');
+            current.officePublicJwk&&!sameKey(current.officePublicJwk,m.publicJwk))) throw Error('Attachment changed during proof');
         if (!current && prior) throw Error('Attachment removed during proof');
         const beforeTrust=desk.snapshot(),attachmentHistory=beforeTrust.attachmentHistory?.filter((/** @type {any} */ record)=>record.office===m.office)
             .sort((a,b)=>b.generation-a.generation)[0],gateHistory=beforeTrust.gateHistory?.filter((/** @type {any} */ record)=>record.gate===candidate.gateId && record.origin===candidate.origin)
@@ -324,19 +334,25 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             (gateHistory?.state==='removed' || gateRecordKnown || gateHistoryKnown);
         if (!currentAttempt()) throw Error('Attachment attempt replaced');
         const verifiedState=desk.snapshot(),verifiedCurrent=verifiedState.attachments.find((/** @type {any} */ item)=>item.office===m.office);
-        if (!!verifiedCurrent!==!!current || verifiedCurrent?.relationshipRevision!==current?.relationshipRevision ||
-            (current && !sameKey(verifiedCurrent?.officePublicJwk,current?.officePublicJwk))) throw Error('Attachment changed during approval');
+        if (!!verifiedCurrent!==!!current || (verifiedCurrent?.relationshipRevision??0)!==(current?.relationshipRevision??0) ||
+            (current && (!!verifiedCurrent?.officePublicJwk!==!!current.officePublicJwk ||
+                current.officePublicJwk&&!sameKey(verifiedCurrent.officePublicJwk,current.officePublicJwk) || verifiedCurrent.origin!==current.origin)))
+            throw Error('Attachment changed during approval');
         if (gateStateSignature(verifiedState)!==beforeGateState) throw Error('Gate trust changed during approval');
         if (!currentAttempt()) throw Error('Attachment attempt expired before Desk commit');
         attempt.committing=true;
-        let revision=current?.relationshipRevision??0,attachmentWasExisting=!!current?.officePublicJwk&&sameKey(current.officePublicJwk,m.publicJwk);
+        let revision=current?.relationshipRevision??0,attachmentWasExisting=false;
         if (!current) revision=await desk.attach({office:m.office,desk:m.desk,label:m.label,origin:event.origin,officePublicJwk:m.publicJwk,
             ...(requiresAttachmentReestablishment ? {confirmed:true} : {}),
             expectedAttachmentRevision:state.attachmentRevision??0,validateCurrent:currentAttempt});
-        else if (!current.officePublicJwk) revision=await desk.bindOfficeKey(m.office,m.publicJwk,current.relationshipRevision??0,currentAttempt);
+        else {
+            revision=await desk.replaceAttachment({office:m.office,desk:m.desk,label:m.label,origin:event.origin,officePublicJwk:m.publicJwk,
+                expectedRelationshipRevision:current.relationshipRevision??0,...(!current.officePublicJwk?{confirmed:true}:{}),validateCurrent:currentAttempt});
+            retireBinding(m.office);
+        }
         if (!currentAttempt()) throw Error('Attachment attempt expired during Desk commit');
         const committed=desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===m.office);
-        if (!committed || committed.desk!==m.desk || !sameKey(committed.officePublicJwk,m.publicJwk) ||
+        if (!committed || committed.desk!==m.desk || committed.origin!==event.origin || !sameKey(committed.officePublicJwk,m.publicJwk) ||
             committed.relationshipRevision!==revision) throw Error('Desk attachment commit not confirmed');
         if (gateStateSignature(desk.snapshot())!==beforeGateState) throw Error('Gate trust changed during attachment commit');
         let gate=candidate.gateId;
@@ -348,11 +364,20 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             if (!currentAttempt() || gate!==candidate.gateId || !gateIsTrusted(desk.snapshot())) throw Error('Desk Gate trust commit not confirmed');
         }
         else if (!gateIsTrusted(desk.snapshot())) throw Error('Desk Gate trust changed before channel activation');
-        const delivery={office:m.office,desk:m.desk,communication:m.communication}, binding={port,delivery,deskId:m.deskId,
-            origin:event.origin,generation:++generation,clientId:event.runtimeClientId??null};
-        const previous=bindings.get(m.office);desk.openCommunication(delivery);bindings.set(m.office,binding);
-        if (previous) {dropLaunches(m.office);desk.closeCommunication(previous.delivery);onBindingClose({delivery:previous.delivery,clientId:previous.clientId});
-            notifyOfficeOfClosedChannel(previous);previous.port.close();}
+        const delivery={office:m.office,desk:m.desk,communication:m.communication};
+        let binding;
+        const previous=bindings.get(m.office);
+        if(typeof desk.activateCommunication!=='function')throw Error('Desk owner activation guard unavailable');
+        await desk.activateCommunication(delivery,{expectedRelationshipRevision:revision,
+            validateCurrent:()=>currentAttempt()&&gateIsTrusted(desk.snapshot()),publish(){
+                if(!currentAttempt()||!gateIsTrusted(desk.snapshot()))throw Error('Attachment attempt or Gate trust changed before activation');
+                binding={port,delivery,deskId:m.deskId,origin:event.origin,generation:++generation,clientId:event.runtimeClientId??null};
+                bindings.set(m.office,binding);
+                return true;
+            }});
+        if(!currentAttempt()||!binding||bindings.get(m.office)!==binding)throw Error('Attachment attempt expired during channel activation');
+        if(previous&&previous!==binding){dropLaunches(m.office);desk.closeCommunication(previous.delivery);
+            onBindingClose({delivery:previous.delivery,clientId:previous.clientId});notifyOfficeOfClosedChannel(previous);previous.port.close();}
         port.onmessage=async (/** @type {MessageEvent} */ received)=>{
             const value=received.data;
             if (typeof value?.type==='string'&&value.type.startsWith('pde.desk.admin.')) {

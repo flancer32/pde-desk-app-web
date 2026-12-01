@@ -16,7 +16,7 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
     /** @type {string[]} */ const received = [];
     const officeId='11111111-1111-4111-8111-111111111111';
     let attachmentRevision=prior?.relationshipRevision??0,portClosed=false;
-    const attachments = prior ? [prior] : [], gates=[...initialGates],gateOrigins=[...initialGateOrigins],attachmentHistory=[...initialAttachmentHistory],gateHistory=[...initialGateHistory],trustCalls=[],
+    const attachments = prior ? [{...prior,relationshipRevision:prior.relationshipRevision??0}] : [], gates=[...initialGates],gateOrigins=[...initialGateOrigins],attachmentHistory=[...initialAttachmentHistory],gateHistory=[...initialGateHistory],trustCalls=[],
         consumers=[{office:prior?.office??'11111111-1111-4111-8111-111111111111',desk:'echo',permissions:['read'],removed:false,detached:false}];
     const windowObject = {parent,location:{origin:'https://desk.test'},addEventListener(type,fn) {listeners.set(type,fn);}, removeEventListener(type,fn){if(listeners.get(type)===fn)listeners.delete(type);}};
     const desk = {deskId:'11111111-1111-4111-8111-222222222222', snapshot:()=>({historyMode,attachments:attachments.map(({validateCurrent,...item})=>({...item})),
@@ -24,6 +24,13 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
         gateOrigins:structuredClone(gateOrigins),attachmentHistory:structuredClone(attachmentHistory),gateHistory:structuredClone(gateHistory),
         consumers:structuredClone(consumers),attachmentRevision}),
         async attach(input) {events.push(input);const relationshipRevision=++attachmentRevision;attachments.push({...input,relationshipRevision});
+            attachmentHistory.push({office:input.office,desk:input.desk,generation:relationshipRevision,state:'active'});return relationshipRevision;},
+        async replaceAttachment(input) {events.push({replaceAttachment:input});const current=attachments.find(item=>item.office===input.office);
+            if(!current||current.relationshipRevision!==input.expectedRelationshipRevision)throw Error('Office attachment relationship changed');
+            if(current.origin!==undefined&&current.origin!==input.origin)throw Error('Office attachment origin changed');
+            if(current.officePublicJwk&&current.officePublicJwk.x!==input.officePublicJwk.x)throw Error('Office attachment key changed');
+            const relationshipRevision=++attachmentRevision;Object.assign(current,{label:input.label,origin:input.origin,
+                officePublicJwk:input.officePublicJwk,relationshipRevision});
             attachmentHistory.push({office:input.office,desk:input.desk,generation:relationshipRevision,state:'active'});return relationshipRevision;},
         async bindOfficeKey(office, publicJwk) {events.push({bindOfficeKey:office,publicJwk}); attachments[0].officePublicJwk=publicJwk; return attachments[0].relationshipRevision ?? 0;},
         async trustGate(publicJwk,options) {const gate=await wire.thumbprint(publicJwk);trustCalls.push({publicJwk,options});const hook=trustGateHook?.({publicJwk,options});if(hook)await hook;
@@ -162,6 +169,74 @@ test('F7 v2 evidence and proof cannot transfer additional ports',async()=>{
         assert.equal(subject.events.length,0);assert.equal(subject.trustCalls.length,0);assert.equal(subject.deliveries.length,0);
         subject.bridge.close();
     }
+});
+
+test('explicit F7 Add replaces an originless legacy relationship after fresh proof without reviving Consumer authority',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
+        officeId='11111111-1111-4111-8111-111111111111',prior={office:officeId,desk:'echo',label:'Echo',
+            officePublicJwk:office.publicJwk,relationshipRevision:7},originalRevision=prior.relationshipRevision,
+        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
+            initialAttachmentHistory:[{office:officeId,desk:'echo',generation:7,state:'active'}],
+            approve:async()=>{assert.fail('matching Office key does not require a separate Desk approval');}}),
+        beforeConsumers=structuredClone(subject.consumers);
+    await approveF7Challenge(subject,office,gate);
+    const replaced=subject.attachments.find(item=>item.office===officeId);
+    assert.equal(replaced.origin,subject.event.origin,'the Desk records only the validated Office event origin');
+    assert.ok(replaced.relationshipRevision>originalRevision);
+    assert.deepEqual(subject.attachmentHistory.at(-1),{office:officeId,desk:'echo',generation:replaced.relationshipRevision,state:'active'});
+    assert.deepEqual(subject.consumers,beforeConsumers,'Add does not revive or rewrite Consumer authority');
+    assert.ok(subject.events.some(item=>item.replaceAttachment),'F7 uses the atomic relationship replacement operation');
+    subject.bridge.close();
+});
+
+test('explicit F7 Add cannot replace a relationship pinned to another Office origin',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
+        officeId='11111111-1111-4111-8111-111111111111',prior={office:officeId,desk:'echo',label:'Echo',
+            origin:'https://old-office.test',officePublicJwk:office.publicJwk,relationshipRevision:7},
+        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
+            initialAttachmentHistory:[{office:officeId,desk:'echo',generation:7,state:'active'}]}),
+        before=structuredClone(prior),beforeConsumers=structuredClone(subject.consumers);
+    await approveF7Challenge(subject,office,gate);
+    assert.equal(subject.sent.at(-1)?.type,'pde.attach.refused');
+    assert.deepEqual(subject.attachments[0],before,'conflicting saved origin remains unchanged');
+    assert.deepEqual(subject.consumers,beforeConsumers);
+    assert.equal(subject.deliveries.length,0);
+    assert.equal(subject.trustCalls.length,0,'Desk Gate trust is not committed for a rejected relationship replacement');
+    subject.bridge.close();
+});
+
+test('fresh F7 Add completes a residual v4 Desk record without an origin, key, revision, or history',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
+        officeId='11111111-1111-4111-8111-111111111111',prior={office:officeId,desk:'echo',label:'Echo'},
+        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,historyMode:'legacy-unknown',
+            approve:async approval=>approval.continuity==='first-authenticated-key'}),beforeConsumers=structuredClone(subject.consumers);
+    await approveF7Challenge(subject,office,gate);
+    const replaced=subject.attachments.find(item=>item.office===officeId);
+    assert.equal(replaced.origin,subject.event.origin);
+    assert.equal(replaced.officePublicJwk.x,office.publicJwk.x);
+    assert.ok(replaced.relationshipRevision>0);
+    assert.deepEqual(subject.attachmentHistory.at(-1),{office:officeId,desk:'echo',generation:replaced.relationshipRevision,state:'active'});
+    assert.deepEqual(subject.consumers,beforeConsumers);
+    assert.ok(subject.events.some(item=>item.replaceAttachment));
+    subject.bridge.close();
+});
+
+test('post-replacement Gate failure closes the old Desk binding before refusing the new Add',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),firstGate=await wire.createIdentity(),nextGate=await wire.createIdentity();
+    let rejectTrust=false;
+    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,trustGateHook:()=>rejectTrust?Promise.reject(Error('Gate trust unavailable')):null});
+    await approveF7Challenge(subject,office,firstGate);
+    assert.equal(subject.sent.at(-1)?.type,'pde.attached');
+    const oldPort=subject.port;
+    let newPortClosed=false;
+    const newPort={onmessage:null,postMessage(message){subject.sent.push(message);},start(){},close(){newPortClosed=true;}};
+    subject.sent.length=0;subject.port=newPort;subject.event.ports=[newPort];rejectTrust=true;
+    await approveF7Challenge(subject,office,nextGate);
+    assert.equal(subject.portClosed,true,'the old browser binding is closed after the replacement commit');
+    assert.equal(newPortClosed,true,'the failed F7 attempt is closed');
+    assert.equal(subject.sent.at(-1)?.type,'pde.attach.refused');
+    assert.equal(subject.deliveries.length,1,'the old channel is not published as the replacement');
+    subject.bridge.close();
 });
 
 test('offline pde.reconnect v1 challenges only the exact saved Office pin and leaves authority unchanged',async()=>{
@@ -538,6 +613,12 @@ test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate 
         commits={attachment:0,gate:0};let approvalCalls=0;
     const desk={deskId,snapshot:()=>({attachments,gates,gateOrigins,attachmentRevision:commits.attachment}),
         async attach(input){commits.attachment++;attachments.push({...input,relationshipRevision:commits.attachment});return commits.attachment;},
+        async activateCommunication(delivery,{expectedRelationshipRevision,validateCurrent,publish}){
+            const current=attachments.find(item=>item.office===delivery.office);
+            if(!current||current.relationshipRevision!==expectedRelationshipRevision||validateCurrent?.()!==true)
+                throw Error('saved Desk attachment changed');
+            publish();
+        },
         async bindOfficeKey(){assert.fail('A new Office relationship commits its pin with the attachment');},
         async trustGate(publicJwk,options){commits.gate++;const fingerprint=await wire.thumbprint(publicJwk);gates.push({gate:fingerprint,publicJwk});
             gateOrigins.push({origin:options.origin,gate:fingerprint});return fingerprint;},
