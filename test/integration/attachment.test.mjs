@@ -311,12 +311,33 @@ test('offline reconnect reports an unknown saved Office origin as a bounded refu
     subject.receive({...subject.event,data:message,reportDiagnostic:record=>records.push(record)});
     await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(records.map(({stage,outcome,reason})=>({stage,outcome,reason})),[
-        {stage:'request',outcome:'received',reason:undefined},
-        {stage:'request',outcome:'accepted',reason:undefined},
         {stage:'request',outcome:'refused',reason:'saved-attachment-mismatch'},
     ]);
     assert.equal(subject.sent.length,0,'Desk refuses without changing its saved relationship or opening a reconnect channel');
     assert.equal(subject.attachments[0].origin,undefined,'unknown origin remains unknown until an authorized re-establishment');
+    subject.bridge.close();
+});
+
+test('offline reconnect rejection traffic cannot exhaust valid attempt diagnostics',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),records=[],officeId='11111111-1111-4111-8111-111111111111',
+        prior={office:officeId,desk:'echo',label:'Echo',origin:'https://office.test',officePublicJwk:office.publicJwk,relationshipRevision:7},
+        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
+            initialAttachmentHistory:[{office:officeId,desk:'echo',generation:7,state:'active'}],
+            logger:{forSource:()=>({info(_prefix,message){records.push(message);},error(){}})},
+            wireService:{thumbprint:async()=>{throw Error('diagnostic test stop');}}});
+    for(let i=0;i<40;i++)subject.receive({...subject.event,ports:[],data:{type:'pde.reconnect',v:1}});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.ok(records.length<=32,'rejected traffic diagnostics remain bounded');
+
+    const message={type:'pde.reconnect',v:1,office:officeId,desk:'echo',deskId:subject.desk.deskId,
+        communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:office.publicJwk};
+    subject.receive({...subject.event,data:message});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.ok(records.some(item=>item.component==='desk.offline-reconnect'&&item.stage==='request'&&item.outcome==='accepted'),
+        'a valid attempt remains observable after rejected traffic');
+    assert.ok(records.some(item=>item.component==='desk.offline-reconnect'&&item.stage==='channel'&&item.outcome==='failed'),
+        'valid attempt phase diagnostics are not suppressed by the rejected-traffic budget');
+    assert.ok(records.filter(item=>item.component==='desk.offline-reconnect'&&item.outcome==='refused').length<=32);
     subject.bridge.close();
 });
 

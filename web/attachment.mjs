@@ -10,10 +10,13 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         throw Error('Person approval and persistent Desk signing identity required');
     const log = logger?.forSource('Pde_Desk_Web_Attachment') ?? Object.freeze({info() {},error() {}});
     const bindings = new Map(), attempts = new Map(), launches = new Map();
-    let closed = false, generation = 0, offlineReconnectDiagnosticCount=0;
+    let closed = false, generation = 0, offlineReconnectRejectedDiagnosticCount=0;
     /** @param {string} stage @param {string} outcome @param {Record<string,unknown>} details */
     const offlineReconnectDiagnostic=(stage,outcome,details,event)=>{
-        if(offlineReconnectDiagnosticCount++>=32)return;
+        if(outcome==='refused'){
+            if(offlineReconnectRejectedDiagnosticCount>=32)return;
+            offlineReconnectRejectedDiagnosticCount++;
+        }
         try {log.info('[PDE Desk]',{component:'desk.offline-reconnect',stage,outcome,...details});} catch {}
         const reason=typeof details?.reason==='string'&&/^[a-z0-9-]{1,80}$/.test(details.reason)?details.reason:undefined;
         try {event?.reportDiagnostic?.({component:'desk.offline-reconnect',stage,outcome,...(reason?{reason}:{})});} catch {}
@@ -408,7 +411,6 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         const ownOrigin=windowObject.location?.origin;
         let parsedOwnOrigin;
         const reportRefusal=reason=>{offlineReconnectDiagnostic('request','refused',{origin:event.origin,reason},event);refuse();};
-        offlineReconnectDiagnostic('request','received',{origin:event.origin},event);
         try {parsedOwnOrigin=new URL(ownOrigin);} catch {reportRefusal('invalid-desk-origin');return;}
         if(closed){reportRefusal('runtime-closed');return;}
         if(event.source!==windowObject.parent){reportRefusal('wrong-parent-window');return;}
@@ -423,7 +425,6 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             !/^[a-z][a-z0-9_]{0,31}$/.test(m.desk)||!publicEd25519(m.publicJwk))
             {reportRefusal('invalid-message-fields');return;}
         const details={origin:event.origin,office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication};
-        offlineReconnectDiagnostic('request','accepted',details,event);
         if(attempts.has(m.office)){offlineReconnectDiagnostic('request','refused',{...details,reason:'attachment-busy'},event);refuse();return;}
         const initial=desk.snapshot(),prior=initial.attachments.find((/** @type {any} */ item)=>item.office===m.office),
             history=initial.attachmentHistory.filter((/** @type {any} */ item)=>item.office===m.office)
@@ -433,6 +434,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             history?.state!=='active'||history.desk!==m.desk){
             offlineReconnectDiagnostic('request','refused',{...details,reason:'saved-attachment-mismatch'},event);refuse();return;
         }
+        offlineReconnectDiagnostic('request','received',{origin:event.origin},event);
+        offlineReconnectDiagnostic('request','accepted',details,event);
         /** @type {any} */ const attempt={port,office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication,
             clientId:event.runtimeClientId??null,cancelProof:null,protocolError:null,revision:prior.relationshipRevision,protocol:'reconnect'};
         attempts.set(m.office,attempt);
