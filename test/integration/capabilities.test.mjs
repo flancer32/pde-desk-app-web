@@ -2,16 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDeskCapabilities} from '../../web/capabilities.mjs';
 
-function fixture({embedded = false, attached = false} = {}) {
+function fixture({embedded = false, attached = false, selectedOffice = null} = {}) {
     /** @type {any} */ const calls = {gate:[], removedGates:[], detachedOffices:[], policies:[], policyReads:0, reset:0, settings:null, confirmations:[]};
+    const officeId=selectedOffice??'office-id';
     let lifecycle = {status:'available'};
     let confirmation = true;
     const windowObject = /** @type {any} */ ({parent:null, crypto:{subtle:{digest:async() => new Uint8Array(32)}},
         indexedDB:{deleteDatabase:name => {calls.resetDatabase=name; const request={}; queueMicrotask(() => request.onsuccess()); return request;}},
-        location:{reload:() => {calls.reload=true;}}, confirm:message => {calls.confirmations.push(message); return confirmation;}});
+        location:{reload:() => {calls.reload=true;},search:selectedOffice?`?office=${selectedOffice}`:''}, confirm:message => {calls.confirmations.push(message); return confirmation;}});
     windowObject.parent = embedded ? {} : windowObject;
     const desk = {deskId:'desk-id', publicJwk:{kty:'OKP', crv:'Ed25519', x:'public'},
-        snapshot:() => ({attachments:attached ? [{office:'office-id',desk:'route',label:'Office',relationshipRevision:1}] : [], gates:[{gate:'gate-id',publicJwk:{kty:'OKP',crv:'Ed25519',x:'gate-public'}}], gateOrigins:[], consumers:[]}),
+        snapshot:() => ({attachments:attached ? [{office:officeId,desk:'route',label:'Office',relationshipRevision:1},
+            {office:'other-office',desk:'other',label:'Other',relationshipRevision:2}] : [], gates:[{gate:'gate-id',publicJwk:{kty:'OKP',crv:'Ed25519',x:'gate-public'}}], gateOrigins:[], consumers:[]}),
         trustGate:async key => {calls.gate.push(key); return 'gate-id';},
         removeGate:async gate=>{calls.removedGates.push(gate);},
         detach:async office=>{calls.detachedOffices.push(office);},
@@ -82,12 +84,14 @@ test('Resource receives only the bounded infrastructure capability surface', asy
 });
 
 test('Desk Runtime Owner can revoke a saved Office attachment with explicit confirmation', async() => {
-    const {capabilities,calls,setConfirmation} = fixture({attached:true});
-    assert.deepEqual(await capabilities.removeOfficeAttachment({office:'office-id',relationshipRevision:1}), {status:'removed',office:'office-id',relationshipRevision:1});
-    assert.deepEqual(calls.detachedOffices, ['office-id']);
+    const officeId='11111111-1111-4111-8111-111111111111';
+    const {capabilities,calls,setConfirmation} = fixture({attached:true,selectedOffice:officeId});
+    await assert.rejects(capabilities.removeOfficeAttachment({office:'other-office',relationshipRevision:2}),/selected Office context/);
+    assert.deepEqual(await capabilities.removeOfficeAttachment({office:officeId,relationshipRevision:1}), {status:'removed',office:officeId,relationshipRevision:1});
+    assert.deepEqual(calls.detachedOffices, [officeId]);
     setConfirmation(false);
-    assert.deepEqual(await capabilities.removeOfficeAttachment({office:'office-id',relationshipRevision:1}), {status:'cancelled'});
-    assert.deepEqual(calls.detachedOffices, ['office-id']);
+    assert.deepEqual(await capabilities.removeOfficeAttachment({office:officeId,relationshipRevision:1}), {status:'cancelled'});
+    assert.deepEqual(calls.detachedOffices, [officeId]);
 });
 test('embedded Runtime Owner may administer local Policy while Gate trust remains standalone-only', async() => {
     const {capabilities,calls,policyContext} = fixture({embedded:true});

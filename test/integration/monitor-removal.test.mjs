@@ -14,7 +14,7 @@ test('shared document contains browser infrastructure and no generic Resource UI
     assert.match(html, /JavaScript is required to initialize this Desk/);
     assert.match(html, /import\('\/pde\/desk\/desk-entry\.mjs'\)\.catch/);
     assert.match(html, /desk-owner-view" hidden/);
-    assert.match(html, /desk-trust-view" hidden/);
+    assert.doesNotMatch(html, /desk-trust-view/);
     assert.match(html, /desk-presentation-failure" role="alert"/);
     assert.doesNotMatch(html, /data-route-view|data-desk-route|<nav|dashboard|id="(?:title|status|installation|public-key|resource-settings|gate-key|trust-gate|policy-context|policy-codes|policy|renew-presentation)"/i);
     assert.doesNotMatch(html, /<form|<textarea|<output/);
@@ -43,6 +43,14 @@ test('Desk bootstrap delegates application composition through bounded capabilit
         'saveLocalPolicy', 'resetPresentationChannel', 'mountResourceSettings'])
         assert.match(capabilities, new RegExp(`\\b${capability}\\b`));
     assert.doesNotMatch(capabilities, /privateKey|localStorage|indexedDB|commandBus/i);
+});
+
+test('Office detachment forwards the selected relationship revision through the worker boundary', async() => {
+    const startup=await readFile(new URL('web/desk.mjs',root),'utf8');
+    const capabilities=await readFile(new URL('web/capabilities.mjs',root),'utf8');
+    assert.match(capabilities,/application\.desk\.detach\(office,\{expectedRelationshipRevision:relationshipRevision\}\)/);
+    assert.match(startup,/detach\([\s\S]*?guard\)\s*\{\s*const relationshipRevision=guard\?\.expectedRelationshipRevision/);
+    assert.match(startup,/request\('removeOfficeAttachment',\{office,relationshipRevision,confirmed:true\}\)/);
 });
 
 test('Resource presentation failures remain distinct and preserve an initialized Runtime', async() => {

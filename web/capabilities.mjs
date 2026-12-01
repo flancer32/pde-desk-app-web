@@ -76,6 +76,7 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         if (typeof office !== 'string' || !office) throw Error('An Office identity is required');
         const attachment = application.desk.snapshot().attachments.find((/** @type {any} */ item) => item.office === office);
         if (!attachment) throw Error('Office attachment is no longer present on this Desk');
+        requireSelectedOffice(application,office);
         if (!Number.isSafeInteger(relationshipRevision) || attachment.relationshipRevision !== relationshipRevision)
             throw Error('Office attachment relationship changed; refresh before revoking it');
         if (!windowObject.confirm(`Remove Office ${office} at ${origin ?? attachment.origin ?? 'unknown origin'} from this Desk? This revokes the local Office relationship and its Consumer Access records.\nOffice key: ${JSON.stringify(publicJwk ?? attachment.officePublicJwk ?? null)}`))

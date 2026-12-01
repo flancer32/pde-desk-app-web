@@ -19,8 +19,8 @@ test('confirmed standalone owner commands require current document admission and
         assert.throws(() => requireCommandAuthority(standalone, action, {confirmed:false}), /Person confirmation/);
         assert.doesNotThrow(() => requireCommandAuthority(standalone, action, {confirmed:true}));
     }
-    assert.doesNotThrow(() => requireCommandAuthority(embedded, 'removeOfficeAttachment', {confirmed:true,relationshipRevision:1}));
-    assert.throws(() => requireCommandAuthority({standalone:false}, 'removeOfficeAttachment', {confirmed:true,relationshipRevision:1}), /trusted presentation/);
-    assert.throws(() => requireCommandAuthority(embedded, 'removeOfficeAttachment', {confirmed:false}), /Person confirmation/);
+    assert.throws(() => requireCommandAuthority(embedded, 'removeOfficeAttachment', {confirmed:true,relationshipRevision:1}), /standalone Desk document/);
+    assert.throws(() => requireCommandAuthority(standalone, 'removeOfficeAttachment', {confirmed:false}), /Person confirmation/);
+    assert.doesNotThrow(() => requireCommandAuthority(standalone, 'removeOfficeAttachment', {confirmed:true,relationshipRevision:1}));
     assert.doesNotThrow(() => requireCommandAuthority(embedded, 'readLocalInstallation', {}));
 });

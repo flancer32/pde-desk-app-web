@@ -78,7 +78,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         if(event.origin!=='${officeOrigin}'||event.source!==officeWindow())return;
         if(event.data?.type==='worker-smoke-ui-probe'){
           sendResourceEvent('worker-smoke-ui-state',{deskAppHidden:document.querySelector('#desk-app')?.hidden===true,
-            trustViewHidden:document.querySelector('#desk-trust-view')?.hidden===true});return;
+            trustViewAbsent:document.querySelector('#desk-trust-view')===null});return;
         }
         if(event.data?.type==='worker-smoke-fail-next-endpoint'){window.__workerSmokeFailNextEndpoint=true;return;}
         if(event.data?.type==='worker-smoke-reset'){
@@ -101,21 +101,6 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
       });
       window.addEventListener('storage',event=>{if(event.key==='pde-desk-echo:textCase'||event.key===null)
         setTimeout(()=>sendResourceEvent('worker-smoke-storage-observed',{value:localStorage.getItem('pde-desk-echo:textCase'),selected:document.querySelector('#echo-text-case')?.value}),0);});
-      window.addEventListener('message',async event=>{
-        if(event.origin!=='${officeOrigin}'||event.source!==window.opener||event.data?.type!=='worker-smoke-start-trust')return;
-        const send=(type,status)=>window.opener.postMessage({type,status},'${officeOrigin}');
-        try{
-          const begin=document.querySelector('#trust-begin'),approve=document.querySelector('#trust-approve');
-          for(let i=0;i<200&&begin?.disabled;i++)await new Promise(resolve=>setTimeout(resolve,25));
-          if(!begin||begin.disabled)throw Error('Trust begin was not enabled after Desk match');begin.click();
-          for(let i=0;i<200&&(!document.querySelector('#trust-candidate')?.textContent.includes('Gate origin:')||
-              !document.querySelector('#trust-candidate')?.textContent.includes('Public key:')||
-              !document.querySelector('#trust-candidate')?.textContent.includes('"x"'));i++)await new Promise(resolve=>setTimeout(resolve,25));
-          if(!approve||approve.disabled)throw Error('Trust candidate was not ready for approval');approve.click();
-          for(let i=0;i<200;i++){const status=document.querySelector('#trust-status')?.textContent??'';if(status.includes('trusted by this Desk')){send('worker-smoke-gate-result',status);return;}if(status.includes('was not saved'))throw Error(status);await new Promise(resolve=>setTimeout(resolve,25));}
-          throw Error(document.querySelector('#trust-status')?.textContent??'Trust approval timed out');
-        }catch(error){send('worker-smoke-gate-failure',String(error?.message??error));}
-      });
     </script>`;
     document=document.replace('</body>',trustHook+'</body>');
     const host=await container.get('Pde_Desk_Web_DevelopmentHost$');
@@ -153,7 +138,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
           frame.contentWindow.postMessage({type:'worker-smoke-ui-probe'},'${deskOrigin}');
         })));
         if(frames.some(frame=>!frame.hidden||getComputedStyle(frame).display!=='none')||
-            uiStates.some(state=>!state.deskAppHidden||!state.trustViewHidden))
+            uiStates.some(state=>!state.deskAppHidden||!state.trustViewAbsent))
           throw Error('Embedded execution iframe exposed or mounted the Resource presentation');
         progress='exact-origin Office bootstrap and hidden Desk execution passed';
         const channels=[],offices=[],officeIdentities=[],gateIdentity=await wire.createIdentity(),account=crypto.randomUUID(),

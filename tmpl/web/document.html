@@ -15,14 +15,6 @@
 <p id="desk-owner-status" role="status" aria-live="polite">Checking the existing Desk Runtime Owner…</p>
 <p>This is a limited view. It cannot access or change the owner’s installation, channels, or in-flight work.</p>
 </main>
-<section id="desk-trust-view" hidden aria-labelledby="desk-trust-heading"><h1 id="desk-trust-heading">Gate trust</h1>
-<p>Confirm the Gate origin and fingerprint for this Desk installation.</p>
-<p id="trust-status" role="status" aria-live="polite">Opening Gate Trust View…</p>
-<p id="desk-trust-identity">Desk identity has not yet been verified.</p><p id="trust-candidate"></p>
-<button id="trust-begin" type="button" disabled>Get Gate identity</button>
-<button id="trust-approve" type="button" disabled>Approve Gate</button>
-<button id="trust-cancel" type="button" disabled>Cancel</button>
-<button id="trust-inspect" type="button" hidden>Check Desk trust state</button><p id="trust-result" role="status"></p></section>
 <script>
 (() => {
     const loading = document.getElementById('desk-loading');
@@ -40,13 +32,12 @@
         owner: 'This Desk Runtime is already owned by another tab or Office. No second Runtime was started. Return to the existing owner.',
         'owner-unavailable': 'A Desk Runtime ownership conflict was detected, but the existing owner could not be verified. No second Runtime was started. Check the other Desk tab or Office, then reload this page after resolving the conflict.',
         'owner-not-found': 'A Desk Runtime ownership conflict was detected, but no owner is registered with the SharedWorker broker. No second Runtime was started. Check the other Desk tab or Office before retrying.',
-        presentation: 'The Resource presentation could not start. The local Desk Runtime is still running in this tab; keep it open while work may be in progress and contact the application maintainer.',
-        trust: 'The Gate Trust View could not start. Close this tab and retry from Office.'
+        presentation: 'The Resource presentation could not start. The local Desk Runtime is still running in this tab; keep it open while work may be in progress and contact the application maintainer.'
     };
     window.__pdeDeskReady = view => {
         if (complete || retired) return;
-        const target = document.getElementById(view === 'trust' ? 'desk-trust-view' : 'desk-app');
-        if (!target) return window.__pdeDeskFail(view === 'trust' ? 'trust' : 'presentation');
+        const target = document.getElementById('desk-app');
+        if (!target) return window.__pdeDeskFail('presentation');
         complete = true;
         target.hidden = false;
         loading.hidden = true;
@@ -68,7 +59,7 @@
         if (kind === 'lifecycle') {
             retired = true;
             complete = false;
-            for (const id of ['desk-app','desk-owner-view','desk-trust-view']) {
+            for (const id of ['desk-app','desk-owner-view']) {
                 const view = document.getElementById(id);
                 if (view) view.hidden = true;
             }

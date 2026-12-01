@@ -45,7 +45,7 @@ async function installDocumentScreen(/** @type {any} */ windowObject) {
     assert.ok(source, 'shared document screen script exists');
     /** @type {Map<string,any>} */ const elements = new Map();
     for (const id of ['desk-loading','desk-loading-status','desk-loading-failure','desk-app','desk-owner-view',
-        'desk-trust-view','desk-presentation-failure']) {
+        'desk-presentation-failure']) {
         elements.set(id, {hidden:id !== 'desk-loading', textContent:'', focused:false, focus() {this.focused=true;}});
     }
     const documentObject = {getElementById:(/** @type {string} */ id) => elements.get(id) ?? null};
@@ -60,7 +60,6 @@ test('BFCache restoration retires a ready Desk and reveals its focused lifecycle
     const lifecycle = createDocumentLifecycle(windowObject, {onBfcacheRestore:() => windowObject.__pdeDeskFail('lifecycle')});
     windowObject.__pdeDeskReady('desk');
     elements.get('desk-owner-view').hidden = false;
-    elements.get('desk-trust-view').hidden = false;
     elements.get('desk-presentation-failure').hidden = false;
     assert.equal(elements.get('desk-app').hidden, false);
     assert.equal(elements.get('desk-loading').hidden, true);
@@ -70,7 +69,6 @@ test('BFCache restoration retires a ready Desk and reveals its focused lifecycle
     assert.equal(lifecycle.retired, true);
     assert.equal(elements.get('desk-app').hidden, true);
     assert.equal(elements.get('desk-owner-view').hidden, true);
-    assert.equal(elements.get('desk-trust-view').hidden, true);
     assert.equal(elements.get('desk-presentation-failure').hidden, true);
     assert.equal(elements.get('desk-loading').hidden, false);
     assert.equal(elements.get('desk-loading-failure').hidden, false);

@@ -70,8 +70,9 @@ function createBridgeWindow() {
         /** @param {any} data @param {string} origin @param {MessagePort[]} [ports] @param {string} [clientId] */
         dispatchMessage(data,origin,ports=[],clientId){
             const event={data,origin,ports,source:parent,runtimeClientId:clientId,
+                /** @param {any} record */
                 reportDiagnostic:(record)=>{
-                    const client=clients.get(clientId);
+                    const client=clientId ? clients.get(clientId) : undefined;
                     if(!client||record?.component!=='desk.offline-reconnect'||typeof record.stage!=='string'||typeof record.outcome!=='string')return;
                     const reason=typeof record.reason==='string'&&/^[a-z0-9-]{1,80}$/.test(record.reason)?record.reason:undefined;
                     try {client.port.postMessage({type:'attachment-diagnostic',component:record.component,stage:record.stage,outcome:record.outcome,

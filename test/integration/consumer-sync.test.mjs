@@ -12,12 +12,6 @@ const waitFor = async predicate => {
     assert.fail('Timed out waiting for the attachment protocol');
 };
 
-/** @param {any} value @param {'desk'|'office'} role */
-const transcript = (value, role) => new TextEncoder().encode(JSON.stringify([
-    'pde.office-desk.attach.v1', role, value.office, value.desk, value.deskId,
-    value.communication, value.nonceOffice, value.nonceDesk,
-]));
-
 test('current Desk Core rejects version-3 stored state without mutating it', async() => {
     const wire = createWire({crypto:globalThis.crypto});
     const identity = {...await wire.createIdentity(), deskId:crypto.randomUUID()};
@@ -52,13 +46,13 @@ test('authenticated host relays on-demand Discovery, Invocation and scoped delet
             evidence:{origin:'desk', effects:'none', reason:'Returned a controlled test value.'}};
     }}]}],
         defaultExposition:['read'], save:async() => {}});
-    await desk.attach({office, desk:deskRoute, label:'Office', officePublicJwk:officeIdentity.publicJwk});
-    await desk.trustGate(gateIdentity.publicJwk);
+    await desk.attach({office, desk:deskRoute, label:'Office', origin:'https://office.test', officePublicJwk:officeIdentity.publicJwk});
+    await desk.trustGate(gateIdentity.publicJwk,{origin:'https://office.test'});
 
     const parent = {};
     /** @type {any[]} */ const sent = [];
     /** @type {any} */ let listener;
-    const bridge = installOfficeBridge({desk, identity:deskIdentity, wire, windowObject:{parent,
+    const bridge = installOfficeBridge({desk, identity:deskIdentity, wire, windowObject:{parent,location:{origin:'https://desk.test'},
         addEventListener(/** @type {string} */ name, /** @type {any} */ callback){if(name === 'message') listener = callback;}, removeEventListener(){}},
         trustedOfficeOrigins:['https://office.test'], approveAttachment:async() => {assert.fail('Pinned Office must reconnect without approval');}});
     /** @type {any} */ let port;
@@ -67,16 +61,19 @@ test('authenticated host relays on-demand Discovery, Invocation and scoped delet
         sent.length = 0;
         port = {onmessage:null, postMessage(/** @type {any} */ value){sent.push(value);}, start(){}, close(){}};
         const communication = currentCommunication = crypto.randomUUID();
-        listener({source:parent, origin:'https://office.test', ports:[port], data:{type:'pde.attach', office,
-            desk:deskRoute, deskId:deskIdentity.deskId, label:'Office', communication,
+        listener({source:parent, origin:'https://office.test', ports:[port], data:{type:'pde.reconnect',v:1,office,
+            desk:deskRoute, deskId:deskIdentity.deskId, communication,
             nonceOffice:crypto.randomUUID(), publicJwk:officeIdentity.publicJwk}});
-        await waitFor(() => sent.some((/** @type {any} */ value) => value.type === 'pde.attach.challenge'));
-        const challenge = sent.find(value => value.type === 'pde.attach.challenge');
-        const proof = /** @type {any} */ ({type:'pde.attach.proof', office, desk:deskRoute, deskId:deskIdentity.deskId,
-            communication, nonceOffice:challenge.nonceOffice, nonceDesk:challenge.nonceDesk, publicJwk:officeIdentity.publicJwk});
-        proof.proof = await crypto.subtle.sign('Ed25519', officeIdentity.privateKey, transcript(proof, 'office'));
+        await waitFor(() => sent.some((/** @type {any} */ value) => value.type === 'pde.reconnect.challenge'));
+        const challenge = sent.find(value => value.type === 'pde.reconnect.challenge');
+        const proof = /** @type {any} */ ({type:'pde.reconnect.proof',v:1,office,desk:deskRoute,deskId:deskIdentity.deskId,
+            communication,nonceOffice:challenge.nonceOffice,nonceDesk:challenge.nonceDesk});
+        const transcript=new TextEncoder().encode(JSON.stringify(['pde.office-desk.reconnect.v1','office','https://office.test','https://desk.test',
+            office,deskRoute,deskIdentity.deskId,communication,proof.nonceOffice,proof.nonceDesk,
+            await wire.thumbprint(officeIdentity.publicJwk),await wire.thumbprint(deskIdentity.publicJwk)]));
+        proof.proof = Buffer.from(await crypto.subtle.sign('Ed25519', officeIdentity.privateKey, transcript)).toString('base64url');
         await port.onmessage({data:proof});
-        await waitFor(() => sent.some((/** @type {any} */ value) => value.type === 'pde.attached'));
+        await waitFor(() => sent.some((/** @type {any} */ value) => value.type === 'pde.reconnect.ready'));
         sent.length = 0;
     };
     /** @param {string} consumer */ const context = consumer => ({gate, account, office, consumer, desk:deskRoute});

@@ -16,6 +16,8 @@ test('asset provider rejects unapproved Resource paths and serves approved ones'
  assert.equal(assets.get('/pde/desk/bootstrap.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/office-context.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/resource-settings-mount.mjs')?.type,'text/javascript; charset=utf-8');
+ assert.equal(assets.has('/pde/desk/trust-view.mjs'),false);
+ assert.equal(assets.has('/pde/desk/presentation.mjs'),false);
  assert.equal(assets.get('/pde/desk/readiness.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/runtime-client.mjs').body.toString(),'ok');
  assert.equal(assets.get('/pde/desk/runtime-worker.mjs').type,'text/javascript; charset=utf-8');

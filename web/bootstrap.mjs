@@ -26,7 +26,8 @@ export function createDeskBootstrapResponder({windowObject=globalThis.window,tru
     const parent=windowObject.parent;
     if(!parent||parent===windowObject)return Object.freeze({runtimeReady(){},close(){}});
 
-    let closed=false,accepted=false,deskId,malformedLogged=false;
+    let closed=false,accepted=false,malformedLogged=false;
+    /** @type {string|undefined} */ let deskId;
     /** @type {{origin:string;request:string}|null} */ let pending=null;
     /** @param {string} stage @param {string} outcome @param {Record<string,unknown>} [details] */
     const log=(stage,outcome,details={})=>{try{logger.info?.('[PDE Desk]',JSON.stringify({component:'desk.bootstrap',stage,outcome,...details}));}catch{}};

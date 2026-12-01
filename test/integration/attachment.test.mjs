@@ -6,8 +6,6 @@ import {installOfficeBridge} from '../../web/attachment.mjs';
 import {verifyGateDeskTrustEvidence} from '../../web/gate-trust.mjs';
 
 const wire = createWire({crypto:globalThis.crypto});
-const transcript = (value, role) => new TextEncoder().encode(JSON.stringify(['pde.office-desk.attach.v1', role, value.office,
-    value.desk, value.deskId, value.communication, value.nonceOffice, value.nonceDesk]));
 
 function setup({identity, officePublicJwk, approve = async () => true, prior = null,logger,clientId = null,wireService=wire,
     cryptoObject=globalThis.crypto,onBindingOpen=()=>{},onBindingClose=()=>{},postMessage,
@@ -58,27 +56,8 @@ function setup({identity, officePublicJwk, approve = async () => true, prior = n
         get portClosed(){return portClosed;}};
 }
 
-async function approveChallenge(subject, officeIdentity, edit = value => value, beforeProof = async () => {}, afterProof = async () => {}) {
-    subject.receive(subject.event);
-    for (let i=0; i<100 && !subject.sent.length; i++) await new Promise(resolve=>setTimeout(resolve,5));
-    const challenge=subject.sent[0];
-    if (challenge?.type !== 'pde.attach.challenge') return;
-    assert.equal(await crypto.subtle.verify('Ed25519',
-        await crypto.subtle.importKey('jwk',subject.identity.publicJwk,'Ed25519',false,['verify']),
-        challenge.proof,transcript(challenge,'desk')),true);
-    const proof={type:'pde.attach.proof', office:challenge.office, desk:challenge.desk, deskId:challenge.deskId,
-        communication:challenge.communication, nonceOffice:challenge.nonceOffice, nonceDesk:challenge.nonceDesk,
-        publicJwk:officeIdentity.publicJwk};
-    proof.proof=await crypto.subtle.sign('Ed25519',officeIdentity.privateKey,transcript(edit(proof),'office'));
-    await beforeProof();
-    subject.port.onmessage({data:edit(proof)});
-    await afterProof(subject,proof);
-    for (let i=0; i<100 && !subject.sent.some(item=>item.type==='pde.attached'||item.type==='pde.attach.refused'); i++)
-        await new Promise(resolve=>setTimeout(resolve,5));
-}
-
 /** Complete the signed F7 v2 exchange against a Desk bridge. */
-async function approveF7Challenge(subject, officeIdentity, gateIdentity, {duplicateEvidence=false,evidencePorts=[],proofPorts=[]} = {}) {
+async function approveF7Challenge(subject, officeIdentity, gateIdentity, {duplicateEvidence=false,evidencePorts=[],proofPorts=[],signingIdentity=officeIdentity,beforeProof=async()=>{},afterProof=async()=>{},editProof=value=>value} = {}) {
     const account=crypto.randomUUID(),gate=await wire.thumbprint(gateIdentity.publicJwk),officeOrigin=subject.event.origin,event={...subject.event.data,v:2,gate,account};
     subject.receive({...subject.event,data:event});
     for(let i=0;i<100&&!subject.sent.some(value=>value.type==='pde.attach.pending');i++)await new Promise(resolve=>setTimeout(resolve,2));
@@ -106,23 +85,38 @@ async function approveF7Challenge(subject, officeIdentity, gateIdentity, {duplic
             pending.nonceOffice,pending.nonceDesk,pending.attempt,challengeId,nonce,officeKeyThumbprint,deskKeyThumbprint]));
     for(let i=0;i<100&&!subject.sent.some(value=>value.type==='pde.attach.challenge'&&value.v===2);i++)await new Promise(resolve=>setTimeout(resolve,2));
     const challenge=subject.sent.find(value=>value.type==='pde.attach.challenge'&&value.v===2);assert.ok(challenge,subject.sent.map(value=>value.type).join(','));
-    const proof=Buffer.from(await crypto.subtle.sign('Ed25519',officeIdentity.privateKey,transcriptV2('office'))).toString('base64url');
-    subject.port.onmessage({data:{type:'pde.attach.proof',v:2,office:officeId,desk:event.desk,deskId,communication:pending.communication,
-        nonceOffice:pending.nonceOffice,nonceDesk:pending.nonceDesk,attempt:pending.attempt,publisherChallengeId:challengeId,publicJwk:officeIdentity.publicJwk,proof},ports:proofPorts});
+    const proof=Buffer.from(await crypto.subtle.sign('Ed25519',signingIdentity.privateKey,transcriptV2('office'))).toString('base64url');
+    const proofMessage={type:'pde.attach.proof',v:2,office:officeId,desk:event.desk,deskId,communication:pending.communication,
+        nonceOffice:pending.nonceOffice,nonceDesk:pending.nonceDesk,attempt:pending.attempt,publisherChallengeId:challengeId,publicJwk:officeIdentity.publicJwk,proof};
+    await beforeProof(subject);
+    subject.port.onmessage({data:editProof(proofMessage),ports:proofPorts});
+    await afterProof(subject,proofMessage);
     for(let i=0;i<100&&!subject.sent.some(value=>value.type==='pde.attached'||value.type==='pde.attach.refused');i++)await new Promise(resolve=>setTimeout(resolve,2));
 }
 
-test('Person-approved, mutually authenticated attachment binds Office key before opening Desk channel',async()=>{
-    const office=await wire.createIdentity(), deskIdentity=await wire.createIdentity();
-    let approved;
+test('unversioned attachment cannot create a Desk relationship',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity();
+    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk});
+    try {
+        subject.receive(subject.event);
+        await new Promise(resolve=>setImmediate(resolve));
+        assert.deepEqual(subject.events,[]);
+        assert.deepEqual(subject.deliveries,[]);
+        assert.equal(subject.sent.some(message=>message.type==='pde.attach.challenge'),false);
+    } finally {subject.bridge.close();}
+});
+
+test('F7 v2 authenticates and binds Office key before opening Desk channel',async()=>{
+    const office=await wire.createIdentity(), deskIdentity=await wire.createIdentity(),gateIdentity=await wire.createIdentity();
+    let approvals=0;
     const records=[],logger={forSource(source){return {error(message,data){records.push({source,message,data});}};}};
-    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,approve:async value=>(approved=value,true),logger});
+    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,approve:async()=>{approvals++;return true;},logger});
     // An untrusted origin cannot reach approval or Desk state.
     subject.receive({...subject.event,origin:'https://attacker.test'});
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(subject.sent.length,0); assert.equal(subject.events.length,0);
-    await approveChallenge(subject,office);
-    assert.equal(approved.publicJwk.x,office.publicJwk.x);
+    await approveF7Challenge(subject,office,gateIdentity);
+    assert.equal(approvals,0);
     assert.equal(subject.events[0].officePublicJwk.x,office.publicJwk.x);
     assert.equal(subject.deliveries.length,1); assert.equal(subject.sent.at(-1).type,'pde.attached');
     const bridge=subject.bridge;
@@ -130,24 +124,11 @@ test('Person-approved, mutually authenticated attachment binds Office key before
     assert.equal(subject.sent.at(-1).error,'Desk request could not be completed');
     assert.deepEqual(records,[{source:'Pde_Desk_Web_Attachment',message:'Gate request was rejected by Desk.',data:{stage:'desk.receive',
         office:subject.event.data.office,desk:'echo',type:'invalid',outcome:'rejected',errorName:'Error'}}]);
-    const gateIdentity = await wire.createIdentity(), gate=await wire.thumbprint(gateIdentity.publicJwk),
+    const gate=await wire.thumbprint(gateIdentity.publicJwk),
         request = await wire.sign(wire.message('discovery.request', {gate,account:crypto.randomUUID(),office:subject.event.data.office,
             consumer:crypto.randomUUID(),desk:'echo'}, {deskId:subject.desk.deskId}), gateIdentity);
     await subject.port.onmessage({data:{id:'two',content:request}});
     assert.equal(subject.sent.at(-1).content,'signed-result'); bridge.close();
-});
-
-test('a surviving pinned attachment reconnects with fresh proof and no Person approval',async()=>{
-    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
-        prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',
-            officePublicJwk:office.publicJwk,relationshipRevision:1},
-        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
-            approve:async()=>{throw Error('saved attachment must not request Person approval');}});
-    await approveChallenge(subject,office);
-    assert.equal(subject.events.length,0,'a surviving attachment and its pin remain unchanged');
-    assert.equal(subject.deliveries.length,1);
-    assert.equal(subject.sent.at(-1).type,'pde.attached');
-    subject.bridge.close();
 });
 
 test('F7 v2 rejects the retired savedReconnect request field',async()=>{
@@ -432,48 +413,21 @@ test('F7 refuses a repeated evidence frame while publisher verification is async
 });
 
 test('F7 refuses a repeated Office proof while signature verification is async',async()=>{
-    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity();
-    let releaseVerify=()=>{},verificationStarted=()=>{};
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gateIdentity=await wire.createIdentity();
+    let releaseVerify=()=>{},verificationStarted=()=>{},verificationCount=0;
     const verifyBarrier=new Promise(resolve=>{releaseVerify=resolve;});
     const verifyStarted=new Promise(resolve=>{verificationStarted=resolve;});
-    const cryptoObject={...globalThis.crypto,subtle:{...globalThis.crypto.subtle,
-        async verify(...args){verificationStarted();await verifyBarrier;return globalThis.crypto.subtle.verify(...args);}}};
+    const cryptoObject={getRandomValues:globalThis.crypto.getRandomValues.bind(globalThis.crypto),randomUUID:globalThis.crypto.randomUUID.bind(globalThis.crypto),
+        subtle:{importKey:globalThis.crypto.subtle.importKey.bind(globalThis.crypto.subtle),sign:globalThis.crypto.subtle.sign.bind(globalThis.crypto.subtle),
+        async verify(...args){if(++verificationCount===2){verificationStarted();await verifyBarrier;}return globalThis.crypto.subtle.verify(...args);}}};
     const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,cryptoObject});
-    await approveChallenge(subject,office,value=>value,async()=>{},async(current,proof)=>{
+    await approveF7Challenge(subject,office,gateIdentity,{afterProof:async(current,proof)=>{
         await verifyStarted;
         current.port.onmessage({data:proof});
         releaseVerify();
-    });
-    assert.equal(subject.sent.at(-1).type,'pde.attach.refused');
-    assert.equal(subject.events.length,0);assert.equal(subject.deliveries.length,0);subject.bridge.close();
-});
-
-test('F7 refuses a repeated Office proof while Person approval is pending',async()=>{
-    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity();
-    let releaseApproval=()=>{},approvalStarted=()=>{};
-    const approvalBarrier=new Promise(resolve=>{releaseApproval=resolve;});
-    const approvalReady=new Promise(resolve=>{approvalStarted=resolve;});
-    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,approve:async()=>{
-        approvalStarted();await approvalBarrier;return true;
     }});
-    await approveChallenge(subject,office,value=>value,async()=>{},async(current,proof)=>{
-        await approvalReady;
-        current.port.onmessage({data:proof});
-        releaseApproval();
-    });
     assert.equal(subject.sent.at(-1).type,'pde.attach.refused');
-    assert.equal(subject.events.length,0);assert.equal(subject.deliveries.length,0);subject.bridge.close();
-});
-
-test('a known revoked Office relationship requires explicit Desk approval and confirmed re-enrollment',async()=>{
-    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity();
-    let approval,personApprovals=0;
-    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,approve:async()=>{personApprovals++;return true;}});
-    subject.attachmentHistory.push({office:subject.event.data.office,desk:'echo',generation:1,state:'removed'});
-    subject.desk.attach=async input=>{approval=input;subject.events.push(input);subject.attachments.push({...input,relationshipRevision:2});return 2;};
-    await approveChallenge(subject,office);
-    assert.equal(personApprovals,1);assert.equal(approval.confirmed,true);assert.equal(subject.sent.at(-1).type,'pde.attached');
-    subject.bridge.close();
+    assert.equal(subject.events.length,0);assert.equal(subject.deliveries.length,0);assert.equal(subject.trustCalls.length,0);subject.bridge.close();
 });
 
 test('F7 refuses a deliberate Add when Gate trust changes before the serialized commit',async()=>{
@@ -493,18 +447,20 @@ test('F7 refuses a deliberate Add when Gate trust changes before the serialized 
 });
 
 test('Runtime shutdown sends the exact attached channel tuple before closing its port',async()=>{
-    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gateIdentity=await wire.createIdentity(),
         subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,clientId:'closing-client'});
-    await approveChallenge(subject,office);
+    await approveF7Challenge(subject,office,gateIdentity);
+    assert.equal(subject.sent.at(-1).type,'pde.attached');
     const {office:officeId,desk,deskId,communication}=subject.event.data;
     subject.bridge.close();
     assert.deepEqual(subject.sent.at(-1),{type:'pde.channel.closed',office:officeId,desk,deskId,communication});
 });
 
 test('an active attachment accepts sustained distinct messages beyond 1024',async()=>{
-    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),subject=setup({identity:deskIdentity,
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gateIdentity=await wire.createIdentity(),subject=setup({identity:deskIdentity,
         officePublicJwk:office.publicJwk});
-    await approveChallenge(subject,office);
+    await approveF7Challenge(subject,office,gateIdentity);
+    assert.equal(subject.sent.at(-1).type,'pde.attached');
     const gate=await wire.createIdentity(),content=await wire.sign(wire.message('discovery.request',
         {gate:gate.id,account:crypto.randomUUID(),office:subject.event.data.office,consumer:crypto.randomUUID(),desk:'echo'},
         {deskId:subject.desk.deskId}),gate);
@@ -514,132 +470,6 @@ test('an active attachment accepts sustained distinct messages beyond 1024',asyn
     assert.equal(subject.sent.filter(value=>value.content==='signed-result').length,1031,
         'valid signed Wire messages beyond the former cutoff are dispatched and correlated');
     subject.bridge.close();
-});
-
-test('Desk arms one Office launch and sends its identity only over the exact-origin transferred port',async()=>{
-    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
-        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,clientId:'origin-client'});
-    await approveChallenge(subject,office);
-    const randomToken=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
-        .replaceAll('+','-').replaceAll('/','_').replace(/=+$/,''),launch=randomToken(),nonce=randomToken(),
-        account='99999999-9999-4999-8999-999999999999';
-    subject.port.onmessage({data:{type:'pde.desk.admin.launch',v:1,launch,expiresAt:Date.now()+60000,account}});
-    assert.deepEqual(subject.sent.at(-1),{type:'pde.desk.admin.armed',v:1,launch});
-    const viewMessages=[],viewPort={postMessage(value){viewMessages.push(value);},start(){},close(){this.closed=true;}};
-    subject.receive({source:{},origin:'https://attacker.test',runtimeClientId:'origin-client',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
-    assert.equal(viewMessages.length,0);
-    const wrongClientPort={...viewPort,closed:false};
-    subject.receive({source:{},origin:'https://desk.test',runtimeClientId:'other-client',ports:[wrongClientPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
-    assert.equal(wrongClientPort.closed,true,'a sibling Desk runtime client cannot claim the Office-bound launch');
-    subject.receive({source:{},origin:'https://desk.test',runtimeClientId:'origin-client',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce}});
-    for (let i=0;i<100 && !viewMessages.length;i++) await new Promise(resolve=>setTimeout(resolve,2));
-    assert.equal(viewMessages[0]?.type,'pde.desk.view.ready');
-    const ready=viewMessages[0],key=await crypto.subtle.importKey('jwk',ready.publicJwk,'Ed25519',false,['verify']);
-    assert.equal(await crypto.subtle.verify('Ed25519',key,Uint8Array.from(atob(ready.proof.replaceAll('-','+').replaceAll('_','/').padEnd(88,'=')),c=>c.charCodeAt(0)),
-        new TextEncoder().encode(JSON.stringify(['pde.desk.view.v1',launch,nonce,ready.deskId,'OKP','Ed25519',ready.publicJwk.x]))),true);
-    assert.equal(subject.sent.at(-1).type,'pde.desk.admin.ready','an authenticated same-origin sibling view can use the live owner launch');
-    subject.bridge.close();
-});
-
-test('Desk binds standalone publisher proof to the authenticated Office origin',async()=>{
-    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk});
-    await approveChallenge(subject,office);
-    const randomToken=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
-        .replaceAll('+','-').replaceAll('/','_').replace(/=+$/,''),launch=randomToken(),account='99999999-9999-4999-8999-999999999999';
-    subject.port.onmessage({data:{type:'pde.desk.admin.launch',v:1,launch,expiresAt:Date.now()+60000,account}});
-    const messages=[],viewPort={postMessage(value){messages.push(value);},start(){},close(){}};
-    subject.receive({source:{},origin:'https://desk.test',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce:randomToken()}});
-    for (let i=0;i<100&&!messages.some(item=>item.type==='pde.desk.view.ready');i++) await new Promise(resolve=>setTimeout(resolve,2));
-    const request=randomToken();
-    viewPort.onmessage({data:{type:'pde.desk.trust.begin',v:1,request}});
-    const requested=subject.sent.at(-1);
-    assert.equal(requested.type,'pde.desk.admin.evidence.request');
-    const gate=await wire.createIdentity(),officeOrigin=subject.event.origin,foreignOrigin='https://gate.test',nonce=randomToken(),issuedAt=Date.now(),expiresAt=issuedAt+30000,
-        attempt=requested.attempt,officeId=subject.event.data.office,deskId=subject.desk.deskId,
-        identity={id:gate.id,publicJwk:{kty:'OKP',crv:'Ed25519',x:gate.publicJwk.x}},
-        proof={purpose:'desk-trust-v1',challengeId:crypto.randomUUID(),origin:officeOrigin,gate:gate.id,account,officeId,deskId,attempt,nonce,
-            issuedAt,expiresAt,publicJwk:identity.publicJwk};
-    proof.signature=Buffer.from(await crypto.subtle.sign('Ed25519',gate.privateKey,new TextEncoder().encode(JSON.stringify([
-        'pde.gate.desk-trust.v1',proof.challengeId,officeOrigin,gate.id,account,officeId,deskId,attempt,nonce,issuedAt,expiresAt])))).toString('base64url');
-    const evidence={type:'pde.desk.admin.evidence',v:1,request,identity,proof};
-    assert.deepEqual(Object.keys(evidence).sort(),['identity','proof','request','type','v']);
-    subject.port.onmessage({data:evidence});
-    for (let i=0;i<100&&!messages.some(item=>item.type==='pde.desk.trust.candidate');i++) await new Promise(resolve=>setTimeout(resolve,2));
-    assert.equal(messages.at(-1).gateOrigin,officeOrigin,'candidate origin is pinned from the authenticated Office parent');
-    assert.deepEqual(messages.at(-1).publicJwk,identity.publicJwk);
-    viewPort.onmessage({data:{type:'pde.desk.trust.approve',v:1,request,gateId:gate.id,fingerprint:gate.id}});
-    viewPort.onmessage({data:{type:'pde.desk.trust.approve',v:1,request,gateId:gate.id,fingerprint:gate.id}});
-    for (let i=0;i<100&&!messages.some(item=>item.request===request&&item.status==='trusted');i++) await new Promise(resolve=>setTimeout(resolve,2));
-    assert.equal(subject.trustCalls[0].options.origin,officeOrigin);
-    assert.equal(subject.trustCalls[0].options.expectedAttachment.office,officeId);
-    assert.equal(subject.trustCalls[0].options.expectedAttachment.desk,'echo');
-    assert.equal(subject.trustCalls.length,1,'replayed approve must not write the trust twice');
-    assert.equal(messages.at(-1).status,'trusted');
-    const secondRequest=randomToken();
-    viewPort.onmessage({data:{type:'pde.desk.trust.begin',v:1,request:secondRequest}});
-    const secondAttempt=subject.sent.at(-1).attempt,secondNonce=randomToken(),secondIssued=Date.now(),secondExpires=secondIssued+30000,
-        secondProof={purpose:'desk-trust-v1',challengeId:crypto.randomUUID(),origin:foreignOrigin,gate:gate.id,account,officeId,deskId,
-            attempt:secondAttempt,nonce:secondNonce,issuedAt:secondIssued,expiresAt:secondExpires,publicJwk:identity.publicJwk};
-    secondProof.signature=Buffer.from(await crypto.subtle.sign('Ed25519',gate.privateKey,new TextEncoder().encode(JSON.stringify([
-        'pde.gate.desk-trust.v1',secondProof.challengeId,foreignOrigin,gate.id,account,officeId,deskId,secondAttempt,secondNonce,
-        secondIssued,secondExpires])))).toString('base64url');
-    subject.port.onmessage({data:{type:'pde.desk.admin.evidence',v:1,request:secondRequest,identity,proof:secondProof}});
-    for (let i=0;i<100&&!messages.some(item=>item.request===secondRequest && item.type==='pde.desk.trust.error');i++)
-        await new Promise(resolve=>setTimeout(resolve,2));
-    assert.deepEqual(messages.filter(item=>item.request===secondRequest).map(item=>item.type),
-        ['pde.desk.trust.error']);
-    assert.equal(messages.at(-1).code,'invalid_evidence','a foreign signed origin fails despite the relayed Office field');
-    assert.equal(subject.trustCalls.length,1);
-
-    const thirdRequest=randomToken();
-    viewPort.onmessage({data:{type:'pde.desk.trust.begin',v:1,request:thirdRequest}});
-    const thirdAttempt=subject.sent.at(-1).attempt,thirdIssued=Date.now(),thirdExpires=thirdIssued+30000,
-        extraProof={purpose:'desk-trust-v1',challengeId:crypto.randomUUID(),origin:officeOrigin,gate:gate.id,account,officeId,deskId,
-            attempt:thirdAttempt,nonce:randomToken(),issuedAt:thirdIssued,expiresAt:thirdExpires,publicJwk:identity.publicJwk};
-    extraProof.signature=Buffer.from(await crypto.subtle.sign('Ed25519',gate.privateKey,new TextEncoder().encode(JSON.stringify([
-        'pde.gate.desk-trust.v1',extraProof.challengeId,officeOrigin,gate.id,account,officeId,deskId,thirdAttempt,extraProof.nonce,
-        thirdIssued,thirdExpires])))).toString('base64url');
-    subject.port.onmessage({data:{type:'pde.desk.admin.evidence',v:1,request:thirdRequest,identity,proof:extraProof,gateOrigin:officeOrigin}});
-    assert.deepEqual(messages.filter(item=>item.request===thirdRequest).map(item=>item.type),['pde.desk.trust.error']);
-    assert.equal(messages.at(-1).code,'invalid_evidence','the retired extra gateOrigin field fails fast');
-    assert.equal(subject.trustCalls.length,1);
-    subject.bridge.close();
-});
-
-test('standalone Gate approval fails closed when the Desk binding closes during persistence',async()=>{
-    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity();
-    /** @type {(value:any)=>void} */ let trustStarted;
-    /** @type {(value?:unknown)=>void} */ let releaseTrust;
-    const started=new Promise(resolve=>{trustStarted=resolve;}),blocked=new Promise(resolve=>{releaseTrust=resolve;});
-    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,trustGateHook:async({options})=>{
-        trustStarted(options);await blocked;
-    }});
-    await approveChallenge(subject,office);
-    const randomToken=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
-        .replaceAll('+','-').replaceAll('/','_').replace(/=+$/,''),launch=randomToken(),account='99999999-9999-4999-8999-999999999999';
-    subject.port.onmessage({data:{type:'pde.desk.admin.launch',v:1,launch,expiresAt:Date.now()+60000,account}});
-    const messages=[],viewPort={postMessage(value){messages.push(value);},start(){},close(){}};
-    subject.receive({source:{},origin:'https://desk.test',ports:[viewPort],data:{type:'pde.desk.view.hello',v:1,launch,nonce:randomToken()}});
-    for (let i=0;i<100&&!messages.some(value=>value.type==='pde.desk.view.ready');i++) await new Promise(resolve=>setTimeout(resolve,2));
-    const request=randomToken();viewPort.onmessage({data:{type:'pde.desk.trust.begin',v:1,request}});
-    const requested=subject.sent.at(-1),gate=await wire.createIdentity(),officeOrigin=subject.event.origin,nonce=randomToken(),issuedAt=Date.now(),expiresAt=issuedAt+30000,
-        attempt=requested.attempt,officeId=subject.event.data.office,deskId=subject.desk.deskId,
-        identity={id:gate.id,publicJwk:{kty:'OKP',crv:'Ed25519',x:gate.publicJwk.x}},
-        proof={purpose:'desk-trust-v1',challengeId:crypto.randomUUID(),origin:officeOrigin,gate:gate.id,account,officeId,deskId,attempt,nonce,
-            issuedAt,expiresAt,publicJwk:identity.publicJwk};
-    proof.signature=Buffer.from(await crypto.subtle.sign('Ed25519',gate.privateKey,new TextEncoder().encode(JSON.stringify([
-        'pde.gate.desk-trust.v1',proof.challengeId,officeOrigin,gate.id,account,officeId,deskId,attempt,nonce,issuedAt,expiresAt])))).toString('base64url');
-    subject.port.onmessage({data:{type:'pde.desk.admin.evidence',v:1,request,identity,proof}});
-    for (let i=0;i<100&&!messages.some(value=>value.type==='pde.desk.trust.candidate');i++) await new Promise(resolve=>setTimeout(resolve,2));
-    viewPort.onmessage({data:{type:'pde.desk.trust.approve',v:1,request,gateId:gate.id,fingerprint:gate.id}});
-    const options=await started;
-    assert.equal(typeof options.validateCurrent,'function');
-    subject.bridge.close();
-    releaseTrust();
-    for (let i=0;i<100&&!messages.some(value=>value.type==='pde.desk.trust.error');i++) await new Promise(resolve=>setTimeout(resolve,2));
-    assert.equal(options.validateCurrent(),false);
-    assert.equal(subject.gates.length,0,'closed Desk binding must not commit standalone Gate trust');
-    assert.notEqual(messages.at(-1)?.status,'trusted');
 });
 
 test('Bundled Add Desk authenticates F7 v2 and commits Desk attachment and Gate trust without a second approval',async()=>{
@@ -791,64 +621,57 @@ test('F7 v2 refuses an expired publisher proof before committing Desk authority'
     } finally {subject.bridge.close();}
 });
 
-test('wrong or replayed Office proof and a changed pinned key grant no channel authority',async()=>{
-    const office=await wire.createIdentity(), wrong=await wire.createIdentity(), deskIdentity=await wire.createIdentity();
-    const invalid=setup({identity:deskIdentity,officePublicJwk:office.publicJwk});
-    await approveChallenge(invalid,wrong);
-    assert.equal(invalid.events.length,0); assert.equal(invalid.deliveries.length,0);
-    assert.equal(invalid.sent.at(-1).type,'pde.attach.refused'); invalid.bridge.close();
+test('F7 v2 rejects a proof signed by a different Office key',async()=>{
+    const office=await wire.createIdentity(),wrong=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity();
+    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk});
+    try {
+        await approveF7Challenge(subject,office,gate,{signingIdentity:wrong});
+        assert.equal(subject.sent.at(-1).type,'pde.attach.refused');
+        assert.equal(subject.events.length,0);
+        assert.equal(subject.deliveries.length,0);
+        assert.equal(subject.trustCalls.length,0);
+    } finally {subject.bridge.close();}
+});
 
-    const saved={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',
+test('F7 v2 refuses proofs with changed connection fields',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity();
+    for (const field of ['nonceOffice','office','communication']) {
+        const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk});
+        try {
+            await approveF7Challenge(subject,office,gate,{editProof:value=>({...value,[field]:crypto.randomUUID()})});
+            assert.equal(subject.sent.at(-1).type,'pde.attach.refused',field);
+            assert.equal(subject.events.length,0,field);
+            assert.equal(subject.trustCalls.length,0,field);
+            assert.equal(subject.deliveries.length,0,field);
+        } finally {subject.bridge.close();}
+    }
+});
+
+test('F7 v2 refuses a changed key for a pinned Office',async()=>{
+    const office=await wire.createIdentity(),pinned=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity();
+    const prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',officePublicJwk:pinned.publicJwk,relationshipRevision:1};
+    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior});
+    try {
+        subject.receive({...subject.event,data:{...subject.event.data,v:2,gate:await wire.thumbprint(gate.publicJwk),account:crypto.randomUUID()}});
+        for(let i=0;i<100&&!subject.sent.length;i++)await new Promise(resolve=>setTimeout(resolve,2));
+        assert.equal(subject.sent.at(-1).type,'pde.attach.refused');
+        assert.equal(subject.events.length,0);
+        assert.equal(subject.deliveries.length,0);
+        assert.equal(subject.trustCalls.length,0);
+        assert.equal(subject.attachments[0].officePublicJwk.x,pinned.publicJwk.x);
+    } finally {subject.bridge.close();}
+});
+
+test('F7 v2 refuses an attachment removed while proof is pending',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity();
+    const prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',origin:'https://office.test',
         officePublicJwk:office.publicJwk,relationshipRevision:1};
-    const invalidReconnect=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior:saved,
-        approve:async()=>{throw Error('saved attachment must not request Person approval');}});
-    await approveChallenge(invalidReconnect,wrong);
-    assert.equal(invalidReconnect.events.length,0); assert.equal(invalidReconnect.deliveries.length,0);
-    assert.equal(invalidReconnect.sent.at(-1).type,'pde.attach.refused'); invalidReconnect.bridge.close();
-
-    const stale=setup({identity:deskIdentity,officePublicJwk:office.publicJwk});
-    await approveChallenge(stale,office,value=>({...value,nonceOffice:crypto.randomUUID()}));
-    assert.equal(stale.events.length,0); assert.equal(stale.deliveries.length,0);
-    assert.equal(stale.sent.at(-1).type,'pde.attach.refused'); stale.bridge.close();
-
-    const wrongOffice=setup({identity:deskIdentity,officePublicJwk:office.publicJwk});
-    await approveChallenge(wrongOffice,office,value=>({...value,office:crypto.randomUUID()}));
-    assert.equal(wrongOffice.events.length,0); assert.equal(wrongOffice.deliveries.length,0);
-    assert.equal(wrongOffice.sent.at(-1).type,'pde.attach.refused'); wrongOffice.bridge.close();
-
-    const wrongContext=setup({identity:deskIdentity,officePublicJwk:office.publicJwk});
-    await approveChallenge(wrongContext,office,value=>({...value,communication:'another-channel'}));
-    assert.equal(wrongContext.events.length,0); assert.equal(wrongContext.deliveries.length,0);
-    assert.equal(wrongContext.sent.at(-1).type,'pde.attach.refused'); wrongContext.bridge.close();
-
-    const declined=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,approve:async()=>false});
-    await approveChallenge(declined,office);
-    assert.equal(declined.sent.at(-1).type,'pde.attach.refused'); assert.equal(declined.events.length,0);
-    declined.bridge.close();
-
-    const prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',officePublicJwk:wrong.publicJwk,relationshipRevision:1};
-    const substituted=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,approve:async()=>{throw Error('must not prompt');}});
-    await approveChallenge(substituted,office);
-    assert.equal(substituted.sent.at(-1).type,'pde.attach.refused'); assert.equal(substituted.events.length,0);
-    substituted.bridge.close();
-
-    const removed={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',
-        officePublicJwk:office.publicJwk,relationshipRevision:1};
-    const revoked=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior:removed,
-        approve:async()=>{throw Error('saved attachment must not request Person approval');}});
-    await approveChallenge(revoked,office,value=>value,async()=>{revoked.attachments.splice(0,1);});
-    assert.equal(revoked.deliveries.length,0); assert.equal(revoked.sent.at(-1).type,'pde.attach.refused');
-    revoked.bridge.close();
-
-    const legacy={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',relationshipRevision:1};
-    let legacyApproval;
-    const reapproved=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior:legacy,
-        approve:async value=>(legacyApproval=value,true)});
-    await approveChallenge(reapproved,office);
-    assert.equal(legacyApproval.existing.office,legacy.office);
-    assert.equal(legacyApproval.existing.officePublicJwk,undefined);
-    assert.equal(legacyApproval.continuity,'first-authenticated-key');
-    assert.equal(reapproved.events[0].bindOfficeKey,'11111111-1111-4111-8111-111111111111');
-    assert.equal(reapproved.events[0].publicJwk.x,office.publicJwk.x);
-    assert.equal(reapproved.deliveries.length,1); reapproved.bridge.close();
+    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior});
+    try {
+        await approveF7Challenge(subject,office,gate,{beforeProof:async()=>{subject.attachments.splice(0,1);}});
+        assert.equal(subject.sent.at(-1).type,'pde.attach.refused');
+        assert.equal(subject.deliveries.length,0);
+        assert.equal(subject.events.length,0);
+        assert.equal(subject.trustCalls.length,0);
+    } finally {subject.bridge.close();}
 });

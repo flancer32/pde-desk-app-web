@@ -56,16 +56,17 @@ test('Office messages cross only the exact trusted parent boundary and allowed m
         label:'Echo',communication:'communication',nonceOffice:'nonce',publicJwk:{kty:'OKP',crv:'Ed25519',x:'public'}};
     assert.equal(client.forwardOfficeMessage({source:{},origin:'https://office.test',data,ports:[channelPort]},parent,['https://office.test']),false);
     assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://attacker.test',data,ports:[channelPort]},parent,['https://office.test']),false);
-    assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://office.test',data,ports:[channelPort]},parent,['https://office.test']),true);
-    const forwarded=mock.messages.at(-1);
-    assert.equal(forwarded.message.type,'office-window-message');
-    assert.deepEqual(forwarded.transfer,[channelPort]);
+    assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://office.test',data,ports:[channelPort]},parent,['https://office.test']),false,
+        'unversioned attachment is no longer accepted');
     assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://office.test',data:{...data,extra:true},ports:[channelPort]},
         parent,['https://office.test']),false);
     const v2={type:'pde.attach',v:2,gate:'gate',account:'account',office:'office',desk:'echo',deskId:'desk',label:'Echo',
         communication:'communication',nonceOffice:'nonce',publicJwk:{kty:'OKP',crv:'Ed25519',x:'public'}};
     assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://office.test',data:v2,ports:[channelPort]},parent,['https://office.test']),true,
         'the exact F7 v2 admission reaches the Desk owner');
+    const forwarded=mock.messages.at(-1);
+    assert.equal(forwarded.message.type,'office-window-message');
+    assert.deepEqual(forwarded.transfer,[channelPort]);
     assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://office.test',data:{...v2,savedReconnect:true},ports:[channelPort]},
         parent,['https://office.test']),false,'legacy savedReconnect is not part of the closed F7 v2 schema');
     const reconnect={type:'pde.reconnect',v:1,office:'office',desk:'echo',deskId:'desk',communication:'communication',nonceOffice:'nonce',
@@ -114,7 +115,7 @@ test('attachment approval displays the Worker-computed fingerprint',async()=>{
 });
 
 
-test('Desk Runtime forwards a trust view hello only from its Office-launched popup and bound iframe',async()=>{
+test('Desk Runtime rejects obsolete trust view hello messages',async()=>{
     const mock=workerMock(),prior=globalThis.location,priorWindow=globalThis.window,frameWindow={},parent={frames:[frameWindow]},
         launch='A'.repeat(43),popup={opener:parent,__pdeDeskTrustLaunchContext:{token:launch,officeOrigin:'https://office.test',frameIndex:0}},channelPort={close(){}};
     globalThis.location={origin:'https://desk.test'};
@@ -125,10 +126,7 @@ test('Desk Runtime forwards a trust view hello only from its Office-launched pop
         const trustedOrigins=['https://office.test'];
         assert.equal(client.forwardOfficeMessage({source:{},origin:'https://desk.test',data:hello,ports:[channelPort]},parent,trustedOrigins),false);
         assert.equal(client.forwardOfficeMessage({source:{...popup,opener:{}},origin:'https://desk.test',data:hello,ports:[channelPort]},parent,trustedOrigins),false);
-        assert.equal(client.forwardOfficeMessage({source:popup,origin:'https://desk.test',data:hello,ports:[channelPort]},parent,trustedOrigins),true);
-        assert.equal(mock.messages.at(-1).message.type,'office-window-message');
-        assert.equal(mock.messages.at(-1).message.clientId,client.clientId);
-        assert.deepEqual(mock.messages.at(-1).transfer,[channelPort]);
+        assert.equal(client.forwardOfficeMessage({source:popup,origin:'https://desk.test',data:hello,ports:[channelPort]},parent,trustedOrigins),false);
         const replay={...popup};
         assert.equal(client.forwardOfficeMessage({source:replay,origin:'https://desk.test',data:hello,ports:[channelPort]},parent,trustedOrigins),false,
             'the same launch token stays pinned to its first WindowProxy');

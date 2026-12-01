@@ -90,6 +90,7 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
         const isAttachment=type==='pde.attach'||type==='pde.reconnect';
         const relayComponent='desk.attachment-relay';
         const parentOffice=event?.source===parentWindow && trustedOrigins.includes(event.origin);
+        /** @param {string} reason */
         const refuse=(reason)=>{if(isAttachment)reportAttachmentRelay(relayComponent,'message-forwarding','refused',event.origin,reason);return false;};
         if(closed)return refuse('runtime-closed');
         if(!parentOffice){

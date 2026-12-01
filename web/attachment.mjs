@@ -9,7 +9,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         identity.publicJwk?.crv !== 'Ed25519' || typeof identity.publicJwk.x !== 'string' || identity.publicJwk.d !== undefined)
         throw Error('Person approval and persistent Desk signing identity required');
     const log = logger?.forSource('Pde_Desk_Web_Attachment') ?? Object.freeze({info() {},error() {}});
-    const bindings = new Map(), attempts = new Map(), launches = new Map();
+    const bindings = new Map(), attempts = new Map();
     let closed = false, generation = 0, offlineReconnectRejectedDiagnosticCount=0;
     /** @param {string} stage @param {string} outcome @param {Record<string,unknown>} details */
     const offlineReconnectDiagnostic=(stage,outcome,details,event)=>{
@@ -46,10 +46,6 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             return bytes.length===32 && btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')===value;
         } catch {return false;}
     };
-    /** @param {any} value @param {string} role */ const transcriptFor = (value, role) => new TextEncoder().encode(JSON.stringify([
-        'pde.office-desk.attach.v1', role, value.office, value.desk, value.deskId,
-        value.communication, value.nonceOffice, value.nonceDesk,
-    ]));
     /** @param {any} value @param {string} role */ const transcriptV2 = (value, role) => new TextEncoder().encode(JSON.stringify([
         'pde.office-desk.attach.v2', role, value.gate, value.account, value.office, value.desk, value.deskId,
         value.communication, value.nonceOffice, value.nonceDesk, value.attempt, value.publisherChallengeId,
@@ -58,170 +54,15 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
     /** @param {any} value @param {string} fields */ const exact = (value,fields) => value && Object.getPrototypeOf(value)===Object.prototype &&
         Object.keys(value).sort().join(',')===fields.split(',').sort().join(',');
     /** @param {any} value */ const publicEd25519 = value => exact(value,'crv,kty,x')&&value.kty==='OKP'&&value.crv==='Ed25519'&&validToken(value.x);
-    /** @param {any} value */ const withinLimit = value => {
-        try {return new TextEncoder().encode(JSON.stringify(value)).byteLength<=65536;} catch {return false;}
-    };
-    /** @param {any} binding @param {any} m @returns {void} */
-    const armLaunch = (binding,m) => {
-        let officeUrl;
-        try {officeUrl=new URL(binding.origin);} catch {return;}
-        if (closed || !exact(m,'account,expiresAt,launch,type,v') || m.v!==1 || !validToken(m.launch) ||
-            officeUrl.protocol!=='https:' || officeUrl.origin!==binding.origin ||
-            !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(m.account) ||
-            !Number.isSafeInteger(m.expiresAt) || m.expiresAt<=Date.now() || m.expiresAt>Date.now()+60000) return;
-        const office=binding.delivery.office,attachment=desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===office);
-        if (bindings.get(office)!==binding || !attachment || attachment.desk!==binding.delivery.desk) return;
-        for (const [key,prior] of launches) if (prior.office===office) {prior.port?.close();clearTimeout(prior.timer);launches.delete(key);}
-        /** @type {any} */ const entry={launch:m.launch,office,desk:binding.delivery.desk,deskId:binding.deskId,account:m.account,
-            officeOrigin:binding.origin,expiresAt:m.expiresAt,binding,generation:binding.generation,attachment,used:false,requests:new Set()};
-        launches.set(m.launch,entry);
-        entry.timer=setTimeout(()=>{if(launches.get(entry.launch)===entry && !entry.used){entry.port?.close();launches.delete(entry.launch);}},
-            Math.max(0,m.expiresAt-Date.now()));
-        binding.port.postMessage({type:'pde.desk.admin.armed',v:1,launch:m.launch});
-    };
-    /** @param {any} entry @param {string} request @param {string} code @returns {void} */
-    const trustError=(entry,request,code)=>{try{entry.port?.postMessage({type:'pde.desk.trust.error',v:1,request,code});}catch{}};
-    /** @param {any} entry @param {MessageEvent} event @returns {Promise<void>} */
-    const trustCommand=async (entry,event)=>{
-        const value=event.data;
-        if (event.ports?.length || !withinLimit(value)) {entry.port?.close();entry.port=null;return;}
-        const port=entry.port;
-        if (!port || launches.get(entry.launch)!==entry || entry.expiresAt<=Date.now() || bindings.get(entry.office)!==entry.binding ||
-            entry.binding.generation!==entry.generation) {port?.close();return;}
-        if (value?.type==='pde.desk.trust.begin' && exact(value,'request,type,v') && value.v===1 && validToken(value.request)) {
-            if (entry.pending || entry.requests.has(value.request)) {trustError(entry,value.request,'changed');return;}
-            entry.requests.add(value.request);
-            const attempt=token();
-            /** @type {any} */ const pending={request:value.request,attempt,expiresAt:Date.now()+30000};
-            entry.pending=pending;
-            pending.timer=setTimeout(()=>{if(entry.pending===pending){entry.pending=null;trustError(entry,pending.request,'expired');}},30000);
-            try {entry.binding.port.postMessage({type:'pde.desk.admin.evidence.request',v:1,request:pending.request,attempt,
-                deskId:entry.deskId,officeId:entry.office});}
-            catch {clearTimeout(pending.timer);entry.pending=null;trustError(entry,pending.request,'unavailable');}
-            return;
-        }
-        if (value?.type==='pde.desk.trust.cancel' && exact(value,'request,type,v') && value.v===1 && entry.pending?.request===value.request) {
-            if (entry.pending.approving) return;
-            clearTimeout(entry.pending.timer);entry.pending=null;entry.candidate=null;return;
-        }
-        if (value?.type==='pde.desk.trust.inspect' && exact(value,'gateId,origin,request,type,v') && value.v===1 &&
-            validToken(value.request) && typeof value.origin==='string' && typeof value.gateId==='string') {
-            const state=desk.snapshot(),pending=entry.pending,
-                gate=state.gates.find((/** @type {any} */ record)=>record.gate===value.gateId),
-                mapped=state.gateOrigins?.some((/** @type {any} */ record)=>record.origin===value.origin && record.gate===value.gateId)===true;
-            port.postMessage({type:'pde.desk.trust.inspected',v:1,request:value.request,gateId:value.gateId,origin:value.origin,
-                status:pending?.approving?'unknown':gate && mapped?'trusted':'untrusted'});
-            return;
-        }
-        if (value?.type==='pde.desk.trust.approve' && exact(value,'fingerprint,gateId,request,type,v') && value.v===1 &&
-            validToken(value.request) && entry.pending?.request===value.request && entry.candidate?.request===value.request) {
-            if (entry.pending.approving) return;
-            const pending=entry.pending,candidate=entry.candidate;
-            if (candidate.expiresAt<=Date.now() || candidate.gateId!==value.gateId || candidate.fingerprint!==value.fingerprint) {
-                clearTimeout(pending.timer);entry.pending=null;entry.candidate=null;trustError(entry,value.request,'expired');return;
-            }
-            pending.approving=true;
-            let saved=false;
-            try {
-                const gate=await desk.trustGate(candidate.publicJwk,{origin:candidate.origin,confirmed:true,expectedAttachment:{office:entry.office,
-                    desk:entry.desk,relationshipRevision:entry.attachment.relationshipRevision},expectedGateState:candidate.expectedGateState,
-                    validateCurrent:()=>!closed && launches.get(entry.launch)===entry && entry.pending===pending && entry.port===port &&
-                        bindings.get(entry.office)===entry.binding && entry.binding.generation===entry.generation &&
-                        pending.expiresAt>Date.now() && candidate.expiresAt>Date.now()});
-                saved=true;
-                clearTimeout(pending.timer);entry.pending=null;entry.candidate=null;
-                try {port.postMessage({type:'pde.desk.trust.result',v:1,request:value.request,gateId:gate,status:'trusted'});}
-                catch {trustError(entry,value.request,'unknown');}
-            } catch (error) {
-                clearTimeout(pending.timer);entry.pending=null;entry.candidate=null;
-                trustError(entry,value.request,saved?'unknown':/save|storage/i.test(error instanceof Error ? error.message : '')?'storage':'changed');
-            }
-            return;
-        }
-        if (port) {port.close();entry.port=null;}
-    };
-    /** @param {any} binding @param {any} value @returns {Promise<void>} */
-    const receiveAdmin=async(binding,value)=>{
-        if (!value || typeof value.type!=='string') return;
-        if (value.type==='pde.desk.admin.launch') return;
-        const entry=[...launches.values()].find((/** @type {any} */ candidate)=>candidate.binding===binding && candidate.pending?.request===value.request);
-        if (value.type==='pde.desk.admin.evidence' && entry?.binding===binding && entry.pending?.request===value.request) {
-            const pending=entry.pending;
-            if (pending.expiresAt<=Date.now()) {clearTimeout(pending.timer);entry.pending=null;trustError(entry,pending.request,'expired');return;}
-            if (!exact(value,'identity,proof,request,type,v') || value.v!==1) {
-                clearTimeout(pending.timer);entry.pending=null;trustError(entry,pending.request,'invalid_evidence');return;
-            }
-            try {
-                const candidate=await verifyGateDeskTrustEvidence({identity:value.identity,proof:value.proof,
-                    expected:{origin:entry.officeOrigin,officeId:entry.office,deskId:entry.deskId,account:entry.account,attempt:pending.attempt},wire,crypto});
-                if (entry.pending!==pending || launches.get(entry.launch)!==entry || bindings.get(entry.office)!==binding ||
-                    pending.expiresAt<=Date.now()) throw Error('Desk trust candidate changed');
-                const state=desk.snapshot(),mapped=state.gateOrigins?.find((/** @type {any} */ record)=>record.origin===candidate.origin);
-                if (mapped && mapped.gate!==candidate.gateId) {
-                    clearTimeout(pending.timer);entry.pending=null;entry.candidate=null;trustError(entry,pending.request,'changed');return;
-                }
-                clearTimeout(pending.timer);pending.expiresAt=Date.now()+300000;
-                pending.timer=setTimeout(()=>{if(entry.pending===pending){entry.pending=null;entry.candidate=null;trustError(entry,pending.request,'expired');}},300000);
-                // Keep the Gate-owned state from before the Person prompt.
-                // A later revoke/re-enroll must invalidate this approval.
-                entry.candidate={request:pending.request,...candidate,expectedGateState:state,expiresAt:pending.expiresAt};
-                entry.port.postMessage({type:'pde.desk.trust.candidate',v:1,request:pending.request,gateOrigin:candidate.origin,
-                    gateId:candidate.gateId,fingerprint:candidate.fingerprint,identityUrl:candidate.identityUrl,publicJwk:candidate.publicJwk});
-                if (mapped && state.gates.some((/** @type {any} */ record)=>record.gate===candidate.gateId)) {
-                    clearTimeout(pending.timer);entry.pending=null;entry.candidate=null;
-                    entry.port.postMessage({type:'pde.desk.trust.result',v:1,request:pending.request,gateId:candidate.gateId,status:'trusted'});
-                }
-            } catch {clearTimeout(pending.timer);entry.pending=null;entry.candidate=null;trustError(entry,pending.request,'invalid_evidence');}
-            return;
-        }
-        if (value.type==='pde.desk.admin.error' && exact(value,'code,request,type,v') && value.v===1 &&
-            entry?.binding===binding && entry.pending?.request===value.request && ['unavailable','expired'].includes(value.code)) {
-            clearTimeout(entry.pending.timer);entry.pending=null;trustError(entry,value.request,value.code);
-        }
-    };
-    /** @param {any} event @returns {boolean} */
-    const acceptViewHello=(/** @type {MessageEvent} */ event)=>{
-        const m=event.data, ownOrigin=windowObject.location?.origin;
-        if (m?.type!=='pde.desk.view.hello') return false;
-        if (closed || !ownOrigin || event.origin!==ownOrigin || event.source===windowObject.parent ||
-            !exact(m,'launch,nonce,type,v') || m.v!==1 || !validToken(m.launch) || !validToken(m.nonce) ||
-            event.ports?.length!==1) return true;
-        const entry=launches.get(m.launch);
-        if (!entry || (entry.binding.clientId ?? null)!==(event.runtimeClientId ?? null) || entry.used || entry.expiresAt<=Date.now() || bindings.get(entry.office)!==entry.binding ||
-            entry.binding.generation!==entry.generation || !entry.officeOrigin) {event.ports[0].close();return true;}
-        entry.used=true;clearTimeout(entry.timer);entry.expiresAt=Number.MAX_SAFE_INTEGER;entry.source=event.source;entry.port=event.ports[0];
-        const viewPort=entry.port;
-        viewPort.onmessage=(/** @type {MessageEvent} */ received)=>{void trustCommand(entry,received);};viewPort.onmessageerror=()=>{viewPort.close();entry.port=null;};viewPort.start?.();
-        void (async()=>{
-            try {
-                const publicJwk={kty:'OKP',crv:'Ed25519',x:identity.publicJwk.x};
-                const proof=await crypto.subtle.sign('Ed25519',identity.privateKey,
-                    new TextEncoder().encode(JSON.stringify(['pde.desk.view.v1',entry.launch,m.nonce,desk.deskId,'OKP','Ed25519',publicJwk.x])));
-                if (launches.get(entry.launch)!==entry || bindings.get(entry.office)!==entry.binding) throw Error('Desk owner changed');
-                const signature=btoa(String.fromCharCode(...new Uint8Array(proof))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
-                viewPort.postMessage({type:'pde.desk.view.ready',v:1,launch:entry.launch,nonce:m.nonce,deskId:desk.deskId,publicJwk,proof:signature});
-                entry.binding.port.postMessage({type:'pde.desk.admin.ready',v:1,launch:entry.launch,deskId:desk.deskId,publicJwk});
-            } catch {viewPort.close();entry.port=null;}
-        })();
-        return true;
-    };
-    /** @param {string} [office] */
-    const dropLaunches=office=>{
-        for (const [key,entry] of launches) if (!office || entry.office===office) {
-            clearTimeout(entry.timer);clearTimeout(entry.pending?.timer);entry.port?.close();launches.delete(key);
-        }
-    };
     /** Retire an owner-confirmed prior attachment immediately after its durable replacement.
      * @param {string} office
      */
     const retireBinding=office=>{
-        dropLaunches(office);
         const previous=bindings.get(office);
         if(!previous)return;
         bindings.delete(office);desk.closeCommunication(previous.delivery);
         onBindingClose({delivery:previous.delivery,clientId:previous.clientId});notifyOfficeOfClosedChannel(previous);previous.port.close();
     };
-    const windowListener=acceptViewHello;
     /** @param {any} attempt @param {MessagePort} port @param {string} stage @returns {Error} */
     const failUnexpected = (attempt,port,stage) => {
         const error=attempt.protocolError ?? Error(`Unexpected attachment message during ${stage}`);
@@ -390,16 +231,16 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 return true;
             }});
         if(!binding||bindings.get(m.office)!==binding)throw Error('Desk channel publication was not retained');
-        if(previous&&previous!==binding){dropLaunches(m.office);desk.closeCommunication(previous.delivery);
+        if(previous&&previous!==binding){desk.closeCommunication(previous.delivery);
             onBindingClose({delivery:previous.delivery,clientId:previous.clientId});notifyOfficeOfClosedChannel(previous);previous.port.close();}
         port.onmessage=async (/** @type {MessageEvent} */ received)=>{
             const value=received.data;
-            if (typeof value?.type==='string'&&value.type.startsWith('pde.desk.admin.')) {
-                if (value.type==='pde.desk.admin.launch') armLaunch(binding,value); else await receiveAdmin(binding,value); return;
-            }
             if (closed || bindings.get(m.office)!==binding || typeof value?.id!=='string' || typeof value.content!=='string') return;
             try {const content=await desk.receive(value.content,delivery);if(content!==undefined&&bindings.get(m.office)===binding)port.postMessage({id:value.id,content});}
-            catch {if(bindings.get(m.office)===binding)port.postMessage({id:value.id,error:'Desk request could not be completed'});}
+            catch (error) {if(bindings.get(m.office)===binding){
+                log.error('Gate request was rejected by Desk.',{stage:'desk.receive',office:m.office,desk:m.desk,type:'invalid',outcome:'rejected',errorName:error instanceof Error?error.name:'Error'});
+                port.postMessage({id:value.id,error:'Desk request could not be completed'});
+            }}
         };
     };
     /** Accept only an existing owner-local attachment; this path never reads or writes Gate trust.
@@ -482,16 +323,16 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 bindings.set(m.office,binding);
                 port.onmessage=async received=>{
                     const value=received.data;
-                    if(typeof value?.type==='string'&&value.type.startsWith('pde.desk.admin.')){
-                        if(value.type==='pde.desk.admin.launch')armLaunch(binding,value);else await receiveAdmin(binding,value);return;
-                    }
                     if(closed||bindings.get(m.office)!==binding||typeof value?.id!=='string'||typeof value.content!=='string')return;
                     try {const content=await desk.receive(value.content,delivery);if(content!==undefined&&bindings.get(m.office)===binding)port.postMessage({id:value.id,content});}
-                    catch {if(bindings.get(m.office)===binding)port.postMessage({id:value.id,error:'Desk request could not be completed'});}
+                    catch (error) {if(bindings.get(m.office)===binding){
+                        log.error('Gate request was rejected by Desk.',{stage:'desk.receive',office:m.office,desk:m.desk,type:'invalid',outcome:'rejected',errorName:error instanceof Error?error.name:'Error'});
+                        port.postMessage({id:value.id,error:'Desk request could not be completed'});
+                    }}
                 };
                 try {port.postMessage({type:'pde.reconnect.ready',v:1,...common});}
                 catch(error){if(previous)bindings.set(m.office,previous);else bindings.delete(m.office);throw error;}
-                if(previous){dropLaunches(m.office);onBindingClose({delivery:previous.delivery,clientId:previous.clientId});
+                if(previous){onBindingClose({delivery:previous.delivery,clientId:previous.clientId});
                     notifyOfficeOfClosedChannel(previous);previous.port.close();}
                 onBindingOpen({delivery,clientId:binding.clientId});
                 offlineReconnectDiagnostic('channel','activated',details,event);
@@ -536,7 +377,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
                 attempts.delete(office);attempt.cancelProof?.(Error('Desk view closed'));attempt.port.close();
             }
             for (const [office,binding] of bindings) if (binding.clientId===event.runtimeClientId) {
-                dropLaunches(office);bindings.delete(office);desk.closeCommunication(binding.delivery);
+                bindings.delete(office);desk.closeCommunication(binding.delivery);
                 onBindingClose({delivery:binding.delivery,clientId:binding.clientId});notifyOfficeOfClosedChannel(binding);binding.port.close();
             }
             return;
@@ -553,7 +394,7 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             if ((event.runtimeClientId===undefined || binding?.clientId===event.runtimeClientId) &&
                 m.deskId === desk.deskId && binding?.delivery.desk === m.desk &&
                 binding.delivery.communication === m.communication) {
-                dropLaunches(m.office);
+
                 bindings.delete(m.office); desk.closeCommunication(binding.delivery);
                 onBindingClose({delivery:binding.delivery,clientId:binding.clientId});binding.port.close();
             }
@@ -569,10 +410,8 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         binding.port.postMessage({id:message.id, content});
     };
     windowObject.addEventListener('message', listener);
-    windowObject.addEventListener('pagehide',()=>dropLaunches(),{once:true});
     return {close() {
         closed = true; windowObject.removeEventListener('message', listener);
-        dropLaunches();
         for (const {port, delivery,clientId} of bindings.values()) {
             desk.closeCommunication(delivery);onBindingClose({delivery,clientId});
             notifyOfficeOfClosedChannel({port,delivery,deskId:desk.deskId});port.close();}
