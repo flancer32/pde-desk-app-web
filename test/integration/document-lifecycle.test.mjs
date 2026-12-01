@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {createDocumentLifecycle} from '../../web/document-lifecycle.mjs';
-import {createDeskReadinessResponder,createReadinessGate} from '../../web/readiness.mjs';
+import {createDeskBootstrapResponder} from '../../web/bootstrap.mjs';
+import {createReadinessGate} from '../../web/readiness.mjs';
 
 function fakeWindow() {
     /** @type {Map<string,Set<(event:any)=>void>>} */ const listeners = new Map();
@@ -20,20 +21,21 @@ function fakeWindow() {
     return windowObject;
 }
 
-test('inline document bootstrap captures Office readiness before delayed Desk module import',async()=>{
+test('inline document bootstrap captures Office identity request before delayed Desk module import',async()=>{
     const windowObject=fakeWindow();
     /** @type {{data:any;origin:string}[]} */ const sent=[];
     const parent={postMessage:(/** @type {any} */ data,/** @type {string} */ origin)=>sent.push({data,origin})};
     windowObject.parent=parent;
     await installDocumentScreen(windowObject);
-    const request={type:'pde.desk.readiness.request',v:1,request:'R'.repeat(42)+'A'};
+    const request={type:'pde.desk.bootstrap.request',v:1,request:Buffer.alloc(32,7).toString('base64url')};
+    windowObject.dispatch('message',{source:parent,origin:'https://untrusted.example',data:{...request,request:Buffer.alloc(32,6).toString('base64url')},ports:[]});
     windowObject.dispatch('message',{source:parent,origin:'https://office.example',data:request});
 
     // This is the first point at which the delayed desk.mjs module has executed.
-    const responder=createDeskReadinessResponder({windowObject,trustedOfficeOrigins:['https://office.example'],logger:{info(){}}});
-    responder.runtimeReady();responder.presentationReady();
-    assert.deepEqual(sent,[{origin:'https://office.example',data:{type:'pde.desk.readiness.response',v:1,
-        request:request.request,status:'ready',reason:null}}]);
+    const responder=createDeskBootstrapResponder({windowObject,trustedOfficeOrigins:['https://office.example'],logger:{info(){}}});
+    responder.runtimeReady('123e4567-e89b-42d3-a456-426614174000');
+    assert.deepEqual(sent,[{origin:'https://office.example',data:{type:'pde.desk.bootstrap.response',v:1,
+        request:request.request,deskId:'123e4567-e89b-42d3-a456-426614174000'}}]);
     responder.close();
 });
 

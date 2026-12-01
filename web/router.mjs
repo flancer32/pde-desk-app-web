@@ -12,6 +12,7 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         throw Error('Invalid Desk router dependencies');
     let route = routeAt(windowObject.location.pathname), revision = 0, lastSequence = 0, presentationGeneration = 0,
         started = false, closed = false;
+    const scopedUrl=/** @param {string|null} path */ path=>`${path??'/'}${windowObject.location.search??''}`;
     const listeners = new Set();
     let queue = Promise.resolve();
 
@@ -41,19 +42,19 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         catch {
             try {/** @type {Function} */ (changed)(Object.freeze({...before, source}));} catch {}
             if (writeHistory === false) {
-                try {windowObject.history.replaceState(null, '', before.route ?? '/');} catch {}
+                try {windowObject.history.replaceState(null, '', scopedUrl(before.route));} catch {}
             }
             return {status:'unavailable', code:'transition-failed', ...before};
         }
         try {
-            if (writeHistory === 'replace') windowObject.history.replaceState(null, '', next ?? '/');
-            else if (writeHistory === 'push') windowObject.history.pushState(null, '', next ?? '/');
+            if (writeHistory === 'replace') windowObject.history.replaceState(null, '', scopedUrl(next));
+            else if (writeHistory === 'push') windowObject.history.pushState(null, '', scopedUrl(next));
         } catch {
             try {/** @type {Function} */ (changed)(Object.freeze({...before, source}));} catch {}
             // popstate has already moved the URL. Restore the prior route in the
             // current entry if rendering that historical view failed.
             if (writeHistory === false) {
-                try {windowObject.history.replaceState(null, '', before.route ?? '/');} catch {}
+                try {windowObject.history.replaceState(null, '', scopedUrl(before.route));} catch {}
             }
             return {status:'unavailable', code:'transition-failed', ...before};
         }
@@ -81,7 +82,7 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         windowObject.addEventListener('popstate', onPopState);
         documentObject.addEventListener('click', onClick);
         if (windowObject.location.pathname === '/') {
-            try {windowObject.history.replaceState(null, '', '/pde/about'); route = '/pde/about';}
+            try {windowObject.history.replaceState(null, '', scopedUrl('/pde/about')); route = '/pde/about';}
             catch {route = null;}
         }
         publish('initial');

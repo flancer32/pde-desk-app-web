@@ -77,9 +77,11 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
             port.postMessage({type:'request',requestId,action,args});
         });
     };
-    const trustViewSources=new Map();
+    let refusedRelayCount=0;
     /** @param {string} component @param {string} stage @param {string} outcome @param {string} origin @param {string} [reason] */
     const reportAttachmentRelay=(component,stage,outcome,origin,reason)=>{
+        if(outcome==='refused'&&refusedRelayCount>=32)return;
+        if(outcome==='refused')refusedRelayCount++;
         try {console.info('[PDE Desk]',JSON.stringify({component,stage,outcome,origin,...(reason?{reason}:{})}));} catch {}
     };
     /** @param {MessageEvent} event @param {Window} parentWindow @param {string[]} trustedOrigins */
@@ -87,26 +89,10 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
         const message=event?.data,type=message?.type;
         const isAttachment=type==='pde.attach'||type==='pde.reconnect';
         const relayComponent='desk.attachment-relay';
-        if(isAttachment)reportAttachmentRelay(relayComponent,'message-received','observed',event.origin);
         const parentOffice=event?.source===parentWindow && trustedOrigins.includes(event.origin);
-        let deskTrustView=false;
-        if(type==='pde.desk.view.hello'&&event?.origin===globalThis.location?.origin){
-            try {
-                /** @type {any} */ const source=event.source;
-                const launch=source?.__pdeDeskTrustLaunchContext;
-                deskTrustView=!!source&&source!==parentWindow&&source.opener===parentWindow&&launch?.token===message.launch&&
-                    typeof launch.officeOrigin==='string'&&trustedOrigins.includes(launch.officeOrigin)&&
-                    Number.isSafeInteger(launch.frameIndex)&&launch.frameIndex>=0&&parentWindow.frames?.[launch.frameIndex]===globalThis.window;
-                if(deskTrustView){
-                    const pinned=trustViewSources.get(message.launch);
-                    if(pinned&&pinned!==source)deskTrustView=false;
-                    else trustViewSources.set(message.launch,source);
-                }
-            } catch {deskTrustView=false;}
-        }
         const refuse=(reason)=>{if(isAttachment)reportAttachmentRelay(relayComponent,'message-forwarding','refused',event.origin,reason);return false;};
         if(closed)return refuse('runtime-closed');
-        if(!parentOffice&&!deskTrustView){
+        if(!parentOffice){
             const reason=event?.source!==parentWindow?'wrong-parent-window':!trustedOrigins.includes(event?.origin)?'untrusted-office-origin':'untrusted-source';
             return refuse(reason);
         }
@@ -114,19 +100,17 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
         const fields=Object.keys(message).sort().join(',');
         const transfer=event.ports?.length ? [...event.ports] : [];
         if(type==='pde.attach') {
-            const legacy=fields==='communication,desk,deskId,label,nonceOffice,office,publicJwk,type';
             const v2=fields==='account,communication,desk,deskId,gate,label,nonceOffice,office,publicJwk,type,v'&&message.v===2;
-            if(!parentOffice||(!legacy&&!v2))return refuse('invalid-message-shape');
+            if(!parentOffice||!v2)return refuse('invalid-message-shape');
             if(transfer.length!==1)return refuse('unexpected-port-count');
         } else if(type==='pde.reconnect') {
             if(!parentOffice||fields!=='communication,desk,deskId,nonceOffice,office,publicJwk,type,v'||message.v!==1)
                 return refuse('invalid-message-shape');
             if(transfer.length!==1)return refuse('unexpected-port-count');
-        } else if(type==='pde.desk.view.hello') {
-            if(!deskTrustView || fields!=='launch,nonce,type,v' || message.v!==1 || transfer.length!==1) return false;
         } else if(type==='pde.channel.close') {
             if(!parentOffice || fields!=='communication,desk,deskId,office,type' || transfer.length!==0) return false;
         } else return false;
+        if(isAttachment)reportAttachmentRelay(relayComponent,'message-received','observed',event.origin);
         try {
             port.postMessage({type:'office-window-message',clientId,origin:event.origin,data:message},transfer);
             if(isAttachment)reportAttachmentRelay(relayComponent,'message-forwarding','forwarded',event.origin);

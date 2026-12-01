@@ -19,14 +19,21 @@ test('Resource composition requires its full contract and rejects malformed or d
     assert.throws(() => validateResourceComposition({adapters:[{operations:[operation]}], defaultExposition:['missing'], presentation:{mount(){}}}), /invalid Default Exposition/);
 });
 
-test('Desk installs parent readiness early and responds only after Runtime and Presentation initialization', async() => {
+test('execution Resource composition does not require or mount presentation',()=>{
+    const executionResource={adapters:[],defaultExposition:[]};
+    assert.equal(validateResourceComposition(executionResource,{presentationRequired:false}),true);
+    assert.throws(()=>validateResourceComposition(executionResource,{presentationRequired:true}),/presentation\.mount/);
+});
+
+test('Desk installs bootstrap before initialization and responds as soon as Core identity is available', async() => {
     const source = await fs.readFile(new URL('../../web/desk.mjs', import.meta.url), 'utf8');
     const startup = source.slice(source.indexOf('async function startDesk()'));
-    assert.ok(startup.indexOf('validateResourceComposition(resourceApplication)') < startup.indexOf('new Container('));
-    assert.ok(startup.indexOf('connectDeskRuntime(') < startup.indexOf('presentation.mount('));
-    assert.ok(source.indexOf('createDeskReadinessResponder(') < source.indexOf('async function startDesk()'));
-    assert.ok(startup.indexOf('readinessResponder.runtimeReady()') < startup.indexOf('presentation.mount('));
-    assert.ok(startup.indexOf('connectPresentationWindow({') < startup.indexOf('presentationListenerReady = true'));
-    assert.match(startup, /presentationListenerReady&&resourcePresentationReady&&resourceMountComplete\)readinessResponder\.presentationReady\(\)/);
+    assert.ok(source.indexOf('createDeskBootstrapResponder(') < source.indexOf('async function startDesk()'));
+    const runtimeIndex=startup.indexOf('connectDeskRuntime('), identityIndex=startup.indexOf('bootstrapResponder.runtimeReady(application.desk.deskId)'), mountIndex=startup.indexOf('presentation.mount(');
+    assert.ok(runtimeIndex>=0&&identityIndex>=0&&mountIndex>=0);
+    assert.ok(runtimeIndex < mountIndex);
+    assert.ok(identityIndex < mountIndex);
+    assert.match(startup,/window\.parent\s*===\s*window/,'Desk distinguishes standalone presentation from embedded execution');
+    assert.doesNotMatch(startup,/bootstrapResponder\.presentationReady|bootstrapResponder\.fail/);
     assert.doesNotMatch(source, /announceAvailability|pde\.desk\.available/);
 });

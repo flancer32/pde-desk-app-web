@@ -50,6 +50,13 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         ['/own/application-icon-192.png',new URL(`file://${echo}/web/application-icon-192.png`)],
         ['/own/manifest.webmanifest',new URL(`file://${echo}/web/manifest.webmanifest`)],
     ]));
+    const echoApplication=assets.get('/own/application.mjs');
+    const echoSource=echoApplication?.body.toString();
+    const mountSignature='export const presentation = {mount({document, container, capabilities, route:initialRoute, ready}) {';
+    if(typeof echoSource!=='string'||!echoSource.includes(mountSignature))throw Error('Echo Resource mount hook was not found');
+    assets.set('/own/application.mjs',{...echoApplication,body:Buffer.from(echoSource.replace(mountSignature,
+        'export const presentation = {mount(options) { if(window.parent!==window)throw Error("Embedded Resource presentation must not mount"); '+
+        'const {document,container,capabilities,route:initialRoute,ready}=options;'))});
     let document=(await readFile(`${projectRoot}/tmpl/web/document.html`,'utf8')).replace(
         'window.__pdeDeskReady = view => {',
         `window.confirm=()=>true;if(localStorage.getItem('pde-desk-echo:textCase')===null)localStorage.setItem('pde-desk-echo:textCase','upper');`+
@@ -69,6 +76,10 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
       const sendResourceEvent=(type,data)=>officeWindow().postMessage({type,...data},'${officeOrigin}');
       window.addEventListener('message',async event=>{
         if(event.origin!=='${officeOrigin}'||event.source!==officeWindow())return;
+        if(event.data?.type==='worker-smoke-ui-probe'){
+          sendResourceEvent('worker-smoke-ui-state',{deskAppHidden:document.querySelector('#desk-app')?.hidden===true,
+            trustViewHidden:document.querySelector('#desk-trust-view')?.hidden===true});return;
+        }
         if(event.data?.type==='worker-smoke-fail-next-endpoint'){window.__workerSmokeFailNextEndpoint=true;return;}
         if(event.data?.type==='worker-smoke-reset'){
           if(!window.confirm('Reset PDE data for this Desk?')){sendResourceEvent('worker-smoke-reset-cancelled',{});return;}
@@ -128,10 +139,23 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
       let progress='runtime startup';try{
         const waiting=new Map(frames.map((frame,index)=>[frame.contentWindow,{frame,index,resolve:null}]));
         const readyPromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Desk identity not reported by the SharedWorker client')),15000);for(const item of waiting.values())item.resolve=value=>{clearTimeout(timer);item.deskId=value; if([...waiting.values()].every(entry=>entry.deskId))resolve([...waiting.values()].map(entry=>entry.deskId));};window.addEventListener('message',event=>{if(event.origin!=='${deskOrigin}')return;const item=waiting.get(event.source);if(!item)return;if(event.data?.type==='worker-smoke-ready'){item.resolve(event.data.deskId);}if(event.data?.type==='worker-smoke-fail'){clearTimeout(timer);reject(Error('Desk startup failed: '+event.data.kind+'; '+JSON.stringify(event.data.errors)));}});});
-        frames.forEach(frame=>frame.src='${deskOrigin}/pde/settings');const deskIds=await readyPromise;
         const [{createWire},{createOffice},{default:Browser}]=await Promise.all([import('/Wire.mjs'),import('/Office.mjs'),import('/Browser.mjs')]);
         const wire=createWire({crypto}),officeFactory=createOffice({wire});
         const browser=Browser({createOffice:officeFactory,persistence:{},logger:{}});
+        frames.forEach(frame=>{frame.hidden=true;frame.style.display='none';frame.src='${deskOrigin}/pde/settings';});
+        const deskIds=await readyPromise;
+        const bootstrappedIds=await Promise.all(frames.map(frame=>browser.requestDeskBootstrap({frame,windowObject:window,origin:'${deskOrigin}'})));
+        if(JSON.stringify(bootstrappedIds)!==JSON.stringify(deskIds))throw Error('Office bootstrap did not match the Desk SharedWorker identities');
+        const uiStates=await Promise.all(frames.map(frame=>new Promise((resolve,reject)=>{
+          const timer=setTimeout(()=>reject(Error('Desk execution iframe did not answer the presentation probe')),3000);
+          const listener=event=>{if(event.source!==frame.contentWindow||event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-ui-state')return;
+            clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data);};window.addEventListener('message',listener);
+          frame.contentWindow.postMessage({type:'worker-smoke-ui-probe'},'${deskOrigin}');
+        })));
+        if(frames.some(frame=>!frame.hidden||getComputedStyle(frame).display!=='none')||
+            uiStates.some(state=>!state.deskAppHidden||!state.trustViewHidden))
+          throw Error('Embedded execution iframe exposed or mounted the Resource presentation');
+        progress='exact-origin Office bootstrap and hidden Desk execution passed';
         const channels=[],offices=[],officeIdentities=[],gateIdentity=await wire.createIdentity(),account=crypto.randomUUID(),
           gate=await wire.thumbprint(gateIdentity.publicJwk);
         const fetchPublisherEvidence=(officeId,deskId)=>async({attempt})=>{
@@ -153,8 +177,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         channels[0].close();
         channels[0]=await browser.attachFrame({office:offices[0],identity:officeIdentities[0],frame:frames[0],origin:'${deskOrigin}',desk:'echo',deskId:deskIds[0],
           label:'Worker smoke 0',wire,offlineReconnect:true,approvalTimeoutMs:7000});
-        progress='production SharedWorker offline reconnect passed';
-        progress='F7 v2 Add and production SharedWorker offline reconnect passed';
+        progress='F7 v2 Add and Desk SharedWorker offline reconnect passed';
         const invoke=async(index,text='MiXeD')=>{
           const office=offices[index],delivery={gate,account,communication:channels[index].communication};office.connect(delivery);
           const request=wire.message('invocation.request',{gate,account,office:office.id,consumer:crypto.randomUUID(),desk:'echo'},
@@ -183,7 +206,8 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
           const storagePromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Embedded Echo setting did not refresh from storage')),5000);window.addEventListener('message',event=>{if(event.source!==frames[0].contentWindow||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-storage-observed'){clearTimeout(timer);resolve(event.data);}});});
           standalone.postMessage({type:'worker-smoke-set-case',value},'${deskOrigin}');
           const [saved,stored]=await Promise.all([savedPromise,storagePromise]);
-          if(saved.value!==value||saved.selected!==value||stored.value!==value||stored.selected!==value)throw Error('Echo views did not reflect saved setting: '+JSON.stringify({saved,stored}));
+          if(saved.value!==value||saved.selected!==value||stored.value!==value||stored.selected!==undefined)
+            throw Error('Standalone Settings and hidden execution state diverged: '+JSON.stringify({saved,stored}));
         };
         await saveCase('lower');
         const afterSave=await invoke(0);if(afterSave.outcome!=='success'||afterSave.result?.text!=='mixed')throw Error('Invocation did not use standalone saved lower setting: '+JSON.stringify(afterSave));

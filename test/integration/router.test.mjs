@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDeskRouter} from '../../web/router.mjs';
 
-function browser(pathname = '/') {
+function browser(pathname = '/',search='') {
     const windowListeners = new Map(), documentListeners = new Map(), writes = [], failures = {push:false, replace:false};
-    const location = {pathname, origin:'https://desk.example', search:'', hash:''};
+    const location = {pathname, origin:'https://desk.example', search, hash:''};
     const history = {
         pushState(_state, _title, path) {if (failures.push) throw Error('push failed'); writes.push(['push', path]); location.pathname = path;},
         replaceState(_state, _title, path) {if (failures.replace) throw Error('replace failed'); writes.push(['replace', path]); location.pathname = path;},
@@ -78,5 +78,16 @@ test('root redirects to About and route changes leave the application document i
     assert.deepEqual(router.start(), {route:'/pde/about', revision:0});
     assert.deepEqual(env.writes, [['replace','/pde/about']]);
     assert.equal(typeof router.navigate, 'function');
+    router.close();
+});
+
+test('Office URL selection survives standalone SPA route changes and history recovery',async()=>{
+    const office='123e4567-e89b-42d3-a456-426614174000';
+    const env=browser('/pde/connect',`?office=${office}`),router=createDeskRouter(/** @type {any} */ (env));
+    router.start();
+    await router.navigate('/pde/settings');
+    assert.deepEqual(env.writes,[['push',`/pde/settings?office=${office}`]]);
+    env.location.pathname='/pde/about';env.windowObject.pop();await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(router.state,{route:'/pde/about',revision:2});
     router.close();
 });

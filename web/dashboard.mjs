@@ -1,7 +1,9 @@
+import {resolveOfficeContext} from './office-context.mjs';
+
 /** Create the bounded, read-only Dashboard view of the current Runtime Owner. */
 /** @param {{getLifecycle:()=>{status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable'};
- * getApplication:()=>any;getAdapters:()=>any[];now?:()=>string}} deps */
-export function createDashboardReader({getLifecycle, getApplication, getAdapters, now = () => new Date().toISOString()}) {
+ * getApplication:()=>any;getAdapters:()=>any[];search?:()=>string;now?:()=>string}} deps */
+export function createDashboardReader({getLifecycle, getApplication, getAdapters, search=()=>globalThis.location?.search??'', now = () => new Date().toISOString()}) {
     /** @param {any} value @returns {any} */
     const freezeTree = value => {
         if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -21,9 +23,16 @@ export function createDashboardReader({getLifecycle, getApplication, getAdapters
             if (!Array.isArray(state.attachments) || !Array.isArray(state.gates) || !Array.isArray(state.gateOrigins) ||
                 !Array.isArray(state.consumers))
                 throw Error('Invalid local snapshot');
+            const officeContext=resolveOfficeContext({search:search(),attachments:state.attachments});
+            if(officeContext.status!=='available')return Object.freeze({status:'unavailable',scope:'office',office:officeContext.office,
+                source:'runtime-owner-local-snapshot',observedAt:now()});
+            const attachments=officeContext.scope==='office'?
+                state.attachments.filter((/** @type {any} */ item)=>item.office===officeContext.office):state.attachments;
+            const scopedConsumers=officeContext.scope==='office'?
+                state.consumers.filter((/** @type {any} */ item)=>item.office===officeContext.office):state.consumers;
             const publicKey = /** @param {any} key */ key => key && key.kty === 'OKP' && key.crv === 'Ed25519' && typeof key.x === 'string'
                 ? Object.freeze({kty:key.kty, crv:key.crv, x:key.x}) : null;
-            /** @type {any[]} */ const activePolicies = state.consumers.filter((/** @type {any} */ record) => record.removed === false);
+            /** @type {any[]} */ const activePolicies = scopedConsumers.filter((/** @type {any} */ record) => record.removed === false);
             const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
                 code:operation.code,
                 description:operation.definition.document.description,
@@ -31,9 +40,10 @@ export function createDashboardReader({getLifecycle, getApplication, getAdapters
                 outputSchema:operation.definition.document.outputSchema ? structuredClone(operation.definition.document.outputSchema) : null,
             })));
             return freezeTree({
-                status:'available', source:'runtime-owner-local-snapshot', observedAt:now(),
+                status:'available', scope:officeContext.scope, office:officeContext.office,
+                source:'runtime-owner-local-snapshot', observedAt:now(),
                 installation:{id:application.desk.deskId, publicKey:publicKey(application.desk.publicJwk)},
-                attachments:state.attachments.map((/** @type {any} */ item) => ({
+                attachments:attachments.map((/** @type {any} */ item) => ({
                     office:item.office, desk:item.desk, label:item.label, origin:item.origin ?? null,
                     relationshipRevision:item.relationshipRevision, fingerprint:item.officeFingerprint ?? null,
                     publicKey:publicKey(item.officePublicJwk),
@@ -44,7 +54,7 @@ export function createDashboardReader({getLifecycle, getApplication, getAdapters
                 }),
                 policies:{
                     activeEntries:activePolicies.length,
-                    removedEntries:state.consumers.length - activePolicies.length,
+                    removedEntries:scopedConsumers.length - activePolicies.length,
                     configuredOperationAssignments:activePolicies.reduce((sum, record) => sum + record.policy.length, 0),
                 },
                 operationCatalogSource:'application-adapters',

@@ -1,0 +1,14 @@
+const OFFICE_UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** @param {{search?:string;attachments?:any[]}} options */
+export function resolveOfficeContext({search='',attachments=[]}={}) {
+    if(typeof search!=='string'||!Array.isArray(attachments))throw Error('Invalid Desk Office context input');
+    const params=new URLSearchParams(search),values=params.getAll('office');
+    if(values.length===0)return Object.freeze({status:'available',scope:'standalone',office:null,attachment:null});
+    if(values.length!==1||!OFFICE_UUID.test(values[0]))
+        return Object.freeze({status:'invalid',scope:'office',office:null,attachment:null});
+    const office=values[0],attachment=attachments.find(item=>item&&item.office===office)??null;
+    return Object.freeze({status:attachment?'available':'unavailable',scope:'office',office,attachment});
+}
+
+export const __deps__=Object.freeze({resolveOfficeContext:Object.freeze({})});

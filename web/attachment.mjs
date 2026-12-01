@@ -509,132 +509,24 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         const m = event.data;
         if(m?.type==='pde.reconnect'){await acceptReconnect(event,m);return;}
         if (closed || event.source !== windowObject.parent || !trustedOfficeOrigins.includes(event.origin) ||
-            m?.type !== 'pde.attach' || !uuid(m.office) || !/^[a-z][a-z0-9_]{0,31}$/.test(m.desk) ||
-            !uuid(m.deskId) || !uuid(m.communication) || !uuid(m.nonceOffice) || m.v!==undefined&&m.v!==1&&m.v!==2) {
+            m?.type !== 'pde.attach' || m.v!==2 || !uuid(m.office) || !/^[a-z][a-z0-9_]{0,31}$/.test(m.desk) ||
+            !uuid(m.deskId) || !uuid(m.communication) || !uuid(m.nonceOffice)) {
             for(const transferred of event.ports??[])transferred.close();return;
         }
         if(event.ports?.length!==1){for(const transferred of event.ports??[])transferred.close();return;}
-        const port = event.ports[0], initialState = desk.snapshot();
-        const prior = initialState.attachments.find((/** @type {any} */ a) => a.office === m.office);
-        const initialAttachmentRevision = initialState.attachmentRevision ?? 0;
-        /** @type {any} */ const attempt = {port, office:m.office, desk:m.desk, deskId:m.deskId, communication:m.communication,
-            clientId:event.runtimeClientId ?? null,cancelProof:null,protocolError:null};
-        if (attempts.has(m.office)) {
-            try {port.postMessage({type:'pde.attach.refused',...(m?.v===2?{v:2}:{}),code:'busy'});} catch {}
-            port.close(); return;
+        const port=event.ports[0];
+        /** @type {any} */ const attempt={port,office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication,
+            clientId:event.runtimeClientId??null,cancelProof:null,protocolError:null};
+        if(attempts.has(m.office)){
+            try{port.postMessage({type:'pde.attach.refused',v:2,code:'busy'});}catch{}
+            port.close();return;
         }
-        attempts.set(m.office, attempt);
-        const live = () => !closed && attempts.get(m.office) === attempt;
-        rejectUnexpected(attempt,port,'attachment setup');
-        const refuse = () => {try {port.postMessage({type:'pde.attach.refused',...(m?.v===2?{v:2}:{})});} catch {} port.close();};
-        try {
-            if (m.v===2) {await acceptV2(event,m,port,attempt,live);return;}
-            if (m.deskId !== desk.deskId || prior && prior.desk !== m.desk ||
-                !m.publicJwk || m.publicJwk.kty !== 'OKP' || m.publicJwk.crv !== 'Ed25519' ||
-                typeof m.publicJwk.x !== 'string' || m.publicJwk.d !== undefined ||
-                prior?.officePublicJwk && !sameKey(prior.officePublicJwk, m.publicJwk)) throw Error('Office identity mismatch');
-            const candidateKey = await crypto.subtle.importKey('jwk', m.publicJwk, 'Ed25519', false, ['verify']);
-            const currentAttempt=()=>live()&&!attempt.protocolError;
-            if (!currentAttempt()) throw Error('Attachment attempt replaced');
-            const nonceDesk = crypto.randomUUID();
-            const transcriptValue = {office:m.office, desk:m.desk, deskId:m.deskId, communication:m.communication,
-                nonceOffice:m.nonceOffice, nonceDesk};
-            const priorHistory=initialState.attachmentHistory?.filter((/** @type {any} */ record)=>record.office===m.office)
-                .sort((a,b)=>b.generation-a.generation)[0],requiresReenrollment=priorHistory?.state==='removed';
-            const proof = await crypto.subtle.sign('Ed25519', identity.privateKey, transcriptFor(transcriptValue, 'desk'));
-            if (!currentAttempt()) throw Error('Attachment attempt replaced');
-            const challenge = {...transcriptValue, type:'pde.attach.challenge', publicJwk:identity.publicJwk, proof};
-            port.postMessage(challenge);
-            /** @type {any} */ const frame = await new Promise((resolve, reject) => {
-                const timer = setTimeout(() => reject(Error('Office attachment proof timed out')), proofTimeoutMs);
-                let received=false;
-                attempt.cancelProof = (/** @type {Error} */ error) => {clearTimeout(timer); reject(error);};
-                port.onmessage = (/** @type {MessageEvent} */ receivedEvent) => {
-                    if(received){failUnexpected(attempt,port,'Office attachment proof');return;}
-                    received=true;clearTimeout(timer); attempt.cancelProof = null;
-                    rejectUnexpected(attempt,port,'Office proof verification');
-                    resolve(receivedEvent.data);
-                };
-                port.onmessageerror = () => {clearTimeout(timer); attempt.cancelProof = null; reject(Error('Office attachment proof unreadable'));};
-                port.start?.();
-            });
-            const frameValue=frame;
-            const verified = frameValue?.proof && await crypto.subtle.verify('Ed25519', candidateKey, frameValue.proof,
-                transcriptFor(transcriptValue, 'office'));
-            if (!currentAttempt() || frameValue?.type !== 'pde.attach.proof' || frameValue.office !== m.office || frameValue.desk !== m.desk ||
-                frameValue.deskId !== m.deskId || frameValue.communication !== m.communication || frameValue.nonceOffice !== m.nonceOffice ||
-                frameValue.nonceDesk !== nonceDesk || !sameKey(frameValue.publicJwk, m.publicJwk) ||
-                !verified || !currentAttempt())
-                throw Error('Office key possession proof failed');
-            const current = desk.snapshot().attachments.find((/** @type {any} */ a) => a.office === m.office);
-            if (!!current !== !!prior || current && prior && (current.desk !== prior.desk ||
-                (current.relationshipRevision ?? 0) !== (prior.relationshipRevision ?? 0) ||
-                (!!current.officePublicJwk !== !!prior.officePublicJwk) ||
-                current.officePublicJwk && !sameKey(current.officePublicJwk, prior.officePublicJwk)))
-                throw Error('Attachment changed during approval');
-            if (current?.officePublicJwk && !sameKey(current.officePublicJwk, m.publicJwk)) throw Error('Office identity changed');
-            if (!current && (desk.snapshot().attachmentRevision ?? 0) !== initialAttachmentRevision)
-                throw Error('Attachment state changed during approval');
-            // Person reviews the Office identity only after both role proofs are valid.
-            if ((!prior?.officePublicJwk || requiresReenrollment) && !await approveAttachment({office:m.office, desk:m.desk, label:m.label ?? m.desk,
-                origin:event.origin, existing:current ?? null, publicJwk:m.publicJwk,
-                continuity:requiresReenrollment ? 're-enrollment' : prior?.officePublicJwk ? 'matched' : 'first-authenticated-key',clientId:attempt.clientId}))
-                throw Error('Attachment declined');
-            if (!currentAttempt()) throw Error('Attachment attempt replaced');
-            attempt.committing = true;
-            let expectedRelationshipRevision = current?.relationshipRevision ?? 0;
-            if (!current) expectedRelationshipRevision = await desk.attach({office:m.office, desk:m.desk, label:m.label ?? m.desk,
-                origin:event.origin,officePublicJwk:m.publicJwk,...(requiresReenrollment ? {confirmed:true} : {}),
-                expectedAttachmentRevision:initialAttachmentRevision});
-            else if (!current.officePublicJwk) expectedRelationshipRevision = await desk.bindOfficeKey(m.office,
-                m.publicJwk, prior.relationshipRevision ?? 0);
-            if (!currentAttempt()) throw Error('Attachment attempt replaced');
-            const committed = desk.snapshot().attachments.find((/** @type {any} */ a) => a.office === m.office);
-            if (!committed || committed.desk !== m.desk || !sameKey(committed.officePublicJwk, m.publicJwk) ||
-                (committed.relationshipRevision ?? 0) !== (expectedRelationshipRevision ?? 0))
-                throw Error('Office attachment changed before channel activation');
-            const delivery = {office:m.office, desk:m.desk, communication:m.communication};
-        /** @type {any} */ const binding = {port, delivery,deskId:m.deskId,origin:event.origin,generation:++generation,
-            clientId:event.runtimeClientId ?? null};
-            const previous = bindings.get(m.office);
-            desk.openCommunication(delivery);
-            bindings.set(m.office, binding);
-        if (previous) {dropLaunches(m.office);desk.closeCommunication(previous.delivery);onBindingClose({delivery:previous.delivery,clientId:previous.clientId});
-            notifyOfficeOfClosedChannel(previous);previous.port.close();}
-            port.onmessage = async (/** @type {MessageEvent} */ received) => {
-                const value = received.data;
-                if (typeof value?.type==='string' && value.type.startsWith('pde.desk.admin.')) {
-                    if (value.type==='pde.desk.admin.launch') armLaunch(binding,value);
-                    else await receiveAdmin(binding,value);
-                    return;
-                }
-                if (closed || bindings.get(m.office) !== binding || typeof value?.id !== 'string' ||
-                    typeof value.content !== 'string') return;
-                let content;
-                let type='invalid',messageId,invocationId,operation;
-                try {const request=wire.inspect(value.content);type=request.type;messageId=request.id;
-                    if(type==='invocation.request'){invocationId=request.body.invocation;operation=request.body.operation;}} catch {}
-                try {
-                    content = await desk.receive(value.content, delivery);
-                }
-                catch(error) {
-            const errorName=error instanceof Error&&/^[A-Za-z][A-Za-z0-9]*Error$/.test(error.name)?error.name:'Error';
-            const rawCode=typeof error==='object'&&error!==null&&'code' in error?error.code:undefined,
-                code=typeof rawCode==='string'&&/^[A-Z][A-Z0-9_]{0,63}$/.test(rawCode)?rawCode:undefined;
-                    log.error('Gate request was rejected by Desk.',{stage:'desk.receive',office:m.office,desk:m.desk,type,
-                        ...(messageId?{messageId}:{}),...(invocationId?{invocationId,operation}:{}),outcome:'rejected',errorName,...(code?{code}:{})});
-                    if (!closed && bindings.get(m.office) === binding) port.postMessage({id:value.id,
-                        error:'Desk request could not be completed'});
-                    return;
-                }
-                if (closed || bindings.get(m.office) !== binding) return;
-                if (content !== undefined) port.postMessage({id:value.id, content});
-            };
-            port.postMessage({...transcriptValue, type:'pde.attached'});
-            bindings.set(m.office, binding);
-            onBindingOpen({delivery,clientId:binding.clientId});
-        } catch {refuse();}
-        finally {if (attempts.get(m.office) === attempt) attempts.delete(m.office);}
+        attempts.set(m.office,attempt);
+        const live=()=>!closed&&attempts.get(m.office)===attempt;
+        rejectUnexpected(attempt,port,'F7 v2 attachment setup');
+        try {await acceptV2(event,m,port,attempt,live);}
+        catch {try{port.postMessage({type:'pde.attach.refused',v:2});}catch{}try{port.close();}catch{} }
+        finally {if(attempts.get(m.office)===attempt)attempts.delete(m.office);}
     };
     const listener = (/** @type {MessageEvent} */ event) => {
         const m = event.data;
@@ -667,7 +559,6 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
             }
             return;
         }
-        if (acceptViewHello(event)) return;
         void accept(event);
     };
     /** Relay signed Wire bytes unchanged, using their signed message ID as transport correlation. */

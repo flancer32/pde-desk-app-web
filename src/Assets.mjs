@@ -24,7 +24,7 @@ function staticSources(sourceFactory) {
 /** @returns {Pde_Desk_Web_AssetUrlInventory} */
 function assetUrls() {
     return new Map([
-        ...['desk-entry.mjs','desk.mjs','capabilities.mjs','dashboard.mjs','readiness.mjs','admin-availability.mjs','policy-editor.mjs','resource-settings-mount.mjs','trust-view.mjs','gate-trust.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs','presentation.mjs',
+        ...['desk-entry.mjs','desk.mjs','capabilities.mjs','dashboard.mjs','bootstrap.mjs','office-context.mjs','readiness.mjs','admin-availability.mjs','policy-editor.mjs','resource-settings-mount.mjs','trust-view.mjs','gate-trust.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs','presentation.mjs',
             'runtime-client.mjs','runtime-worker.mjs','runtime-command-admission.mjs','resource-composition.mjs','document-lifecycle.mjs',
             'desk-config.mjs','desk.css'].map(name => /** @type {[string,URL]} */ (['/pde/desk/' + name, new URL('../web/' + name, import.meta.url)])),
         ['/pde/desk/src/Application.mjs', new URL('../src/Application.mjs', import.meta.url)],

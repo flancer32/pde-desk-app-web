@@ -2,9 +2,11 @@ import Container from '/pde/desk/di/esm.js';
 import * as resourceApplication from '/own/application.mjs';
 import {connectDeskRuntime} from './runtime-client.mjs';
 import {createDeskCapabilities} from './capabilities.mjs';
-import {createDeskReadinessResponder, createReadinessGate} from './readiness.mjs';
+import {createDeskBootstrapResponder} from './bootstrap.mjs';
+import {createReadinessGate} from './readiness.mjs';
 import {validateResourceComposition} from './resource-composition.mjs';
 import {createDocumentLifecycle} from './document-lifecycle.mjs';
+import {resolveOfficeContext} from './office-context.mjs';
 import config from './desk-config.mjs';
 const {adapters, defaultExposition, presentation} = resourceApplication;
 /** @type {any} */ let application;
@@ -13,11 +15,11 @@ const {adapters, defaultExposition, presentation} = resourceApplication;
 /** @type {any} */ let applicationPresentation;
 let deskReady = false;
 let startupStage = 'loading browser components';
-const readinessResponder=createDeskReadinessResponder({windowObject:window,trustedOfficeOrigins:config.trustedOfficeOrigins});
+const bootstrapResponder=createDeskBootstrapResponder({windowObject:window,trustedOfficeOrigins:config.trustedOfficeOrigins});
 /** @type {{status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable'}} */
 let dashboardLifecycle = {status:'initializing'};
 const lifecycle = createDocumentLifecycle(window, {
-    onRetire:() => {dashboardLifecycle = {status:'initialization-failed'};readinessResponder.close();},
+    onRetire:() => {dashboardLifecycle = {status:'initialization-failed'};bootstrapResponder.close();},
     onBfcacheRestore:() => window.__pdeDeskFail?.('lifecycle'),
 });
 /** @type {any} */ let runtimeClient;
@@ -35,8 +37,8 @@ function remoteApplication() {
         /** @param {any} context @param {string[]} expected @param {string[]} operationCodes */
         updateConsumerPolicy(context,expected,operationCodes){return runtimeClient.request('saveLocalPolicy',
             {context,expectedPolicy:expected,operationCodes});},
-        /** @param {any} context */
-        removeConsumer(context){return runtimeClient.request('removeConsumer',{context});},
+        /** @param {any} context @param {any} [options] */
+        removeConsumer(context,options={}){return runtimeClient.request('removeConsumer',{context,...options});},
     };
     return {desk,resetDeskInstallation(/** @type {any} */ options){return runtimeClient.resetDeskInstallation(options);}};
 }
@@ -56,12 +58,12 @@ function reportInitializationFailure(stage, error) {
 }
 
 async function startDesk() {
+    const standalone=window.parent===window;
     startupStage = 'validating Resource composition';
     try {
-        validateResourceComposition(resourceApplication);
+        validateResourceComposition(resourceApplication,{presentationRequired:standalone});
     } catch (error) {
         reportInitializationFailure(startupStage, error);
-        readinessResponder.fail('presentation-initialization');
         window.__pdeDeskFail?.('composition');
         return;
     }
@@ -86,29 +88,30 @@ async function startDesk() {
     } catch (error) {
         if (lifecycle.retired) return;
         reportInitializationFailure(startupStage, error);
-        readinessResponder.fail('runtime-initialization');
         throw Object.assign(Error('Desk SharedWorker Runtime is unavailable'), {deskFailure:'runtime'});
     }
     dashboardLifecycle = {status:'available'};
-    readinessResponder.runtimeReady();
-    let presentationListenerReady = false, resourcePresentationReady = false, resourceMountComplete = false;
-    const reportPresentationReady = () => {
-        if(presentationListenerReady&&resourcePresentationReady&&resourceMountComplete)readinessResponder.presentationReady();
-    };
+    bootstrapResponder.runtimeReady(application.desk.deskId);
+    if(!standalone){
+        // The embedded document owns execution and its exact parent channel only.
+        // The standalone document owns all visible Resource routes and UI.
+        return;
+    }
     const readiness = createReadinessGate(() => {
-        if (lifecycle.retired) {
-            return;
-        }
-        if (window.parent !== window && !presentationListenerReady)
-            throw Object.assign(Error('Desk Presentation listener is unavailable in this embedded document'), {deskFailure:'presentation'});
+        if (lifecycle.retired) return;
         deskReady = true;
         window.__pdeDeskReady?.('desk');
     });
     readiness.runtimeReady();
+    let resourcePresentationReady=false,resourceMountComplete=false;
+    const reportPresentationReady=()=>{if(resourcePresentationReady&&resourceMountComplete)readiness.presentationReady();};
+    const officeContext=resolveOfficeContext({search:window.location.search,attachments:application.desk.snapshot().attachments});
+    if(standalone&&officeContext.status!=='available'){
+        window.__pdeDeskFail?.(officeContext.status==='invalid'?'office-context-invalid':'office-context-unavailable');
+        return;
+    }
     try {
         const createDeskRouter = await container.get('Pde_Desk_Web_Browser_router__createDeskRouter');
-        const connectPresentationWindow = await container.get('Pde_Desk_Web_Browser_presentation__connectPresentationWindow');
-        const routes = await container.get('Pde_Desk_Web_Browser_router__deskRoutes');
         if (lifecycle.retired) return;
         startupStage = 'starting Desk router';
         router = lifecycle.track(createDeskRouter({changed:(/** @type {{route:string}} */ change) => {
@@ -125,23 +128,10 @@ async function startDesk() {
         if (typeof presentation?.mount !== 'function') throw Error('Resource application has no presentation mount');
         const mount = document.getElementById('desk-app');
         if (!mount) throw Error('Resource application mount point is missing');
-        applicationPresentation = presentation.mount({document, container:mount, capabilities, route:router.state.route,
-            ready:() => {resourcePresentationReady=true;readiness.presentationReady();reportPresentationReady();}});
+        applicationPresentation = presentation.mount({document, container:mount, capabilities, route:router.state.route,officeContext,
+            ready:() => {resourcePresentationReady=true;reportPresentationReady();}});
         if (typeof applicationPresentation?.render !== 'function')
             throw Error('Resource presentation mount must return a route renderer');
-        startupStage = 'registering Presentation listener';
-        try {
-            presentationWindow = lifecycle.track(connectPresentationWindow({router, routes, deskId:application.desk.deskId,
-                trustedOfficeOrigins:config.trustedOfficeOrigins, changed:(/** @type {{type:string}} */ event) => {
-                    if (event.type === 'ready') applicationPresentation?.presentationChanged?.(event);
-                }}));
-            presentationListenerReady = true;
-            reportPresentationReady();
-        } catch (error) {
-            if (window.parent !== window) throw error;
-            presentationWindow = Object.freeze({documentToken:null,renewChannel:() => false,close() {}});
-            reportInitializationFailure(startupStage, error);
-        }
         applicationPresentation.refreshDashboard?.();
         readiness.mountComplete();
         resourceMountComplete=true;
@@ -150,7 +140,6 @@ async function startDesk() {
         if (lifecycle.retired) return;
         startupStage = 'starting Resource presentation';
         reportInitializationFailure(startupStage, error);
-        readinessResponder.fail('presentation-initialization');
         throw Object.assign(Error('Resource presentation initialization failed'), {deskFailure:'presentation'});
     }
 }

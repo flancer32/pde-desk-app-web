@@ -2,6 +2,7 @@ import {createDashboardReader} from './dashboard.mjs';
 import {getAdminAvailability} from './admin-availability.mjs';
 import {mountPolicyEditor as mountPolicyEditorView} from './policy-editor.mjs';
 import {renderResourceSettingsMount} from './resource-settings-mount.mjs';
+import {resolveOfficeContext} from './office-context.mjs';
 
 /**
  * Build the bounded capabilities a Resource presentation may use.
@@ -31,6 +32,13 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         const application = requireRuntimeOwner();
         if (windowObject.parent !== windowObject) throw Error('Open this Desk directly to administer its local state');
         return application;
+    };
+
+    /** @param {any} application @param {string} office */
+    const requireSelectedOffice= (application,office)=>{
+        const selection=resolveOfficeContext({search:windowObject.location?.search??'',attachments:application.desk.snapshot().attachments});
+        if(selection.status!=='available')throw Error('The selected Office context is unavailable');
+        if(selection.scope==='office'&&selection.office!==office)throw Error('The selected Office context does not match this relationship');
     };
 
     /** @param {JsonWebKey} value @returns {JsonWebKey} */
@@ -81,6 +89,7 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
     const saveLocalPolicy = async ({context, expectedPolicy, operationCodes}) => {
         const application = requireRuntimeOwner();
         if (context?.deskId !== application.desk.deskId) throw Error('The selected Policy belongs to another Desk');
+        requireSelectedOffice(application,context.office);
         await application.desk.updateConsumerPolicy(context, expectedPolicy, operationCodes);
         return Object.freeze({status:'saved', operationCodes:Object.freeze([...operationCodes])});
     };
@@ -111,7 +120,9 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
                 const policies = application.desk.listConsumerPolicies();
                 if (policies.some((/** @type {any} */ policy) => policy.context.deskId !== application.desk.deskId))
                     throw Error('Desk Core returned a Policy for another Desk');
-                return policies;
+                const selection=resolveOfficeContext({search:windowObject.location?.search??'',attachments:application.desk.snapshot().attachments});
+                if(selection.status!=='available')throw Error('The selected Office context is unavailable');
+                return selection.scope==='office'?policies.filter((/** @type {any} */ policy)=>policy.context.office===selection.office):policies;
             },
             savePolicy:async ({context, expected, codes}) => {
                 return saveLocalPolicy({context, expectedPolicy:expected, operationCodes:codes});
@@ -120,7 +131,8 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
             removePolicy:async context=>{
                 const application=requireRuntimeOwner();
                 if(context?.deskId!==application.desk.deskId) throw Error('The selected Consumer belongs to another Desk');
-                await application.desk.removeConsumer(context);
+                requireSelectedOffice(application,context.office);
+                await application.desk.removeConsumer(context,{confirmed:true});
             },
         });
     };

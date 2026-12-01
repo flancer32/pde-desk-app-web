@@ -32,7 +32,9 @@
     let retired = false;
     const messages = {
         module: 'Desk browser components could not be loaded. Check the connection and reload the page.',
-        composition: 'This application does not provide a valid Resource composition. Check that its Resource module exports adapters, Operation definitions, Default Exposition and presentation.mount, then reload.',
+        composition: 'This application does not provide a valid Resource composition. Check that its Resource module exports adapters, Operation definitions and Default Exposition, then reload.',
+        'office-context-invalid': 'The Office selector in this Desk URL is malformed or repeated. Remove the selector or open the Desk again with one canonical Office UUID.',
+        'office-context-unavailable': 'The selected Office is not available in this Desk installation. Open the Desk without the selector to inspect saved relationships.',
         lifecycle: 'This page was restored from the browser back-forward cache after its Desk Runtime closed. Reload this page to start a new Runtime before using Desk features.',
         runtime: 'The local Desk Runtime could not start. Its partial initialization was cleaned up; persistent installation data was preserved. Check whether another Desk tab is already open, then reload when ready.',
         owner: 'This Desk Runtime is already owned by another tab or Office. No second Runtime was started. Return to the existing owner.',
@@ -89,28 +91,25 @@
         failure.hidden = false;
         failure.focus?.();
     };
-    let readinessConsumer = null;
-    let earlyReadinessRequest = null;
-    const readinessMessage = event => {
+    let bootstrapConsumer = null;
+    const earlyBootstrapRequests = new Map();
+    const bootstrapMessage = event => {
         const message = event.data;
         if (event.source !== window.parent || event.ports?.length || !message || typeof message !== 'object' || Array.isArray(message) ||
-            message.type !== 'pde.desk.readiness.request' || Object.keys(message).sort().join(',') !== 'request,type,v' ||
+            message.type !== 'pde.desk.bootstrap.request' || Object.keys(message).sort().join(',') !== 'request,type,v' ||
             message.v !== 1 || typeof message.request !== 'string' || !/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(message.request)) return;
-        if (readinessConsumer) readinessConsumer(event);
-        else if (!earlyReadinessRequest) earlyReadinessRequest = event;
+        if (bootstrapConsumer) bootstrapConsumer(event);
+        else if (!earlyBootstrapRequests.has(event.origin) && earlyBootstrapRequests.size < 8) earlyBootstrapRequests.set(event.origin,event);
     };
-    if (window.parent !== window) window.addEventListener('message', readinessMessage);
-    window.__pdeDeskReadinessBootstrap = Object.freeze({
+    if (window.parent !== window) window.addEventListener('message', bootstrapMessage);
+    window.__pdeDeskBootstrap = Object.freeze({
         subscribe(listener) {
-            readinessConsumer = listener;
-            if (earlyReadinessRequest) {
-                const request = earlyReadinessRequest;
-                earlyReadinessRequest = null;
-                listener(request);
-            }
-            return () => {if (readinessConsumer === listener) readinessConsumer = null;};
+            bootstrapConsumer = listener;
+            for(const request of earlyBootstrapRequests.values())listener(request);
+            earlyBootstrapRequests.clear();
+            return () => {if (bootstrapConsumer === listener) bootstrapConsumer = null;};
         },
-        close() {if (window.parent !== window) window.removeEventListener('message', readinessMessage);readinessConsumer = null;earlyReadinessRequest = null;},
+        close() {if (window.parent !== window) window.removeEventListener('message', bootstrapMessage);bootstrapConsumer = null;earlyBootstrapRequests.clear();},
     });
     import('/pde/desk/desk-entry.mjs').catch(() => window.__pdeDeskFail('module'));
 })();

@@ -1,12 +1,13 @@
 /** Validate the Resource-owned browser composition before Desk startup touches local state. */
-/** @param {any} application */
-export function validateResourceComposition(application) {
+/** @param {any} application @param {{presentationRequired?:boolean}} [options] */
+export function validateResourceComposition(application,{presentationRequired=true}={}) {
     if (!application || typeof application !== 'object') throw Error('Resource application module is unavailable');
     if (application.missingResourceComposition === true)
         throw Error('Missing Resource composition: provide /own/application.mjs.');
     const {adapters, defaultExposition, presentation} = application;
-    if (!Array.isArray(adapters) || !Array.isArray(defaultExposition) || typeof presentation?.mount !== 'function')
-        throw Error('Resource composition must provide adapters, Default Exposition and presentation.mount.');
+    if (!Array.isArray(adapters) || !Array.isArray(defaultExposition) || presentationRequired&&typeof presentation?.mount !== 'function')
+        throw Error(presentationRequired?'Resource composition must provide adapters, Default Exposition and presentation.mount.':
+            'Resource execution composition must provide adapters and Default Exposition.');
     const operations = new Set();
     for (const adapter of adapters) {
         if (!adapter || typeof adapter !== 'object' || !Array.isArray(adapter.operations))

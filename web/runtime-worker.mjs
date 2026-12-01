@@ -3,7 +3,7 @@ import {requireCommandAuthority,requireConnectedClient} from './runtime-command-
 
 /** Shared PDE owner. Resource modules are represented only by operation definitions and ports. */
 const scope = /** @type {any} */ (self);
-/** @type {Map<string,{port:MessagePort;operations:Map<string,any>;standalone:boolean;trustedPresentation:boolean}>} */ const clients = new Map();
+/** @type {Map<string,{port:MessagePort;operations:Map<string,any>;standalone:boolean}>} */ const clients = new Map();
 /** @type {Map<string,{clientId:string;communication:string}>} */ const endpoints = new Map();
 /** @type {Map<string,{resolve:(value:any)=>void;reject:(error:Error)=>void;clientId:string}>} */ const dispatches = new Map();
 /** @type {Map<string,{resolve:(value:boolean)=>void;clientId:string}>} */ const approvals = new Map();
@@ -69,8 +69,7 @@ function createBridgeWindow() {
         removeEventListener(type,listener){listeners.get(type)?.delete(listener);},
         /** @param {any} data @param {string} origin @param {MessagePort[]} [ports] @param {string} [clientId] */
         dispatchMessage(data,origin,ports=[],clientId){
-            const source=data?.type==='pde.desk.view.hello'?Object.freeze({clientId}):parent;
-            const event={data,origin,ports,source,runtimeClientId:clientId,
+            const event={data,origin,ports,source:parent,runtimeClientId:clientId,
                 reportDiagnostic:(record)=>{
                     const client=clients.get(clientId);
                     if(!client||record?.component!=='desk.offline-reconnect'||typeof record.stage!=='string'||typeof record.outcome!=='string')return;
@@ -113,7 +112,7 @@ async function dispatchOperation({operation,arguments:args,executionContext,deli
  * gateId?:string;gateOrigin?:string;gatePublicJwk?:JsonWebKey}} request */
 function requestAttachmentApproval({office,desk,label,origin,publicJwk,continuity,clientId,gateId,gateOrigin,gatePublicJwk}) {
     const client=clients.get(clientId);
-    if(!client || (!client.standalone && !client.trustedPresentation))return Promise.resolve(false);
+    if(!client?.standalone)return Promise.resolve(false);
     const requestId=`approval-${++approvalSequence}`;
     const digestPromise=/** @type {Promise<ArrayBuffer>} */ (scope.crypto.subtle.digest('SHA-256',new TextEncoder().encode(publicJwk.x)));
     return digestPromise.then((digest)=>{
@@ -223,7 +222,7 @@ async function connect(port, message) {
     await runtimePromise;
     const state=currentState();
     const endpointMap=new Map(operations.map(item=>[item.code,true]));
-    clients.set(clientId,{port,operations:endpointMap,standalone,trustedPresentation:false});
+    clients.set(clientId,{port,operations:endpointMap,standalone});
     port.postMessage({type:'connected',clientId,state});
 }
 
@@ -246,10 +245,12 @@ scope.onconnect=(/** @type {MessageEvent} */ event)=>{
                 if(pending && pending.clientId===clientId){approvals.delete(message.requestId);pending.resolve(message.approved===true);}
                 return;
             }
-            if(message?.type==='office-window-message' && typeof clientId==='string' && message.clientId===clientId && typeof message.origin==='string' &&
-                (trustedOfficeOrigins.includes(message.origin) || message.data?.type==='pde.desk.view.hello' && message.origin===scope.location.origin)) {
-                const client=clients.get(clientId);if(client && typeof message.data?.type==='string' && ['pde.attach','pde.reconnect'].includes(message.data.type))client.trustedPresentation=true;
-                bridgeWindow?.dispatchMessage(message.data,message.origin,messageEvent.ports??[],clientId??undefined);return;
+            if(message?.type==='office-window-message' && typeof clientId==='string' && message.clientId===clientId && typeof message.origin==='string') {
+                try {
+                    const client=requireConnectedClient(clients,clientId,port);
+                    if(client.standalone!==false||!trustedOfficeOrigins.includes(message.origin))throw Error('Desk Runtime Office source is not eligible');
+                    bridgeWindow?.dispatchMessage(message.data,message.origin,messageEvent.ports??[],clientId);return;
+                } catch {for(const transferred of messageEvent.ports??[])try{transferred.close();}catch{}return;}
             }
             if(message?.type==='request' && typeof message.requestId==='string') {
                 try {const client=requireConnectedClient(clients,clientId,port);
