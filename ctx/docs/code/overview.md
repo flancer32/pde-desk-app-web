@@ -14,13 +14,13 @@ For Office attachment approval, the worker sends the originating document `{type
 
 `documentation-profile.json` maps the SPA browser documentation to this overview. A Resource owns its markup, assets, responsive design and route navigation. The shared document provides accessible loading and failure status, including a static JavaScript explanation; actual accessibility and browser layout remain subject to acceptance. PWA installability and lifecycle are pending.
 
-## Standalone Gate Trust View and implementation limits
+## Standalone administration
 
 Standalone administration connects to the owning Runtime and requires owner-side authorization; it does not depend on an Office opener or a trust relay.
 
 ## Settings lifecycle and administrative availability
 
-Desk Web enforces standalone presentation eligibility for Gate-key approval, clean-install reset and Policy save, and embedded eligibility for Presentation reset. Clean-install reset invalidates all affected connections and closes installation storage, retaining the lock until current and obsolete Desk databases have been deleted successfully; failure stays visible and a fresh initialization is deliberate. Resource configuration and storage remain Resource-owned; route navigation grants no authority.
+Desk Web enforces standalone presentation eligibility for Gate-key approval, clean-install reset and Policy save. Clean-install reset invalidates affected connections and closes installation storage while retaining the lock until deletion completes; failure stays visible and fresh initialization is deliberate. Resource configuration and storage remain Resource-owned; route navigation grants no authority.
 
 ## Monitor implementation
 
