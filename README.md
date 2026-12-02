@@ -2,6 +2,8 @@
 
 Reusable current PDE v3 browser Desk application and runtime. The npm package is `@flancer32/pde-desk-app-web`; its Git history remains in `pde-desk-app-web`.
 
+The shared Desk controls follow the browser's light/dark preference. Resource applications should do the same, including when the preference changes while open.
+
 Browser composition injects public Wire/Core factories, adapters and runtime storage into `createDeskApplication`. Current Office attachment uses an explicitly configured parent origin and Person confirmation, then verifies fresh mutual Ed25519 proofs bound to the exact Office/Desk/communication tuple before durable binding and Core communication activation. Focused package tests verify selected proof, continuity, replay, replacement and close paths; they do not qualify deployed browser custody or a complete live vertical. Gate trust is currently approved locally and independently from the attachment. The accepted [target](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/contracts/trust-establishment.md#automatic-first-use-trust-for-bundled-browser-participants) uses deliberate Add Desk for scoped first-use automatic trust, retaining independent owner records and explicit recovery after known removal. Resource developers consume Desk API contracts and supply their own application/resource/definition assets.
 
 The current implementation still includes Policy synchronization, described below; the accepted target removes it in favor of on-demand Discovery and manual cleanup of unavailable Desk relationships. Until the coordinated implementation change, the following describes current behavior.

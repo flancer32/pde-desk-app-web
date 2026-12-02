@@ -3,6 +3,8 @@
 - Path: `ctx/docs/product/desk-experience.md`
 - Changed: `20261113`
 
+Desk presentation follows the browser's light or dark color preference, including changes while open, with readable controls and no separate theme selector. Resource applications own their own presentation and apply the same behavior.
+
 The [canonical Desk experience](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/experience/desk.md) remains the target. Desk retains local authority and a standalone experience. Office opens Desk pages in a separate tab; navigation and the optional Office selector do not authorize an Operation.
 
 The local router supports `/about`, `/dashboard`, `/connect`, `/monitor` and `/settings` in one initialized installation and Core. Resource UI can report identity, local configuration and failures through bounded capabilities without Invocation Payload history. An eligible UI offers local Gate key approval and Policy editing subject to its sensitive-action checks; a view checks its Runtime installation identity and actual storage partition. Attachment confirmation is allowed only within a deployment-approved embedding origin.
