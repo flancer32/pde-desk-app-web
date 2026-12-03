@@ -159,7 +159,11 @@ async function startDesk() {
         if (typeof presentation?.mount !== 'function') throw Error('Resource application has no presentation mount');
         const mount = document.getElementById('desk-app');
         if (!mount) throw Error('Resource application mount point is missing');
-        applicationPresentation = presentation.mount({document, container:mount, capabilities, mountPdePages:deskComponents.mountPdePages,
+        const pageTemplate = /** @type {HTMLTemplateElement|null} */ (document.querySelector('#pde-pages-template'));
+        const templateRoot = pageTemplate?.content.children.length === 1 ? pageTemplate.content.firstElementChild : null;
+        if (!templateRoot) throw Error('Rendered common PDE page template is missing its single root element');
+        const mountPdePages = (/** @type {any} */ options) => deskComponents.mountPdePages({...options,templateRoot:templateRoot.cloneNode(true)});
+        applicationPresentation = presentation.mount({document, container:mount, capabilities, mountPdePages,
             route:router.state.route,officeContext,
             logger:diagnosticLogger,
             ready:() => {resourcePresentationReady=true;reportPresentationReady();}});

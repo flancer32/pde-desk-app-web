@@ -35,7 +35,9 @@ test('Desk installs bootstrap before initialization and responds as soon as Core
     assert.ok(identityIndex < mountIndex);
     assert.match(startup,/container\.get\('Pde_Desk_Web_Browser_deskComponents__createDeskComponents\$'\)/,
         'Desk resolves the composed browser components through the TeqFW DI container');
-    assert.match(startup,/presentation\.mount\(\{document, container:mount, capabilities, mountPdePages:deskComponents\.mountPdePages,/,
+    assert.match(startup,/const mountPdePages = .*deskComponents\.mountPdePages\(\{\.\.\.options,templateRoot:templateRoot\.cloneNode\(true\)\}\)/,
+        'the common page template root is injected through the TeqFW-composed presenter');
+    assert.match(startup,/presentation\.mount\(\{document, container:mount, capabilities, mountPdePages,/,
         'the Resource presenter receives the shared mount function as a composition dependency');
     assert.match(startup,/window\.parent\s*===\s*window/,'Desk distinguishes standalone presentation from embedded execution');
     assert.doesNotMatch(startup,/bootstrapResponder\.presentationReady|bootstrapResponder\.fail/);

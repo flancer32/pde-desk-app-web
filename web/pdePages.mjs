@@ -18,7 +18,7 @@ const ROUTES = Object.freeze([
  * @returns {Pde_Desk_Web_Pages} */
 export function mountPdePages(options) {
     const {document, container, capabilities, resource, officeContext = {scope:'standalone'}, templateRoot, resourceRoot} = options;
-    if (!document?.createElement || !container?.replaceChildren || !capabilities || typeof resource?.name !== 'string')
+    if (!document?.createElement || !container?.replaceChildren || !capabilities || typeof resource?.name !== 'string' || !templateRoot)
         throw Error('Invalid common PDE page dependencies');
     for (const name of ['readLocalInstallation', 'mountPolicyEditor', 'mountDiagnostics'])
         if (typeof capabilities[name] !== 'function') throw Error(`Desk capability is unavailable: ${name}`);
@@ -31,31 +31,15 @@ export function mountPdePages(options) {
         for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
         return element;
     };
-    const root = templateRoot ?? node('div', undefined, {class:'pde-pages'});
+    const root = templateRoot;
     let nav = root.querySelector('nav[aria-label="PDE Desk"]');
     let main = root.querySelector('main');
     const views = new Map();
-    if (!templateRoot) {
-        const heading = node('h1', resource.name);
-        nav = node('nav', undefined, {'aria-label':'PDE Desk'});
-        main = node('main');
-        root.append(heading, nav, main);
-        for (const [route, label] of ROUTES) {
-            nav.append(node('a', label, {href:route, 'data-desk-route':route}));
-            const section = node('section', undefined, {'aria-labelledby':`pde-${label.toLowerCase()}-heading`});
-            section.append(node('h2', label, {id:`pde-${label.toLowerCase()}-heading`}));
-            section.hidden = true;
-            section.setAttribute('data-pde-page', route);
-            views.set(route, section);
-            main.append(section);
-        }
-    } else {
-        if (!nav || !main) throw Error('Adapted common PDE template is missing its navigation or main region');
-        for (const [route] of ROUTES) {
-            const section = /** @type {HTMLElement|null} */ (root.querySelector(`[data-pde-page="${route}"]`));
-            if (!section) throw Error(`Adapted common PDE template is missing ${route}`);
-            views.set(route, section);
-        }
+    if (!nav || !main) throw Error('Adapted common PDE template is missing its navigation or main region');
+    for (const [route] of ROUTES) {
+        const section = /** @type {HTMLElement|null} */ (root.querySelector(`[data-pde-page="${route}"]`));
+        if (!section) throw Error(`Adapted common PDE template is missing ${route}`);
+        views.set(route, section);
     }
     container.replaceChildren(root, ...(resourceRoot ? [resourceRoot] : []));
 
@@ -122,7 +106,16 @@ export function mountPdePages(options) {
     resetButton.addEventListener('click', async() => {
         resetButton.disabled = true;
         resetStatus.textContent = 'Resetting PDE installation…';
-        try {await capabilities.resetDeskInstallation(); resetStatus.textContent = 'PDE installation reset.';}
+        try {
+            const result=await capabilities.resetDeskInstallation();
+            if(result?.status==='cancelled') {
+                resetStatus.textContent='PDE installation reset cancelled.';
+                resetButton.disabled=false;
+                return;
+            }
+            if(result?.status!=='reset')throw Error('Desk installation reset was not confirmed');
+            resetStatus.textContent = 'PDE installation reset.';
+        }
         catch {resetStatus.textContent = 'PDE installation reset failed or is unconfirmed.'; resetButton.disabled = false;}
     });
 

@@ -47,7 +47,10 @@
     "@types/node": "latest",
     "typescript": "latest",
     "acorn": "^8.14.0",
-    "@flancer32/skill-teqfw-esm-validator": "^0.15.2"
+    "@flancer32/skill-teqfw-esm-validator": "^0.15.2",
+    "@flancer32/teq-tmpl": "^0.6.1",
+    "mustache": "^4.2.0",
+    "nunjucks": "^3.2.4"
   },
   "teqfw": {
     "fw": {
