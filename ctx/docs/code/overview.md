@@ -2,7 +2,7 @@
 
 - Path: `ctx/docs/code/overview.md`
 - Template Version: `20260605`
-- Changed: `20261128`
+- Changed: `20261203`
 
 `src/Application.mjs` composes browser dependencies through DI; `src/Assets.mjs`, `DevelopmentHost.mjs` and `ProductionHost.mjs` provide Node delivery components. The Resource host renders the shared `tmpl/web/` document and injects Resource assets into the closed map. Node delivers the browser application and holds no Desk Runtime. There is no Desk Web CLI start command.
 
@@ -25,3 +25,9 @@ Desk Web enforces standalone presentation eligibility for Gate-key approval, cle
 ## Monitor implementation
 
 No generic Monitor DOM is supplied. A Resource may use the bounded Runtime reader; live observations and Invocation history remain unavailable.
+
+## Diagnostic applicability
+
+Own the reusable browser Desk Writer and host-selected composition shared by documents, iframes and SharedWorker within the actual storage partition. Record worker startup, endpoints, channel lifecycle and safe causes; provide bounded local inspection/export and cleanup. Verify the partition boundary and failure isolation locally.
+
+Follow the [first-party diagnostic strategy](https://github.com/flancer32/pde-skill/blob/main/ctx/docs/code/teqfw.md#diagnostic-logging) and [diagnostic acceptance](https://github.com/flancer32/pde-skill/blob/main/ctx/docs/code/verification-and-compatibility.md#distributed-diagnostic-acceptance); these define accepted targets, not proof of implementation.
