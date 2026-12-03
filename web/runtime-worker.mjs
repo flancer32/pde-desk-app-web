@@ -151,6 +151,13 @@ async function startRuntime(descriptors, defaultExposition) {
             if(current && current.clientId===clientId && current.communication===delivery.communication)endpoints.delete(delivery.office);},
         approveAttachment:requestAttachmentApproval,
         trustedOfficeOrigins:deskConfig.trustedOfficeOrigins,logger});
+    // Keep the attachment default aligned with the current concrete catalog.
+    // Desk Core applies this only when enrolling a new Consumer; existing Policies remain untouched.
+    const exposition = [...defaultExposition].sort();
+    for (const attachment of runtime.desk.snapshot().attachments) {
+        if (JSON.stringify([...attachment.defaultExposition].sort()) !== JSON.stringify(exposition))
+            await runtime.desk.setDefaultExposition(attachment.office, exposition);
+    }
     broadcastState();
     return currentState();
 }
