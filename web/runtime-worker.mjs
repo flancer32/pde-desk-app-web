@@ -12,6 +12,7 @@ const scope = /** @type {any} */ (self);
 /** @type {any[]|null} */ let operationCatalog = null;
 /** @type {string|null} */ let acceptedCatalog = null;
 /** @type {string[]|null} */ let acceptedDefaultExposition = null;
+/** @type {boolean|null} */ let acceptedDefaultSync = null;
 /** @type {any|null} */ let runtime = null;
 /** @type {any|null} */ let bridgeWindow = null;
 let resetState = 'active';
@@ -126,8 +127,8 @@ function requestAttachmentApproval({office,desk,label,origin,publicJwk,continuit
     });
 }
 
-/** @param {any[]} descriptors @param {string[]} defaultExposition @param {boolean} synchronizeDefaultExposition */
-async function startRuntime(descriptors, defaultExposition, synchronizeDefaultExposition) {
+/** @param {any[]} descriptors @param {string[]} defaultExposition @param {boolean} synchronizeDefaults */
+async function startRuntime(descriptors, defaultExposition, synchronizeDefaults) {
     operationCatalog=descriptors.map((/** @type {any} */ item)=>({code:item.code,description:item.definition.document.description,
         inputSchema:copy(item.definition.document.inputSchema),
         outputSchema:item.definition.document.outputSchema?copy(item.definition.document.outputSchema):null}));
@@ -154,7 +155,7 @@ async function startRuntime(descriptors, defaultExposition, synchronizeDefaultEx
         trustedOfficeOrigins:deskConfig.trustedOfficeOrigins,logger});
     // Keep the attachment default aligned with the current concrete catalog.
     // Desk Core applies this only when enrolling a new Consumer; existing Policies remain untouched.
-    await synchronizeDefaultExposition(runtime.desk, defaultExposition, synchronizeDefaultExposition);
+    await synchronizeDefaultExposition(runtime.desk, defaultExposition, synchronizeDefaults);
     broadcastState();
     return currentState();
 }
@@ -222,9 +223,10 @@ async function connect(port, message) {
     if (!Array.isArray(defaultExposition) || defaultExposition.some(code=>typeof code!=='string')) throw Error('Invalid Desk Operation exposition');
     if (typeof synchronizeDefaultExposition !== 'boolean') throw Error('Invalid Desk default exposition synchronization flag');
     const key=catalogKey(operations);
-    if (runtimePromise && (key!==acceptedCatalog || JSON.stringify(defaultExposition)!==JSON.stringify(acceptedDefaultExposition)))
+    if (runtimePromise && (key!==acceptedCatalog || JSON.stringify(defaultExposition)!==JSON.stringify(acceptedDefaultExposition) || synchronizeDefaultExposition!==acceptedDefaultSync))
         throw Error('Desk Resource Operation catalog changed');
-    if (!runtimePromise) {acceptedCatalog=key;acceptedDefaultExposition=[...defaultExposition];runtimePromise=startRuntime(operations,defaultExposition,synchronizeDefaultExposition);}
+    if (!runtimePromise) {acceptedCatalog=key;acceptedDefaultExposition=[...defaultExposition];acceptedDefaultSync=synchronizeDefaultExposition;
+        runtimePromise=startRuntime(operations,defaultExposition,synchronizeDefaultExposition);}
     await runtimePromise;
     const state=currentState();
     const endpointMap=new Map(operations.map(item=>[item.code,true]));
