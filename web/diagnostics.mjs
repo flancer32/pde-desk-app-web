@@ -34,7 +34,14 @@ const TELEGRAM_PHASES=new Set(['auth: authorized','auth: challenge_requested','a
     'setup: resource_data_removed','setup: resource_unavailable','setup: restoration_failed','setup: saved_credentials_unavailable',
     'setup: signed_out']);
 const TELEGRAM_SUBPHASES=new Set(['qr_session_finalization','qr_token_exchange','session_restore',
-    'phone_session_finalization']);
+    'phone_session_finalization','qr_password_challenge','qr_password_verification','session_finalization',
+    'shared_resource_owner','pagehide']);
+const TELEGRAM_ERROR_NAMES=new Set(['Error','TypeError','RangeError','ReferenceError','SyntaxError','DOMException',
+    'NotAllowedError','SecurityError','InvalidStateError','AbortError','NetworkError','OperationError']);
+const TELEGRAM_CHALLENGES=new Set(['phone','code','password']);
+const TELEGRAM_MODES=new Set(['session_restore','interactive']);
+const TELEGRAM_DIRECTIVES=new Set(['script-src','script-src-elem','script-src-attr','connect-src','default-src','worker-src','other']);
+const TELEGRAM_RESOURCES=new Set(['webassembly','script','network','other']);
 const STAGES=new Set(['document.runtime','telegram.resource','runtime.initialize','discovery.admission','invocation.admission',
     'resource.dispatch','resource.result','invocation.response','invocation.correlation','desk.receive','request','challenge','proof','channel']);
 const RESOURCE_OUTCOMES=Object.freeze({'execution-success':'success','execution-error':'execution_error',
@@ -72,9 +79,18 @@ export function sanitizeDiagnosticRecord(record,{now=Date.now}={}) {
         if(component==='telegram'){
             safe.phase=data.phase;
             if(TELEGRAM_SUBPHASES.has(data.subphase))safe.subphase=data.subphase;
-            if(Number.isFinite(data.elapsedMs)&&data.elapsedMs>=0&&data.elapsedMs<=86400000)safe.elapsedMs=data.elapsedMs;
+            if(Number.isSafeInteger(data.elapsedMs)&&data.elapsedMs>=0&&data.elapsedMs<=86400000)safe.elapsedMs=data.elapsedMs;
+            if(typeof data.available==='boolean')safe.available=data.available;
+            if(TELEGRAM_CHALLENGES.has(data.challenge))safe.challenge=data.challenge;
+            if(TELEGRAM_MODES.has(data.mode))safe.mode=data.mode;
+            if(data.session==='attached')safe.session=data.session;
+            if(TELEGRAM_DIRECTIVES.has(data.directive))safe.directive=data.directive;
+            if(TELEGRAM_RESOURCES.has(data.resource))safe.resource=data.resource;
+            if(typeof data.blockedOrigin==='string'&&isTelegramOrigin(data.blockedOrigin))safe.blockedOrigin=data.blockedOrigin;
         }
-        if(['document','desk.attachment','telegram'].includes(component)&&typeof data.errorName==='string'&&['Error','TypeError','RangeError','DOMException'].includes(data.errorName))
+        if(typeof data.errorName==='string'&&
+            (component==='telegram'&&TELEGRAM_ERROR_NAMES.has(data.errorName)||
+                ['document','desk.attachment'].includes(component)&&['Error','TypeError','RangeError','DOMException'].includes(data.errorName)))
             safe.errorName=data.errorName;
         return Object.freeze(safe);
     } catch {return null;}
@@ -105,10 +121,12 @@ export function createDiagnosticsBuffer({now=Date.now,maxRecords=DEFAULT_MAX_REC
         },
         /** @param {any} event */
         appendEvent(event){
-            const allowed=new Set(['time','component','level','stage','outcome','reason','diagnosticId','invocationId','causeCode','view','errorName','phase','subphase','elapsedMs']);
+            const allowed=new Set(['time','component','level','stage','outcome','reason','diagnosticId','invocationId','causeCode','view',
+                'errorName','phase','subphase','elapsedMs','available','challenge','mode','session','directive','resource','blockedOrigin']);
             if(!event||typeof event!=='object'||Object.keys(event).some(key=>!allowed.has(key))||Object.keys(event).length>allowed.size)return false;
-            if(Object.entries(event).some(([key,value])=>key==='elapsedMs'?(!Number.isFinite(value)||value<0||value>86400000):
-                typeof value!=='string'||value.length>(['diagnosticId','invocationId'].includes(key)?1024:96)))return false;
+            if(Object.entries(event).some(([key,value])=>key==='elapsedMs'?(!Number.isSafeInteger(value)||value<0||value>86400000):
+                key==='available'?typeof value!=='boolean':
+                typeof value!=='string'||value.length>(['diagnosticId','invocationId'].includes(key)?1024:key==='blockedOrigin'?300:96)))return false;
             const source=COMPONENT_SOURCES[event?.component];
             if(!source)return false;
             const safe=sanitizeDiagnosticRecord({source,level:event.level,time:event.time,data:event},{now});
@@ -122,6 +140,15 @@ export function createDiagnosticsBuffer({now=Date.now,maxRecords=DEFAULT_MAX_REC
                 retentionMs,maxRecords,records:Object.freeze(snapshot)});
         },
     });
+}
+
+/** @param {unknown} value @returns {boolean} */
+function isTelegramOrigin(value) {
+    if(typeof value!=='string'||value.length>300)return false;
+    try {
+        const url=new URL(value);
+        return url.origin===value&&['http:','https:','ws:','wss:'].includes(url.protocol)&&!url.username&&!url.password;
+    } catch {return false;}
 }
 
 const localBuffer=createDiagnosticsBuffer();

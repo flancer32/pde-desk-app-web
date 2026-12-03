@@ -58,17 +58,25 @@ test('Telegram TeqFW Log records relay through the Desk SharedWorker closed coll
     provider.policy.setRules({'*':'info'});
     provider.forSource('Pde_Desk_Telegram_Application').warn('Telegram setup failed',{stage:'telegram.resource',outcome:'failed',
         phase:'setup: initialization_failed',subphase:'phone_session_finalization',reason:'client_construction_failed',
-        diagnosticId:'tg-attempt-01',elapsedMs:1234,phone:'+15555550123',token:'secret-token'});
+        errorName:'NetworkError',diagnosticId:'tg-attempt-01',elapsedMs:1234,phone:'+15555550123',token:'secret-token'});
     const relay=mock.messages.map(item=>item.message).findLast(message=>message.type==='diagnostic-record'&&
         message.record?.component==='telegram');
     assert.ok(relay,'TeqFW Log writer sends Telegram events through the connected Desk client');
-    assert.deepEqual(Object.keys(relay.record).sort(),['component','diagnosticId','elapsedMs','level','outcome','phase','reason',
+    assert.deepEqual(Object.keys(relay.record).sort(),['component','diagnosticId','elapsedMs','errorName','level','outcome','phase','reason',
         'stage','subphase','time']);
     assert.equal(relay.record.level,'warn');
     assert.equal(relay.record.phase,'setup: initialization_failed');
     assert.equal(JSON.stringify(relay).includes('secret'),false);
     assert.equal(appendLocalDiagnosticEvent(relay.record),true,'SharedWorker accepts the closed forwarded envelope');
+    provider.forSource('Pde_Desk_Telegram_Application').warn('Content Security Policy violation',{stage:'telegram.resource',
+        outcome:'failed',phase:'csp: violation',directive:'script-src-elem',resource:'script',blockedOrigin:'https://cdn.example'});
+    const cspRelay=mock.messages.map(item=>item.message).findLast(message=>message.type==='diagnostic-record'&&
+        message.record?.component==='telegram'&&message.record.phase==='csp: violation');
+    assert.ok(cspRelay);
+    assert.deepEqual(Object.keys(cspRelay.record).sort(),['blockedOrigin','component','directive','level','outcome','phase','resource','stage','time']);
+    assert.equal(appendLocalDiagnosticEvent(cspRelay.record),true,'Worker stores the safe CSP origin projection');
     assert.ok(readLocalDiagnostics().records.some(record=>record.component==='telegram'&&record.phase==='setup: initialization_failed'));
+    assert.ok(readLocalDiagnostics().records.some(record=>record.component==='telegram'&&record.blockedOrigin==='https://cdn.example'));
     client.close();
 });
 

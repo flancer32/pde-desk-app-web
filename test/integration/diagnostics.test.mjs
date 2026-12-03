@@ -39,10 +39,40 @@ test('Telegram lifecycle logging keeps only its closed source, phase, outcome an
         errorName:'TypeError',phase:'setup: initialization_failed',subphase:'phone_session_finalization',elapsedMs:1234}]);
     assert.equal(buffer.append({source:'Pde_Desk_Telegram_Application',level:'info',data:{stage:'telegram.resource',
         outcome:'failed',phase:'unreviewed phase'}}),false);
+    for(const subphase of ['qr_password_challenge','qr_password_verification']){
+        assert.equal(buffer.append({source:'Pde_Desk_Telegram_Application',level:'info',data:{stage:'telegram.resource',
+            outcome:'received',phase:'auth: qr_password_requested',subphase}}),true);
+        assert.equal(buffer.read().records.at(-1).subphase,subphase);
+    }
     assert.equal(buffer.append({source:'Pde_Desk_Telegram_Application',level:'info',data:{stage:'telegram.resource',
         outcome:'failed',phase:'setup: initialized',elapsedMs:86400001}}),true);
     assert.equal(buffer.read().records.at(-1).elapsedMs,undefined,'out-of-range durations are omitted');
     assert.equal(JSON.stringify(buffer.read()).includes('secret'),false);
+});
+
+test('Telegram diagnostic sanitizer retains the application’s safe error class names',()=>{
+    const buffer=createDiagnosticsBuffer({now});
+    for(const errorName of ['NotAllowedError','SecurityError','AbortError','NetworkError']){
+        assert.equal(buffer.append({source:'Pde_Desk_Telegram_Application',level:'error',message:'safe error class',
+            data:{stage:'telegram.resource',outcome:'failed',phase:'connect: failed',errorName}}),true);
+        assert.equal(buffer.read().records.at(-1).errorName,errorName);
+    }
+});
+
+test('Telegram diagnostics preserve emitted setup and CSP facts in the closed collection',()=>{
+    const buffer=createDiagnosticsBuffer({now});
+    assert.equal(buffer.append({source:'Pde_Desk_Telegram_Application',level:'info',data:{stage:'telegram.resource',outcome:'received',
+        phase:'auth: challenge_requested',challenge:'password',mode:'interactive',session:'attached',available:false,
+        unexpected:'private payload'}}),true);
+    assert.equal(buffer.append({source:'Pde_Desk_Telegram_Application',level:'warn',data:{stage:'telegram.resource',outcome:'failed',
+        phase:'csp: violation',directive:'script-src-elem',resource:'script',blockedOrigin:'https://cdn.example',
+        blockedPath:'/private.js?token=hidden'}}),true);
+    assert.deepEqual(buffer.read().records,[
+        {time:new Date(now()).toISOString(),component:'telegram',level:'info',stage:'telegram.resource',outcome:'received',
+            phase:'auth: challenge_requested',challenge:'password',mode:'interactive',session:'attached',available:false},
+        {time:new Date(now()).toISOString(),component:'telegram',level:'warn',stage:'telegram.resource',outcome:'failed',
+            phase:'csp: violation',directive:'script-src-elem',resource:'script',blockedOrigin:'https://cdn.example'},
+    ]);
 });
 
 test('diagnostic buffer actively prunes expired records and enforces a record cap',()=>{
@@ -115,6 +145,11 @@ test('SharedWorker ingress accepts closed document and Telegram facts and reject
     assert.equal(appendLocalDiagnosticEvent(documentRecord),true);
     assert.equal(appendLocalDiagnosticEvent({time:new Date().toISOString(),component:'telegram',level:'info',stage:'telegram.resource',
         outcome:'connected',phase:'connect: established'}),true,'SharedWorker accepts the closed Telegram event envelope');
+    assert.equal(appendLocalDiagnosticEvent({time:new Date().toISOString(),component:'telegram',level:'warn',stage:'telegram.resource',
+        outcome:'failed',phase:'csp: violation',directive:'connect-src',resource:'network',
+        blockedOrigin:'https://example.test/private?token=hidden'}),true,'Worker accepts the rest of the event while dropping a non-origin URI');
+    assert.equal(readLocalDiagnostics().records.findLast(record=>record.phase==='csp: violation')?.blockedOrigin,undefined,
+        'SharedWorker ingress does not retain a path or query in the origin field');
     assert.equal(appendLocalDiagnosticEvent({...documentRecord,component:'desk.runtime',diagnosticId:'333e4567-e89b-42d3-a456-426614174000',
         stage:'invocation.correlation',outcome:'eligible',invocationId:'444e4567-e89b-42d3-a456-426614174000'}),false,
         'a document port cannot forge Desk Core correlation');

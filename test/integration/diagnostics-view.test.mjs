@@ -33,8 +33,10 @@ test('diagnostics view shows effective partition and exports only after the expl
     const record={time:'2026-12-03T11:59:00.000Z',component:'telegram',level:'warn',stage:'telegram.resource',outcome:'failed',
         phase:'setup: initialization_failed',subphase:'phone_session_finalization',elapsedMs:1234,
         diagnosticId:'desk-event-1',invocationId:'request-id:α/1'};
+    const cspRecord={time:'2026-12-03T11:59:01.000Z',component:'telegram',level:'warn',stage:'telegram.resource',outcome:'failed',
+        phase:'csp: violation',directive:'script-src-elem',resource:'script',blockedOrigin:'https://cdn.example'};
     const view=mountDeskDiagnostics(/** @type {any} */ ({container,document,
-        readDiagnostics:async()=>({status:'available',scope:'effective-sharedworker-partition',retentionMs:259200000,maxRecords:500,records:[record]}),
+        readDiagnostics:async()=>({status:'available',scope:'effective-sharedworker-partition',retentionMs:259200000,maxRecords:500,records:[record,cspRecord]}),
         download:(/** @type {string} */ contents,/** @type {string} */ filename)=>downloads.push({contents,filename})}));
     await view.ready;
     assert.match(text(container),/effective SharedWorker partition/i);
@@ -42,6 +44,8 @@ test('diagnostics view shows effective partition and exports only after the expl
     assert.match(text(container),/setup: initialization_failed/);
     assert.match(text(container),/phone_session_finalization/);
     assert.match(text(container),/1234 ms/);
+    assert.match(text(container),/script-src-elem/);
+    assert.match(text(container),/https:\/\/cdn\.example/);
     const identifiers=descendants(container).find(item=>item.tag==='details');
     assert.ok(identifiers);
     assert.equal(identifiers.open,undefined,'correlation IDs stay behind a deliberate disclosure');
@@ -54,7 +58,7 @@ test('diagnostics view shows effective partition and exports only after the expl
     assert.equal(downloads.length,1);
     const exported=/** @type {any} */ (downloads[0]);
     assert.equal(exported.filename,'pde-desk-diagnostics.json');
-    assert.deepEqual(JSON.parse(exported.contents).records,[record]);
+    assert.deepEqual(JSON.parse(exported.contents).records,[record,cspRecord]);
 });
 
 test('diagnostics view visibly escapes control characters while export preserves exact identifiers',async()=>{
