@@ -12,7 +12,7 @@
 export default function DevelopmentHost({http,createHash,assetProvider,pipeline,staticHandler,sourceFactory,csp}) {
 /** @param {any} options @returns {Promise<any>} */
 async function startDevelopment(options = {}) {
-    const {host = '127.0.0.1', port = 0, applicationAssets = new Map(), trustedOfficeOrigins = [], resourceCsp = {},logPolicyRules={'*':'info'}, assets: suppliedAssets,
+    const {host = '127.0.0.1', port = 0, applicationAssets = new Map(), trustedOfficeOrigins = [], resourceCsp = {},resourceRoutes = [],logPolicyRules={'*':'info'}, assets: suppliedAssets,
         document: suppliedDocument, cmsOwnsStaticHandler = false} = options;
     if (!['127.0.0.1','127.0.0.2','::1'].includes(host) || !Number.isInteger(port) || port < 0 || port > 65535)
         throw Error('Development delivery requires loopback host and a valid port');
@@ -26,6 +26,11 @@ async function startDevelopment(options = {}) {
     const dynamic = new Map(assets);
     dynamic.set('/pde/desk/desk-config.mjs',{body:'export default '+JSON.stringify({trustedOfficeOrigins}),type:'text/javascript; charset=utf-8'});
     dynamic.set('/pde/desk/log-policy.mjs',{body:'export default '+JSON.stringify(logPolicyRules),type:'text/javascript; charset=utf-8'});
+    if (!Array.isArray(resourceRoutes) || resourceRoutes.length > 32 || new Set(resourceRoutes).size !== resourceRoutes.length ||
+        resourceRoutes.some(route => typeof route !== 'string' || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(route) ||
+            route === '/pde' || route.startsWith('/pde/') || route === '/own' || route.startsWith('/own/') ||
+            route.startsWith('/.well-known/') || dynamic.has(route))) throw Error('Expected explicit Resource document routes outside reserved Desk namespaces');
+    const documentRoutes = new Set(['/', '/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor', ...resourceRoutes]);
     const html = Buffer.from(suppliedDocument ?? []);
     if (!html.length) throw Error('Rendered Desk document is required');
     const markup = html.toString('utf8');
@@ -46,7 +51,7 @@ async function startDevelopment(options = {}) {
                 response.writeHead(403);response.end();context.completed=true;return;
             }
             const path = (request.url ?? '').split('?')[0];
-            if (path === '/' || ['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'].includes(path)) {
+            if (documentRoutes.has(path)) {
                 response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':html.length});
                 response.end(request.method === 'HEAD' ? undefined : html);context.completed=true;return;
             }

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {mountPdePages} from '../../web/pdePages.mjs';
+import {createContainer} from '../Runtime.mjs';
 
 const root = new URL('../../', import.meta.url);
 
@@ -22,6 +22,8 @@ test('Desk Web ships a reusable common-page presenter and package-owned template
 });
 
 test('a Desk can mount and switch all five common pages alongside its Resource entry', async() => {
+    const diContainer = createContainer();
+    const mountPdePages = await diContainer.get('Pde_Desk_Web_Browser_pdePages__mountPdePages');
     class Element {
         children = [];
         attributes = {};

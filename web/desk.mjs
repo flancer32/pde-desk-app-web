@@ -146,6 +146,7 @@ async function startDesk() {
     }
     try {
         const createDeskRouter = await container.get('Pde_Desk_Web_Browser_router__createDeskRouter');
+        const mountPdePages = await container.get('Pde_Desk_Web_Browser_pdePages__mountPdePages');
         if (lifecycle.retired) return;
         startupStage = 'starting Desk router';
         router = lifecycle.track(createDeskRouter({changed:(/** @type {{route:string}} */ change) => {
@@ -162,7 +163,8 @@ async function startDesk() {
         if (typeof presentation?.mount !== 'function') throw Error('Resource application has no presentation mount');
         const mount = document.getElementById('desk-app');
         if (!mount) throw Error('Resource application mount point is missing');
-        applicationPresentation = presentation.mount({document, container:mount, capabilities, route:router.state.route,officeContext,
+        applicationPresentation = presentation.mount({document, container:mount, capabilities, mountPdePages,
+            route:router.state.route,officeContext,
             logger:diagnosticLogger,
             ready:() => {resourcePresentationReady=true;reportPresentationReady();}});
         if (typeof applicationPresentation?.render !== 'function')

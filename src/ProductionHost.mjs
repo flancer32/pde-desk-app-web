@@ -13,7 +13,7 @@ export default function ProductionHost({http,createHash,assetProvider,pipeline,s
 /** @param {any} options @returns {Promise<any>} */
 async function startProduction(options = {}) {
     const {application = 'pde-desk-web', release = 'unpackaged', host = '127.0.0.2', port = 4060,logPolicyRules={'*':'info'},
-        publicOrigin, trustedOfficeOrigins = [], resourceCsp = {}, applicationAssets = new Map(), assets: suppliedAssets,
+        publicOrigin, trustedOfficeOrigins = [], resourceCsp = {}, resourceRoutes = [], applicationAssets = new Map(), assets: suppliedAssets,
         document: suppliedDocument, cmsOwnsStaticHandler = false} = options;
     const origin = new URL(publicOrigin);
     if (origin.protocol !== 'https:' || origin.origin !== publicOrigin || origin.username || origin.password) throw Error('DELIVERY_ORIGIN must be an exact HTTPS origin');
@@ -28,6 +28,11 @@ async function startProduction(options = {}) {
     const dynamic = new Map(assets);
     dynamic.set('/pde/desk/desk-config.mjs',{body:'export default '+JSON.stringify({trustedOfficeOrigins}),type:'text/javascript; charset=utf-8'});
     dynamic.set('/pde/desk/log-policy.mjs',{body:'export default '+JSON.stringify(logPolicyRules),type:'text/javascript; charset=utf-8'});
+    if (!Array.isArray(resourceRoutes) || resourceRoutes.length > 32 || new Set(resourceRoutes).size !== resourceRoutes.length ||
+        resourceRoutes.some(route => typeof route !== 'string' || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(route) ||
+            route === '/pde' || route.startsWith('/pde/') || route === '/own' || route.startsWith('/own/') ||
+            route.startsWith('/.well-known/') || dynamic.has(route))) throw Error('Expected explicit Resource document routes outside reserved Desk namespaces');
+    const documentRoutes = new Set(['/', '/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor', ...resourceRoutes]);
     const html = Buffer.from(suppliedDocument ?? []);
     if (!html.length) throw Error('Rendered Desk document is required');
     const markup = html.toString('utf8');
@@ -50,7 +55,7 @@ async function startProduction(options = {}) {
                 response.writeHead(403);response.end();context.completed=true;return;
             }
             const path=(request.url ?? '').split('?')[0];
-            if (path === '/' || ['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'].includes(path)) {
+            if (documentRoutes.has(path)) {
                 response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':html.length});
                 response.end(request.method === 'HEAD' ? undefined : html);context.completed=true;return;
             }

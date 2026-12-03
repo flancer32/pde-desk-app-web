@@ -33,6 +33,10 @@ test('Desk installs bootstrap before initialization and responds as soon as Core
     assert.ok(runtimeIndex>=0&&identityIndex>=0&&mountIndex>=0);
     assert.ok(runtimeIndex < mountIndex);
     assert.ok(identityIndex < mountIndex);
+    assert.match(startup,/container\.get\('Pde_Desk_Web_Browser_pdePages__mountPdePages'\)/,
+        'Desk resolves common pages through the browser TeqFW DI container');
+    assert.match(startup,/presentation\.mount\(\{document, container:mount, capabilities, mountPdePages,/,
+        'the Resource presenter receives the shared mount function as a composition dependency');
     assert.match(startup,/window\.parent\s*===\s*window/,'Desk distinguishes standalone presentation from embedded execution');
     assert.doesNotMatch(startup,/bootstrapResponder\.presentationReady|bootstrapResponder\.fail/);
     assert.doesNotMatch(source, /announceAvailability|pde\.desk\.available/);

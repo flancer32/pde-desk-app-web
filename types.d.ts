@@ -11,8 +11,8 @@ export interface DeskWebAssets {
     deliveryAssets(applicationAssets?:Map<string,URL>):Promise<Map<string,{body:Uint8Array|string;type?:string}>>;
     staticSources(sourceFactory:{create(data:object):unknown}):unknown[];
 }
-export interface DeskWebProductionHost {startProduction(options:{document:Uint8Array|string;resourceCsp?:DeskWebResourceCsp;logPolicyRules?:Record<string,string>;[key:string]:any}):Promise<any>;}
-export interface DeskWebDevelopmentHost {startDevelopment(options:{document:Uint8Array|string;resourceCsp?:DeskWebResourceCsp;logPolicyRules?:Record<string,string>;[key:string]:any}):Promise<any>;}
+export interface DeskWebProductionHost {startProduction(options:{document:Uint8Array|string;resourceCsp?:DeskWebResourceCsp;resourceRoutes?:ReadonlyArray<string>;logPolicyRules?:Record<string,string>;[key:string]:any}):Promise<any>;}
+export interface DeskWebDevelopmentHost {startDevelopment(options:{document:Uint8Array|string;resourceCsp?:DeskWebResourceCsp;resourceRoutes?:ReadonlyArray<string>;logPolicyRules?:Record<string,string>;[key:string]:any}):Promise<any>;}
 export interface DeskWebResourceCsp {
     wasmUnsafeEval?:boolean;
     connectWebSocketOrigins?:ReadonlyArray<string>;
@@ -21,6 +21,7 @@ export interface DeskWebResourceCspSources {script:string;connect:string;}
 export interface DeskWebCsp {resourceSources(options?:DeskWebResourceCsp):DeskWebResourceCspSources;}
 export interface DeskWebPresentation {
     mount?:(input:{document:Document;container:HTMLElement;capabilities:DeskWebCapabilities;
+        mountPdePages:Pde_Desk_Web_MountPdePages;
         route:string|null;ready:()=>void})=>{
         render:(input:{route:string|null})=>void;
         refreshDashboard?:()=>void;
@@ -108,6 +109,9 @@ declare global {
         officeContext?:any;
         templateRoot?:HTMLElement;
         resourceRoot?:HTMLElement;
+    }
+    interface Pde_Desk_Web_MountPdePages {
+        (options:Pde_Desk_Web_PagesOptions):Pde_Desk_Web_Pages;
     }
     interface Pde_Desk_Web_PagesChange {route?:string|null;}
     interface Pde_Desk_Web_Pages {

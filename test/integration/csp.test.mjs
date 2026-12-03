@@ -10,19 +10,21 @@ const inlineScripts = [...document.toString().matchAll(/<script\b([^>]*)>([\s\S]
 const expectedPolicy = `default-src 'none'; script-src 'self' ${inlineScripts}; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
 
 for (const mode of ['development','production']) {
-    test(`${mode} host retains its default CSP without Resource extensions`,async()=>{
+    test(`${mode} host serves explicit Resource routes while retaining its CSP`,async()=>{
         const container=createContainer();
         const token=mode==='development'?'Pde_Desk_Web_DevelopmentHost$':'Pde_Desk_Web_ProductionHost$';
         const {startDevelopment,startProduction}=await container.get(token);
         const start=mode==='development'?startDevelopment:startProduction;
         const options=mode==='development'
-            ? {document,assets:new Map(),cmsOwnsStaticHandler:true,host:'127.0.0.1',port:0}
-            : {document,assets:new Map(),cmsOwnsStaticHandler:true,host:'127.0.0.2',port:0,publicOrigin:'https://desk.test'};
+            ? {document,assets:new Map(),cmsOwnsStaticHandler:true,host:'127.0.0.1',port:0,resourceRoutes:['/echo']}
+            : {document,assets:new Map(),cmsOwnsStaticHandler:true,host:'127.0.0.2',port:0,publicOrigin:'https://desk.test',resourceRoutes:['/echo']};
         const host=await start(options);
         try {
             const response=await fetch(host.origin);
             assert.equal(response.status,200);
             assert.equal(response.headers.get('content-security-policy'),expectedPolicy);
+            assert.equal((await fetch(new URL('/echo',host.origin))).status,200,`${mode} host serves its configured Resource document route`);
+            assert.equal((await fetch(new URL('/unconfigured',host.origin))).status,404,`${mode} host does not serve arbitrary routes as HTML`);
             const config=await fetch(new URL('/pde/desk/desk-config.mjs',host.origin));
             assert.equal(config.status,200,`${mode} host serves its dynamic configuration under the Desk namespace`);
             assert.match(await config.text(),/trustedOfficeOrigins/);
