@@ -10,7 +10,7 @@ test('synchronizing attachment defaults preserves existing Consumer Policies', a
     const desk = {snapshot:()=>structuredClone(state),setDefaultExposition:async(office,codes)=>{
         calls.push({office,codes}); state.attachments[0].defaultExposition=[...codes];
     }};
-    await synchronizeDefaultExposition(desk,['send_text','get_me']);
+    await synchronizeDefaultExposition(desk,['send_text','get_me'],true);
     assert.deepEqual(calls,[{office:'office',codes:['get_me','send_text']}]);
     assert.deepEqual(state.consumers.map(item=>item.policy),[['get_me'],[]]);
 });
@@ -18,6 +18,13 @@ test('synchronizing attachment defaults preserves existing Consumer Policies', a
 test('synchronizing an already current attachment is a no-op', async()=>{
     let calls = 0;
     await synchronizeDefaultExposition({snapshot:()=>({attachments:[{office:'office',defaultExposition:['get_me','send_text']}]}),
+        setDefaultExposition:async()=>{calls++;}},['send_text','get_me'],true);
+    assert.equal(calls,0);
+});
+
+test('generic attachments stay unchanged without explicit Resource opt-in', async()=>{
+    let calls = 0;
+    await synchronizeDefaultExposition({snapshot:()=>({attachments:[{office:'office',defaultExposition:['get_me']}]}),
         setDefaultExposition:async()=>{calls++;}},['send_text','get_me']);
     assert.equal(calls,0);
 });

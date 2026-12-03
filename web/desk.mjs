@@ -8,7 +8,7 @@ import {validateResourceComposition} from './resource-composition.mjs';
 import {createDocumentLifecycle} from './document-lifecycle.mjs';
 import {resolveOfficeContext} from './office-context.mjs';
 import config from './desk-config.mjs';
-const {adapters, defaultExposition, presentation} = resourceApplication;
+const {adapters, defaultExposition, synchronizeDefaultExposition = false, presentation} = resourceApplication;
 /** @type {any} */ let application;
 /** @type {any} */ let router;
 /** @type {any} */ let applicationPresentation;
@@ -77,7 +77,7 @@ async function startDesk() {
     try {
         if (lifecycle.retired) return;
         runtimeClient = await lifecycle.acquire(async() => {
-            const client=await connectDeskRuntime({adapters,defaultExposition,onState:state=>{
+            const client=await connectDeskRuntime({adapters,defaultExposition,synchronizeDefaultExposition,onState:state=>{
                 dashboardLifecycle={status:state.status==='available'?'available':state.status==='initializing'?'initializing':'unavailable'};
                 applicationPresentation?.refreshDashboard?.();
             }});

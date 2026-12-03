@@ -1,6 +1,6 @@
 /** Connect one document view to the origin and partition scoped PDE SharedWorker. */
-/** @param {{adapters:any[];defaultExposition?:string[];SharedWorkerCtor?:typeof SharedWorker;onState?:(state:any)=>void}} options */
-export async function connectDeskRuntime({adapters, defaultExposition = [], SharedWorkerCtor = globalThis.SharedWorker, onState = () => {}}) {
+/** @param {{adapters:any[];defaultExposition?:string[];synchronizeDefaultExposition?:boolean;SharedWorkerCtor?:typeof SharedWorker;onState?:(state:any)=>void}} options */
+export async function connectDeskRuntime({adapters, defaultExposition = [], synchronizeDefaultExposition = false, SharedWorkerCtor = globalThis.SharedWorker, onState = () => {}}) {
     if (typeof SharedWorkerCtor !== 'function') throw Error('Desk SharedWorker is unavailable');
     const worker = new SharedWorkerCtor(new URL('./runtime-worker.mjs', import.meta.url),
         {type:'module', name:'pde-desk-runtime'});
@@ -123,7 +123,7 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], Shar
         endpoints.set(operation.code,operation);
         descriptors.push({code:operation.code,definition:structuredClone(operation.definition)});
     }
-    port.postMessage({type:'connect',clientId,standalone,operations:descriptors,defaultExposition});
+    port.postMessage({type:'connect',clientId,standalone,operations:descriptors,defaultExposition,synchronizeDefaultExposition});
     try {await connected;} catch(error) {port.close();throw error;}
     return Object.freeze({
         clientId,
