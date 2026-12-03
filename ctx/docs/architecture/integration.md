@@ -8,7 +8,7 @@ Desk supports standard standalone URLs and a hidden execution iframe. Follow the
 
 Browser paths use Desk Core, Wire and TeqFW DI; there is no Office Runtime dependency. Node delivery components resolve through their owning DI namespace, while genuine browser asset delivery has a separate loading boundary. Development host accepts only explicit loopback origins; production retains exact HTTPS configuration and ancestor restrictions. Resource-owned assets enter through a closed asset map. Coordinate consumers and tests with DI; do not retain public runtime component entrypoints for existing imports.
 
-Resource applications may provide `presentation.settings` using the public Resource Presentation context. Desk Web mounts that view within its `/pde/settings` route in each eligible browser presentation. Resource configuration, storage and execution remain application-owned and separate from Desk identity, authority and Policies; navigation adds no authorization. An embedded view and a standalone tab may have partitioned storage, so no shared-storage assumption is made.
+Resource applications may provide `presentation.settings` using the public Resource Presentation context. The host mounts that Resource view on its own Resource route outside `/pde/*` in each eligible browser presentation. Resource configuration, storage and execution remain application-owned and separate from Desk identity, authority and Policies; navigation adds no authorization. An embedded view and a standalone tab may have partitioned storage, so no shared-storage assumption is made.
 
 ## SharedWorker Runtime integration
 
@@ -38,13 +38,13 @@ Office Account teardown closes its scoped communication and removes its executio
 
 ## Application-owned presentation target
 
-The Resource owns its UI and five standalone route presentations. The execution iframe initializes its own Resource adapter without mounting presentation; it remains independent of UI success. Desk Web owns installation, bootstrap and Runtime. The Resource Adapter API remains unchanged.
+Desk Web owns the five standard standalone route presentations; the Resource owns its UI outside `/pde/*`. The execution iframe initializes its own Resource adapter without mounting presentation; it remains independent of UI success. Desk Web owns installation, bootstrap and Runtime. The Resource Adapter API remains unchanged.
 
 ## Settings capability and migration boundary
 
 `web/capabilities.mjs` exposes bounded Runtime observations and standalone administration, including `readLocalInstallation`, `approveGateKey`, `saveLocalPolicy`, `resetDeskInstallation`, `mountResourceSettings` and `getAdminAvailability`. Observations include public installation and saved attachment/Gate summaries, aggregate Policy counts and adapter Operations; they do not disclose individual Policies, secrets, arbitrary Core or storage. Gate-key approval requires an independently verified public key and Person confirmation; local Policy save requires an eligible standalone presentation and Core validation. `resetDeskInstallation` requires Person confirmation, stops admission and invalidates affected connections, then closes and deletes installation storage while retaining the installation lock through successful deletion. Failure remains visible; fresh initialization is deliberate. Resource-owned databases remain independent. None of these routes or capabilities creates Consumer authorization.
 
-Applications compose their controls and may override the shared Consumer Policy editor; Desk Web enforces the owner/context boundaries. `mountResourceSettings` invokes the Resource's `presentation.settings` with its container, document, Operation definitions and unavailable observations; successful mounting is once per document and a failed mount can be retried. Trust inspection reads owner-confirmed state. Eligible connected views use the scoped Runtime capabilities and the same authority checks.
+Applications compose Resource controls outside `/pde/*` and may adapt the shared Consumer Policy editor presentation without replacing its behavior; Desk Web enforces the owner/context boundaries. `mountResourceSettings` invokes the Resource's `presentation.settings` with its container, document, Operation definitions and unavailable observations; successful mounting is once per document and a failed mount can be retried. Trust inspection reads owner-confirmed state. Eligible connected views use the scoped Runtime capabilities and the same authority checks.
 
 ## Monitor read boundary
 
