@@ -1,3 +1,6 @@
+// @ts-check
+/** @namespace Pde_Desk_Web_Browser_gateTrust @description Validates signed Gate trust evidence for the browser Desk. */
+
 /** Validate the signed Gate evidence before it crosses into Desk Core. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -53,4 +56,3 @@ export async function verifyGateDeskTrustEvidence(options) {
         origin,expiresAt:proof.expiresAt,identityUrl:origin+'/api/publisher/identity',fingerprint:identity.id});
 }
 
-export const __deps__ = Object.freeze({verifyGateDeskTrustEvidence:Object.freeze({})});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mountDeskDiagnostics} from '../../web/diagnostics-view.mjs';
+import {mountDeskDiagnostics} from '../../web/diagnosticsView.mjs';
 
 class Element {
     /** @param {string} tag */

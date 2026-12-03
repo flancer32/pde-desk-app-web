@@ -1,12 +1,10 @@
 import Container from '/pde/desk/di/esm.js';
 import * as resourceApplication from '/own/application.mjs';
-import {connectDeskRuntime} from './runtime-client.mjs';
-import {createDeskCapabilities} from './capabilities.mjs';
 import {createDeskBootstrapResponder} from './bootstrap.mjs';
 import {createReadinessGate} from './readiness.mjs';
 import {validateResourceComposition} from './resource-composition.mjs';
 import {createDocumentLifecycle} from './document-lifecycle.mjs';
-import {resolveOfficeContext} from './office-context.mjs';
+import {resolveOfficeContext} from './officeContext.mjs';
 import config from './desk-config.mjs';
 const {adapters, defaultExposition, synchronizeDefaultExposition = false, presentation} = resourceApplication;
 /** @type {any} */ let boundDiagnosticProvider=null;
@@ -32,6 +30,7 @@ const diagnosticLog=diagnosticLogger.forSource('Pde_Desk_Web_Document');
 /** @type {any} */ let application;
 /** @type {any} */ let router;
 /** @type {any} */ let applicationPresentation;
+/** @type {any} */ let capabilities;
 let deskReady = false;
 let startupStage = 'loading browser components';
 const bootstrapResponder=createDeskBootstrapResponder({windowObject:window,trustedOfficeOrigins:config.trustedOfficeOrigins,logger:diagnosticLog});
@@ -66,10 +65,6 @@ function remoteApplication() {
     };
     return {desk,resetDeskInstallation(/** @type {any} */ options){return runtimeClient.resetDeskInstallation(options);}};
 }
-const capabilities = createDeskCapabilities({getLifecycle:() => dashboardLifecycle, getApplication:() => application,
-    getAdapters:() => adapters, windowObject:window, presentation,
-    getPresentation:() => applicationPresentation, settingsState:{mounted:false, mounting:false}});
-
 /** @param {string} stage @param {unknown} error */
 function reportInitializationFailure(stage, error) {
     let name='Error';
@@ -85,6 +80,20 @@ async function startDesk() {
         {prefix:'TeqFw_Log_',target:new URL('/pde/desk/log/',import.meta.url).href,defaultExt:'.mjs'},
         {prefix:'TeqFw_Log_Console_',target:new URL('/pde/desk/log-console/',import.meta.url).href,defaultExt:'.mjs'},
     ]});
+    const connectDeskRuntime = await container.get('Pde_Desk_Web_Browser_runtimeClient__connectDeskRuntime');
+    const setDiagnosticRelay = await container.get('Pde_Desk_Web_Browser_diagnostics__setDiagnosticRelay');
+    const createDeskCapabilities = await container.get('Pde_Desk_Web_Browser_capabilities__createDeskCapabilities');
+    const dependencies = {
+        createDashboardReader:await container.get('Pde_Desk_Web_Browser_dashboard__createDashboardReader'),
+        getAdminAvailability:await container.get('Pde_Desk_Web_Browser_adminAvailability__getAdminAvailability'),
+        mountPolicyEditorView:await container.get('Pde_Desk_Web_Browser_policyEditor__mountPolicyEditor'),
+        mountDeskDiagnostics:await container.get('Pde_Desk_Web_Browser_diagnosticsView__mountDeskDiagnostics'),
+        renderResourceSettingsMount:await container.get('Pde_Desk_Web_Browser_resourceSettingsMount__renderResourceSettingsMount'),
+        resolveOfficeContext,
+    };
+    capabilities = createDeskCapabilities({getLifecycle:() => dashboardLifecycle, getApplication:() => application,
+        ...dependencies,getAdapters:() => adapters, windowObject:window, presentation,
+        getPresentation:() => applicationPresentation, settingsState:{mounted:false, mounting:false}});
     void (async()=>{
       try {
         const provider=await container.get('TeqFw_Log_Provider$');
@@ -108,7 +117,7 @@ async function startDesk() {
     try {
         if (lifecycle.retired) return;
         runtimeClient = await lifecycle.acquire(async() => {
-            const client=await connectDeskRuntime({adapters,defaultExposition,synchronizeDefaultExposition,logger:diagnosticLog,onState:state=>{
+            const client=await connectDeskRuntime({setDiagnosticRelay,adapters,defaultExposition,synchronizeDefaultExposition,logger:diagnosticLog,onState:state=>{
                 dashboardLifecycle={status:state.status==='available'?'available':state.status==='initializing'?'initializing':'unavailable'};
                 applicationPresentation?.refreshDashboard?.();
             }});

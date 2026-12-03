@@ -1,8 +1,13 @@
-import {verifyGateDeskTrustEvidence} from './gate-trust.mjs';
+// @ts-check
+
+/**
+ * @namespace Pde_Desk_Web_Browser_attachment
+ * @description Authenticates browser Desk attachments and owns their scoped channels.
+ */
 
 /** Attachments authenticate both browser installations before opening the Core channel. */
 /** @param {any} options */
-export function installOfficeBridge({desk, identity, wire, windowObject = window, trustedOfficeOrigins = [], approveAttachment,
+export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity, wire, windowObject = window, trustedOfficeOrigins = [], approveAttachment,
     crypto = globalThis.crypto, proofTimeoutMs = 150000, logger,
     onBindingOpen = () => {},onBindingClose = () => {}}) {
     if (typeof approveAttachment !== 'function' || !identity?.privateKey || identity.publicJwk?.kty !== 'OKP' ||
@@ -423,4 +428,3 @@ export function installOfficeBridge({desk, identity, wire, windowObject = window
         attempts.clear();
     }};
 }
-export const __deps__ = Object.freeze({installOfficeBridge:Object.freeze({logger:'TeqFw_Log_Provider$'})});

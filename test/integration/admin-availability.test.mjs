@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {getAdminAvailability} from '../../web/admin-availability.mjs';
+import {getAdminAvailability} from '../../web/adminAvailability.mjs';
 
 /** @param {'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable'} status
  * @param {Partial<{actionsReady:boolean;standalone:boolean}>} [overrides] */

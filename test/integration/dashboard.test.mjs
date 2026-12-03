@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDashboardReader} from '../../web/dashboard.mjs';
+import {createContainer} from '../Runtime.mjs';
+const container=createContainer();
+const createDashboardReader = await container.get('Pde_Desk_Web_Browser_dashboard__createDashboardReader');
+const resolveOfficeContext = await container.get('Pde_Desk_Web_Browser_officeContext__resolveOfficeContext');
 
 const officeA='123e4567-e89b-42d3-a456-426614174000';
 const officeB='123e4567-e89b-42d3-a456-426614174001';
-const reader=search=>createDashboardReader({getLifecycle:()=>({status:'available'}),search:()=>search,now:()=> 'now',
+const reader=search=>createDashboardReader({resolveOfficeContext,getLifecycle:()=>({status:'available'}),search:()=>search,now:()=> 'now',
     getApplication:()=>({desk:{deskId:'333e4567-e89b-42d3-a456-426614174000',publicJwk:{kty:'OKP',crv:'Ed25519',x:'desk-key'},snapshot:()=>({
         attachments:[{office:officeA,desk:'echo',label:'Echo',origin:'https://echo.example',officePublicJwk:{kty:'OKP',crv:'Ed25519',x:'a'}},
             {office:officeB,desk:'telegram',label:'Telegram',origin:'https://telegram.example',officePublicJwk:{kty:'OKP',crv:'Ed25519',x:'b'}}],

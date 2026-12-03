@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {connectDeskRuntime} from '../../web/runtime-client.mjs';
 import {appendLocalDiagnosticEvent,recordLocalDiagnostic,setDiagnosticRelay,readLocalDiagnostics} from '../../web/diagnostics.mjs';
 import {createContainer} from '../Runtime.mjs';
+const container=createContainer();
+const connectDeskRuntime = await container.get('Pde_Desk_Web_Browser_runtimeClient__connectDeskRuntime');
+const setDiagnosticRelayDependency=await container.get('Pde_Desk_Web_Browser_diagnostics__setDiagnosticRelay');
 
 const snapshot={status:'available',source:'runtime-owner-local-snapshot',installation:{id:'desk-id'}};
 
@@ -25,7 +27,7 @@ function workerMock() {
 
 test('Desk Runtime client waits for SharedWorker state and uses correlated bounded requests',async()=>{
     const mock=workerMock();
-    const client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
+    const client=await connectDeskRuntime({setDiagnosticRelay:setDiagnosticRelayDependency,adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
     assert.equal(client.getState().installation.id,'desk-id');
     assert.deepEqual(await client.request('readLocalInstallation'),snapshot);
     assert.equal(mock.messages[1].message.action,'readLocalInstallation');
@@ -39,7 +41,7 @@ test('document diagnostics flush after SharedWorker connection using only the sa
     recordLocalDiagnostic({source:'Pde_Desk_Core_Desk',level:'info',time:new Date().toISOString(),message:'forged',
         data:{stage:'invocation.correlation',outcome:'eligible',invocationId:'444e4567-e89b-42d3-a456-426614174000',
             diagnosticId:'333e4567-e89b-42d3-a456-426614174000'}});
-    const mock=workerMock(),client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
+    const mock=workerMock(),client=await connectDeskRuntime({setDiagnosticRelay:setDiagnosticRelayDependency,adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
     const relay=mock.messages.find(item=>item.message.type==='diagnostic-record')?.message;
     assert.ok(relay);
     assert.deepEqual(Object.keys(relay.record).sort(),['component','invocationId','level','outcome','stage','time','view']);
@@ -53,7 +55,7 @@ test('document diagnostics flush after SharedWorker connection using only the sa
 
 test('Telegram TeqFW Log records relay through the Desk SharedWorker closed collection',async()=>{
     setDiagnosticRelay(null);
-    const mock=workerMock(),client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
+    const mock=workerMock(),client=await connectDeskRuntime({setDiagnosticRelay:setDiagnosticRelayDependency,adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
     const container=createContainer(),provider=await container.get('TeqFw_Log_Provider$');
     provider.policy.setRules({'*':'info'});
     provider.forSource('Pde_Desk_Telegram_Application').warn('Telegram setup failed',{stage:'telegram.resource',outcome:'failed',
@@ -86,13 +88,13 @@ test('Runtime connection reports its own document parent relationship',async()=>
         const standaloneWindow={};standaloneWindow.parent=standaloneWindow;
         globalThis.window=/** @type {any} */ (standaloneWindow);
         const standaloneMock=workerMock();
-        const standaloneClient=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (standaloneMock.SharedWorkerMock)});
+        const standaloneClient=await connectDeskRuntime({setDiagnosticRelay:setDiagnosticRelayDependency,adapters:[],SharedWorkerCtor:/** @type {any} */ (standaloneMock.SharedWorkerMock)});
         assert.equal(standaloneMock.messages[0].message.standalone,true);
         standaloneClient.close();
 
         globalThis.window=/** @type {any} */ ({parent:{}});
         const embeddedMock=workerMock();
-        const embeddedClient=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (embeddedMock.SharedWorkerMock)});
+        const embeddedClient=await connectDeskRuntime({setDiagnosticRelay:setDiagnosticRelayDependency,adapters:[],SharedWorkerCtor:/** @type {any} */ (embeddedMock.SharedWorkerMock)});
         assert.equal(embeddedMock.messages[0].message.standalone,false);
         embeddedClient.close();
     } finally {
@@ -101,7 +103,7 @@ test('Runtime connection reports its own document parent relationship',async()=>
 });
 
 test('Office messages cross only the exact trusted parent boundary and allowed message shapes',async()=>{
-    const mock=workerMock(),client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
+    const mock=workerMock(),client=await connectDeskRuntime({setDiagnosticRelay:setDiagnosticRelayDependency,adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
     const parent={},channelPort={close(){this.closed=true;}},data={type:'pde.attach',office:'office',desk:'echo',deskId:'desk',
         label:'Echo',communication:'communication',nonceOffice:'nonce',publicJwk:{kty:'OKP',crv:'Ed25519',x:'public'}};
     assert.equal(client.forwardOfficeMessage({source:{},origin:'https://office.test',data,ports:[channelPort]},parent,['https://office.test']),false);
@@ -129,7 +131,7 @@ test('Office messages cross only the exact trusted parent boundary and allowed m
 
 test('Desk document logging records safe reconnect relay and worker refusal stages',async()=>{
     const logs=[],logger={info:(message,data)=>logs.push({message,data})};
-    const mock=workerMock(),client=await connectDeskRuntime({adapters:[],logger,SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)}),parent={},port={close(){}};
+    const mock=workerMock(),client=await connectDeskRuntime({setDiagnosticRelay:setDiagnosticRelayDependency,adapters:[],logger,SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)}),parent={},port={close(){}};
     const reconnect={type:'pde.reconnect',v:1,office:'office',desk:'echo',deskId:'desk',communication:'communication',nonceOffice:'nonce',
         publicJwk:{kty:'OKP',crv:'Ed25519',x:'public'}};
     assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://attacker.test',data:reconnect,ports:[port]},parent,['https://office.test']),false);
@@ -150,7 +152,7 @@ test('attachment approval displays the Worker-computed fingerprint',async()=>{
     const prior=globalThis.window;
     globalThis.window={confirm(message){prompts.push(message);return true;}};
     try {
-        const client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
+        const client=await connectDeskRuntime({setDiagnosticRelay:setDiagnosticRelayDependency,adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
         mock.worker.port.onmessage({data:{type:'attachment-approval',requestId:'approval-1',office:'office-id',desk:'echo',
             origin:'https://office.test',fingerprint:'12:34:56:78:9a:bc:de:f0',continuity:'first-authenticated-key'}});
         await new Promise(resolve=>setImmediate(resolve));
@@ -171,7 +173,7 @@ test('Desk Runtime rejects obsolete trust view hello messages',async()=>{
     globalThis.location={origin:'https://desk.test'};
     globalThis.window=frameWindow;
     try {
-        const client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
+        const client=await connectDeskRuntime({setDiagnosticRelay:setDiagnosticRelayDependency,adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
         const hello={type:'pde.desk.view.hello',v:1,launch,nonce:'B'.repeat(43)};
         const trustedOrigins=['https://office.test'];
         assert.equal(client.forwardOfficeMessage({source:{},origin:'https://desk.test',data:hello,ports:[channelPort]},parent,trustedOrigins),false);

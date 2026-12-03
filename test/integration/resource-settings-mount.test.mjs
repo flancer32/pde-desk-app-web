@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {renderResourceSettingsMount} from '../../web/resource-settings-mount.mjs';
+import {renderResourceSettingsMount} from '../../web/resourceSettingsMount.mjs';
 
 class Element {
     /** @param {string} tagName */

@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
-import {createWire} from '../Runtime.mjs';
-import {installOfficeBridge} from '../../web/attachment.mjs';
-import {verifyGateDeskTrustEvidence} from '../../web/gate-trust.mjs';
+import {createContainer, createWire} from '../Runtime.mjs';
+const di = createContainer();
+const installOfficeBridgeModule = await di.get('Pde_Desk_Web_Browser_attachment__installOfficeBridge');
+const verifyGateDeskTrustEvidence = await di.get('Pde_Desk_Web_Browser_gateTrust__verifyGateDeskTrustEvidence');
+const installOfficeBridge = options => installOfficeBridgeModule({...options,verifyGateDeskTrustEvidence});
 
 const wire = createWire({crypto:globalThis.crypto});
 

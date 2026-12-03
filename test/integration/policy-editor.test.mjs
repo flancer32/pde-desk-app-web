@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mountPolicyEditor} from '../../web/policy-editor.mjs';
+import {mountPolicyEditor} from '../../web/policyEditor.mjs';
 
 class Element {
     /** @type {string} */ tag;

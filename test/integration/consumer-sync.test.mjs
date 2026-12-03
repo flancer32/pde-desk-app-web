@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {installOfficeBridge} from '../../web/attachment.mjs';
 import {createContainer, createWire} from '../Runtime.mjs';
+const container=createContainer();
+const installOfficeBridgeModule = await container.get('Pde_Desk_Web_Browser_attachment__installOfficeBridge');
+const verifyDeskTrust = await container.get('Pde_Desk_Web_Browser_gateTrust__verifyGateDeskTrustEvidence');
+const installOfficeBridge = options => installOfficeBridgeModule({...options,verifyGateDeskTrustEvidence:verifyDeskTrust});
 
 /** @param {()=>boolean} predicate */
 const waitFor = async predicate => {

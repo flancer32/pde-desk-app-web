@@ -1,3 +1,6 @@
+// @ts-check
+/** @namespace Pde_Desk_Web_Browser_resourceSettingsMount @description Mounts Resource-owned settings in the Desk presentation. */
+
 /** @typedef {{mounted:boolean;mounting:boolean}} ResourceSettingsMountState */
 
 /**

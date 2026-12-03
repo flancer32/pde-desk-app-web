@@ -1,3 +1,6 @@
+// @ts-check
+/** @namespace Pde_Desk_Web_Browser_policyEditor @description Mounts the owner-local Consumer Policy editor. */
+
 /** Mount the replaceable, owner-local Consumer Policy editor. */
 /** @param {{container:HTMLElement;document:Document;operations:readonly {code:string;description:string}[];
  * operationNotes?:Record<string,string>;listPolicies:()=>any[];confirmRemoval?:(context:any)=>boolean;removePolicy?:(context:any)=>Promise<void>;

@@ -1,3 +1,6 @@
+// @ts-check
+/** @namespace Pde_Desk_Web_Browser_adminAvailability @description Provides administrative action availability for the browser Desk. */
+
 /** @typedef {'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable'} AdminLifecycle */
 /** @typedef {{available:boolean;reason:string}} AdminActionAvailability */
 /** @typedef {{trust:AdminActionAvailability;policy:AdminActionAvailability}} AdminAvailability */

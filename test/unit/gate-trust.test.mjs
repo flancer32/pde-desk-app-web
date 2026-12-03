@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWire} from '../Runtime.mjs';
-import {verifyGateDeskTrustEvidence} from '../../web/gate-trust.mjs';
+import {verifyGateDeskTrustEvidence} from '../../web/gateTrust.mjs';
 
 const wire=createWire({crypto:globalThis.crypto});
 const origin='https://gate.example',account='11111111-1111-4111-8111-111111111111',

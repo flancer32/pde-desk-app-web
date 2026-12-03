@@ -1,6 +1,6 @@
 /** Browser composition owns persistence and channel capabilities; Core owns all PDE decisions. */
 /** @param {any} deps */
-export function createDeskApplication({openInstallation, deleteInstallation, installOfficeBridge,logger, dispatchOperation, onStateChanged}) {
+export function createDeskApplication({openInstallation, deleteInstallation, installOfficeBridge,verifyGateDeskTrustEvidence,logger, dispatchOperation, onStateChanged}) {
     /** Acquire the installation lock before reading or creating its IndexedDB record. @param {any} lockManager @returns {Promise<any>} */
     async function acquireOwner(lockManager) {
         if (!lockManager || typeof lockManager.request!=='function') throw Error('Desk installation ownership unavailable');
@@ -36,7 +36,7 @@ export function createDeskApplication({openInstallation, deleteInstallation, ins
                 state:installation.state,historyMode:installation.historyMode,
                 save:async(/** @type {any} */ state)=>{await installation.save(state);stateChanged?.(state);},allowArguments,
                 ...(dispatch ? {dispatchOperation:dispatch} : {})});
-            bridge = installOfficeBridge({desk, identity:installation.identity, wire, windowObject, trustedOfficeOrigins,
+            bridge = installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity:installation.identity, wire, windowObject, trustedOfficeOrigins,
                 approveAttachment,onBindingOpen,onBindingClose});
             let closed = false, resetStarted = false;
             const close = () => {if (closed) return; closed = true; bridge.close();installation.close?.();void owner.release();};
@@ -59,4 +59,5 @@ export const __deps__ = Object.freeze({createDeskApplication:Object.freeze({
     openInstallation:'Pde_Desk_Web_Browser_storage__openInstallation',
     deleteInstallation:'Pde_Desk_Web_Browser_storage__deleteInstallation',
     installOfficeBridge:'Pde_Desk_Web_Browser_attachment__installOfficeBridge',
+    verifyGateDeskTrustEvidence:'Pde_Desk_Web_Browser_gateTrust__verifyGateDeskTrustEvidence',
 })});

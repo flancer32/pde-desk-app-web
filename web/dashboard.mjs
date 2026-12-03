@@ -1,9 +1,15 @@
-import {resolveOfficeContext} from './office-context.mjs';
+// @ts-check
+
+/**
+ * @namespace Pde_Desk_Web_Browser_dashboard
+ * @description Builds a bounded local Desk installation reader.
+ */
 
 /** Create the bounded, read-only Dashboard view of the current Runtime Owner. */
 /** @param {{getLifecycle:()=>{status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable'};
  * getApplication:()=>any;getAdapters:()=>any[];search?:()=>string;now?:()=>string}} deps */
-export function createDashboardReader({getLifecycle, getApplication, getAdapters, search=()=>globalThis.location?.search??'', now = () => new Date().toISOString()}) {
+export function createDashboardReader({resolveOfficeContext, getLifecycle, getApplication, getAdapters,
+    search=()=>globalThis.location?.search??'', now = () => new Date().toISOString()}) {
     /** @param {any} value @returns {any} */
     const freezeTree = value => {
         if (value && typeof value === 'object' && !Object.isFrozen(value)) {

@@ -1,8 +1,13 @@
-import {setDiagnosticRelay} from './diagnostics.mjs';
+// @ts-check
+
+/**
+ * @namespace Pde_Desk_Web_Browser_runtimeClient
+ * @description Connects one browser document to the Desk SharedWorker Runtime.
+ */
 
 /** Connect one document view to the origin and partition scoped PDE SharedWorker. */
 /** @param {{adapters:any[];defaultExposition?:string[];synchronizeDefaultExposition?:boolean;SharedWorkerCtor?:typeof SharedWorker;onState?:(state:any)=>void;logger?:any}} options */
-export async function connectDeskRuntime({adapters, defaultExposition = [], synchronizeDefaultExposition = false, SharedWorkerCtor = globalThis.SharedWorker, onState = () => {},logger}) {
+export async function connectDeskRuntime({setDiagnosticRelay,adapters, defaultExposition = [], synchronizeDefaultExposition = false, SharedWorkerCtor = globalThis.SharedWorker, onState = () => {},logger}) {
     if (typeof SharedWorkerCtor !== 'function') throw Error('Desk SharedWorker is unavailable');
     const worker = new SharedWorkerCtor(new URL('./runtime-worker.mjs', import.meta.url),
         {type:'module', name:'pde-desk-runtime'});
@@ -147,4 +152,3 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], sync
     });
 }
 
-export const __deps__ = Object.freeze({connectDeskRuntime:Object.freeze({})});

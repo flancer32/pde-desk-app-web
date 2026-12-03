@@ -1,3 +1,6 @@
+// @ts-check
+/** @namespace Pde_Desk_Web_Browser_diagnosticsView @description Mounts the local Desk diagnostics reader. */
+
 /** Mount a reusable, local-only SharedWorker diagnostics reader and explicit JSON export control. */
 /** @param {{container:HTMLElement;document:Document;readDiagnostics:()=>Promise<any>;download?:(contents:string,filename:string)=>void}} options */
 export function mountDeskDiagnostics({container,document,readDiagnostics,download=defaultDownload(document)}) {

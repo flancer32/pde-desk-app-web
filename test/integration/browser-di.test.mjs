@@ -14,6 +14,14 @@ test('production browser namespace resolves the actual Desk Web components', asy
     const installOfficeBridge = await container.get('Pde_Desk_Web_Browser_attachment__installOfficeBridge');
     const createDeskApplication = await container.get('Pde_Desk_Web_Browser_Application__createDeskApplication');
     const mountPdePages = await container.get('Pde_Desk_Web_Browser_pdePages__mountPdePages');
+    const createDeskCapabilities = await container.get('Pde_Desk_Web_Browser_capabilities__createDeskCapabilities');
+    const createDashboardReader = await container.get('Pde_Desk_Web_Browser_dashboard__createDashboardReader');
+    const connectDeskRuntime = await container.get('Pde_Desk_Web_Browser_runtimeClient__connectDeskRuntime');
+    const getAdminAvailability = await container.get('Pde_Desk_Web_Browser_adminAvailability__getAdminAvailability');
+    const mountPolicyEditor = await container.get('Pde_Desk_Web_Browser_policyEditor__mountPolicyEditor');
+    const mountDeskDiagnostics = await container.get('Pde_Desk_Web_Browser_diagnosticsView__mountDeskDiagnostics');
+    const renderResourceSettingsMount = await container.get('Pde_Desk_Web_Browser_resourceSettingsMount__renderResourceSettingsMount');
+    const resolveOfficeContext = await container.get('Pde_Desk_Web_Browser_officeContext__resolveOfficeContext');
     const application = await container.get('Pde_Desk_Web_Application$');
 
     assert.equal(typeof createDeskRouter, 'function');
@@ -23,6 +31,14 @@ test('production browser namespace resolves the actual Desk Web components', asy
     assert.equal(typeof installOfficeBridge, 'function');
     assert.equal(typeof createDeskApplication, 'function');
     assert.equal(typeof mountPdePages, 'function');
+    assert.equal(typeof createDeskCapabilities, 'function');
+    assert.equal(typeof createDashboardReader, 'function');
+    assert.equal(typeof connectDeskRuntime, 'function');
+    assert.equal(typeof getAdminAvailability, 'function');
+    assert.equal(typeof mountPolicyEditor, 'function');
+    assert.equal(typeof mountDeskDiagnostics, 'function');
+    assert.equal(typeof renderResourceSettingsMount, 'function');
+    assert.equal(typeof resolveOfficeContext, 'function');
     assert.equal(typeof application.start, 'function');
 });
 

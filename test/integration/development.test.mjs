@@ -30,7 +30,7 @@ test('public development host starts the closed Browser app graph and restricts 
         const config=await fetch(host.origin+'/pde/desk/desk-config.mjs');assert.match(await config.text(),/http:\/\/127.0.0.1:3000/);
         for (const path of ['/pde/desk/src/Application.mjs','/pde/desk/wire/src/Wire.mjs','/pde/desk/core/src/Desk.mjs',
             '/pde/desk/log/Provider.mjs','/pde/desk/log-console/Writer.mjs','/pde/desk/log-policy.mjs','/pde/desk/di/esm.js',
-            '/pde/desk/Application.mjs','/pde/desk/capabilities.mjs','/pde/desk/diagnostics.mjs','/pde/desk/diagnostics-view.mjs'])
+            '/pde/desk/Application.mjs','/pde/desk/capabilities.mjs','/pde/desk/diagnostics.mjs','/pde/desk/diagnosticsView.mjs'])
             assert.equal((await fetch(host.origin+path)).status,200,path);
         const di=await fetch(host.origin+'/pde/desk/di/esm.js');
         assert.match(di.headers.get('content-type') ?? '',/^text\/javascript(?:;|$)/);

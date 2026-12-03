@@ -1,18 +1,21 @@
-import {createDashboardReader} from './dashboard.mjs';
-import {getAdminAvailability} from './admin-availability.mjs';
-import {mountPolicyEditor as mountPolicyEditorView} from './policy-editor.mjs';
-import {mountDeskDiagnostics} from './diagnostics-view.mjs';
-import {renderResourceSettingsMount} from './resource-settings-mount.mjs';
-import {resolveOfficeContext} from './office-context.mjs';
+// @ts-check
+
+/**
+ * @namespace Pde_Desk_Web_Browser_capabilities
+ * @description Provides bounded browser capabilities to Resource presentations.
+ */
 
 /**
  * Build the bounded capabilities a Resource presentation may use.
- * @param {{getLifecycle:()=>any;getApplication:()=>any;getAdapters:()=>any[];
+ * @param {{createDashboardReader:Function;getAdminAvailability:Function;mountPolicyEditorView:Function;
+ * mountDeskDiagnostics:Function;renderResourceSettingsMount:Function;resolveOfficeContext:Function;
+ * getLifecycle:()=>any;getApplication:()=>any;getAdapters:()=>any[];
  * windowObject:Window;presentation:any;getPresentation:()=>any;settingsState:{mounted:boolean;mounting:boolean}}} deps
  */
-export function createDeskCapabilities({getLifecycle, getApplication, getAdapters,
+export function createDeskCapabilities({createDashboardReader, getAdminAvailability, mountPolicyEditorView,
+    mountDeskDiagnostics, renderResourceSettingsMount, resolveOfficeContext, getLifecycle, getApplication, getAdapters,
     windowObject, presentation, getPresentation, settingsState}) {
-    const readLocal = createDashboardReader({getLifecycle, getApplication, getAdapters});
+    const readLocal = createDashboardReader({resolveOfficeContext,getLifecycle, getApplication, getAdapters});
 
     /** Request the Person's approval for a validated Office attachment candidate. @param {any} request */
     const requestOfficeAttachmentApproval = async ({office, desk, origin, publicJwk, continuity}) => {

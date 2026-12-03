@@ -1,3 +1,6 @@
+// @ts-check
+/** @namespace Pde_Desk_Web_Browser_officeContext @description Resolves the selected Office context for the browser Desk. */
+
 const OFFICE_UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** @param {{search?:string;attachments?:any[]}} options */
@@ -11,4 +14,3 @@ export function resolveOfficeContext({search='',attachments=[]}={}) {
     return Object.freeze({status:attachment?'available':'unavailable',scope:'office',office,attachment});
 }
 
-export const __deps__=Object.freeze({resolveOfficeContext:Object.freeze({})});

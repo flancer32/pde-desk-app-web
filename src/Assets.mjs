@@ -24,13 +24,19 @@ function staticSources(sourceFactory) {
 /** @returns {Pde_Desk_Web_AssetUrlInventory} */
 function assetUrls() {
     return new Map([
-        ...['desk-entry.mjs','desk.mjs','capabilities.mjs','dashboard.mjs','diagnostics.mjs','diagnostics-view.mjs','bootstrap.mjs','office-context.mjs','readiness.mjs','admin-availability.mjs','policy-editor.mjs','resource-settings-mount.mjs','gate-trust.mjs','pdePages.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs',
-            'runtime-client.mjs','runtime-worker.mjs','default-exposition.mjs','runtime-command-admission.mjs','resource-composition.mjs','document-lifecycle.mjs',
+        ...['desk-entry.mjs','desk.mjs','capabilities.mjs','dashboard.mjs','diagnostics.mjs','diagnosticsView.mjs','bootstrap.mjs','officeContext.mjs','readiness.mjs','adminAvailability.mjs','policyEditor.mjs','resourceSettingsMount.mjs','gateTrust.mjs','pdePages.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs',
+            'runtimeClient.mjs','runtime-worker.mjs','default-exposition.mjs','runtime-command-admission.mjs','resource-composition.mjs','document-lifecycle.mjs',
             'desk-config.mjs','desk.css'].map(name => /** @type {[string,URL]} */ (['/pde/desk/' + name, new URL('../web/' + name, import.meta.url)])),
         ['/pde/desk/log-console/Writer.mjs',new URL('../web/log-console/Writer.mjs',import.meta.url)],
+        ['/pde/desk/runtime-client.mjs',new URL('../web/runtimeClient.mjs',import.meta.url)],
+        ...[['diagnostics-view.mjs','diagnosticsView.mjs'],['office-context.mjs','officeContext.mjs'],
+            ['admin-availability.mjs','adminAvailability.mjs'],['policy-editor.mjs','policyEditor.mjs'],
+            ['resource-settings-mount.mjs','resourceSettingsMount.mjs'],['gate-trust.mjs','gateTrust.mjs']].map(([alias,name]) =>
+            /** @type {[string,URL]} */ (['/pde/desk/' + alias, new URL('../web/' + name, import.meta.url)])),
         ['/pde/desk/src/Application.mjs', new URL('../src/Application.mjs', import.meta.url)],
-        ...['Application.mjs','attachment.mjs','storage.mjs','gate-trust.mjs'].map(name =>
+        ...['Application.mjs','attachment.mjs','storage.mjs'].map(name =>
             /** @type {[string,URL]} */ (['/pde/desk/web/' + name, new URL('../web/' + name, import.meta.url)])),
+        ['/pde/desk/web/gate-trust.mjs',new URL('../web/gateTrust.mjs',import.meta.url)],
         ['/pde/desk/di/esm.js', new URL('../dist/esm.js', import.meta.resolve('@teqfw/di'))],
     ]);
 }
