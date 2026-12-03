@@ -3,18 +3,39 @@ const DEFAULT_MAX_RECORDS=500;
 const LEVELS=new Set(['trace','debug','info','warn','error','fatal']);
 const REASONS=new Set(['attachment-busy','saved-attachment-mismatch','invalid-desk-origin','runtime-closed',
     'wrong-parent-window','untrusted-office-origin','unexpected-port-count','invalid-message-shape','invalid-message-fields',
-    'proof-timeout','office-key-proof-failed','attempt-expired','protocol-failed']);
+    'proof-timeout','office-key-proof-failed','attempt-expired','protocol-failed','unavailable','execution_failed','cancelled',
+    'lock_unavailable','session_already_attached','invalid_credentials','browser_api_unavailable','module_import_failed',
+    'client_construction_failed','authorization_failed','telegram_api_id_invalid','telegram_phone_invalid','telegram_phone_banned',
+    'telegram_code_invalid','telegram_code_expired','telegram_password_invalid','telegram_rate_limited','telegram_session_revoked',
+    'telegram_challenge_unsupported','telegram_qr_expired','telegram_qr_invalid','telegram_password_challenge_failed',
+    'telegram_password_verification_failed','session_attach_failed','connection_closed','connection_failed','unknown']);
 const OUTCOMES=new Set(['connected','accepted','refused','received','sent','activated','failed','rejected',
-    'started','initialized','eligible','unavailable','success','execution_error','not_executed','unknown']);
+    'started','initialized','eligible','unavailable','success','execution_error','not_executed','unknown','cancelled','closed']);
 const CAUSE_CODES=new Set(['DESK_AUTHORITY_CHANGED','DESK_POLICY_REFUSED','RESPONSE_SIGNING_FAILED','RESOURCE_COMPLETED','RESOURCE_EXECUTION_ERROR',
     'RESOURCE_NOT_EXECUTED','RESOURCE_UNKNOWN_OUTCOME','RESOURCE_EVIDENCE_INVALID','RESOURCE_EXECUTION_FAILED']);
 const SOURCES=Object.freeze({
     Pde_Desk_Web_Document:'document',
     Pde_Desk_Web_Attachment:'desk.attachment',
     Pde_Desk_Core_Desk:'desk.runtime',
+    Pde_Desk_Telegram_Application:'telegram',
 });
 const COMPONENT_SOURCES=Object.freeze(Object.fromEntries(Object.entries(SOURCES).map(([source,component])=>[component,source])));
-const STAGES=new Set(['document.runtime','runtime.initialize','discovery.admission','invocation.admission',
+const TELEGRAM_PHASES=new Set(['auth: authorized','auth: challenge_requested','auth: qr_completed','auth: qr_failed',
+    'auth: failed','auth: qr_password_rejected','auth: qr_password_requested','auth: qr_password_submitted','auth: qr_scanned',
+    'auth: qr_started','auth: qr_token_issued','auth: starting','client: created','client: creating','client: construction_failed',
+    'client: creation_failed','connect: cancelled','connect: close_failed','connect: closed','connect: established',
+    'connect: failed','connect: started','credentials: invalid','credentials: valid','csp: violation','form: submitted',
+    'lock: acquired','lock: checking','lock: refused','lock: requesting','lock: unavailable',
+    'mtcute: import_failed','mtcute: imported','mtcute: importing',
+    'resource-ui: initializing','session: attached','session: joined','setup: close_failed','setup: closed',
+    'session: attach_failed','setup: connection_failed','setup: connection_paused','setup: connection_ready',
+    'setup: credential_persistence_failed','setup: data_removal_failed','setup: initialization_failed','setup: initialized',
+    'setup: initializing','setup: mounted','setup: mounting','setup: logout_failed','setup: page_teardown_failed',
+    'setup: resource_data_removed','setup: resource_unavailable','setup: restoration_failed','setup: saved_credentials_unavailable',
+    'setup: signed_out']);
+const TELEGRAM_SUBPHASES=new Set(['qr_session_finalization','qr_token_exchange','session_restore',
+    'phone_session_finalization']);
+const STAGES=new Set(['document.runtime','telegram.resource','runtime.initialize','discovery.admission','invocation.admission',
     'resource.dispatch','resource.result','invocation.response','invocation.correlation','desk.receive','request','challenge','proof','channel']);
 const RESOURCE_OUTCOMES=Object.freeze({'execution-success':'success','execution-error':'execution_error',
     'not-executed':'not_executed','unknown-outcome':'unknown'});
@@ -36,6 +57,7 @@ export function sanitizeDiagnosticRecord(record,{now=Date.now}={}) {
         if(source==='Pde_Desk_Core_Desk'&&stage==='resource.result'&&outcome===undefined)
             outcome=/** @type {any} */ (RESOURCE_OUTCOMES)[data?.resourceOutcome];
         if(!component||!LEVELS.has(level)||!STAGES.has(stage)||!OUTCOMES.has(outcome))return null;
+        if(component==='telegram'&&(stage!=='telegram.resource'||!TELEGRAM_PHASES.has(data?.phase)))return null;
         const timeValue=record?.time instanceof Date?record.time.getTime():Date.parse(typeof record?.time==='string'?record.time:'');
         const current=Number(now());
         const time=Number.isFinite(timeValue)&&timeValue<=current+60000?new Date(timeValue).toISOString():new Date(current).toISOString();
@@ -47,7 +69,12 @@ export function sanitizeDiagnosticRecord(record,{now=Date.now}={}) {
             safe.invocationId=data.invocationId;
         if(CAUSE_CODES.has(data.causeCode))safe.causeCode=data.causeCode;
         if(component==='document'&&['standalone','embedded'].includes(data.view))safe.view=data.view;
-        if(['document','desk.attachment'].includes(component)&&typeof data.errorName==='string'&&['Error','TypeError','RangeError','DOMException'].includes(data.errorName))
+        if(component==='telegram'){
+            safe.phase=data.phase;
+            if(TELEGRAM_SUBPHASES.has(data.subphase))safe.subphase=data.subphase;
+            if(Number.isFinite(data.elapsedMs)&&data.elapsedMs>=0&&data.elapsedMs<=86400000)safe.elapsedMs=data.elapsedMs;
+        }
+        if(['document','desk.attachment','telegram'].includes(component)&&typeof data.errorName==='string'&&['Error','TypeError','RangeError','DOMException'].includes(data.errorName))
             safe.errorName=data.errorName;
         return Object.freeze(safe);
     } catch {return null;}
@@ -78,9 +105,10 @@ export function createDiagnosticsBuffer({now=Date.now,maxRecords=DEFAULT_MAX_REC
         },
         /** @param {any} event */
         appendEvent(event){
-            const allowed=new Set(['time','component','level','stage','outcome','reason','diagnosticId','invocationId','causeCode','view','errorName']);
+            const allowed=new Set(['time','component','level','stage','outcome','reason','diagnosticId','invocationId','causeCode','view','errorName','phase','subphase','elapsedMs']);
             if(!event||typeof event!=='object'||Object.keys(event).some(key=>!allowed.has(key))||Object.keys(event).length>allowed.size)return false;
-            if(Object.entries(event).some(([key,value])=>typeof value!=='string'||value.length>(['diagnosticId','invocationId'].includes(key)?1024:96)))return false;
+            if(Object.entries(event).some(([key,value])=>key==='elapsedMs'?(!Number.isFinite(value)||value<0||value>86400000):
+                typeof value!=='string'||value.length>(['diagnosticId','invocationId'].includes(key)?1024:96)))return false;
             const source=COMPONENT_SOURCES[event?.component];
             if(!source)return false;
             const safe=sanitizeDiagnosticRecord({source,level:event.level,time:event.time,data:event},{now});
@@ -106,7 +134,7 @@ export function recordLocalDiagnostic(record) {
         const safe=sanitizeDiagnosticRecord(record);
         if(!safe)return false;
         localBuffer.appendEvent(safe);
-        if(safe.component==='document')try {relay?.(safe);} catch {}
+        if(safe.component==='document'||safe.component==='telegram')try {relay?.(safe);} catch {}
         return true;
     } catch {return false;}
 }
@@ -114,14 +142,14 @@ export function recordLocalDiagnostic(record) {
 /** Relay already-recorded early diagnostics after the Runtime client is connected. @param {((event:any)=>void)|null} send */
 export function setDiagnosticRelay(send) {
     relay=typeof send==='function'?send:null;
-    if(relay)for(const record of localBuffer.read().records)if(record.component==='document')try {relay(record);} catch {}
+    if(relay)for(const record of localBuffer.read().records)if(record.component==='document'||record.component==='telegram')try {relay(record);} catch {}
 }
 
 export function readLocalDiagnostics() {return localBuffer.read();}
 
 /** Accept one closed worker-port diagnostic event; caller's object is never retained. @param {any} event */
 export function appendLocalDiagnosticEvent(event) {
-    if(event?.component!=='document')return false;
+    if(event?.component!=='document'&&event?.component!=='telegram')return false;
     try {return localBuffer.appendEvent(event);} catch {return false;}
 }
 

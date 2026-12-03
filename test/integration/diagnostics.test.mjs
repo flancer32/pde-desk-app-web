@@ -28,6 +28,23 @@ test('diagnostic buffer rejects unknown sources and does not retain attacker-con
         stage:'request',outcome:'refused',reason:'saved-attachment-mismatch'}]);
 });
 
+test('Telegram lifecycle logging keeps only its closed source, phase, outcome and bounded safe facts',()=>{
+    const buffer=createDiagnosticsBuffer({now});
+    assert.equal(buffer.append({source:'Pde_Desk_Telegram_Application',level:'warn',message:'Telegram setup failed',
+        time:'2026-12-03T11:59:00.000Z',data:{stage:'telegram.resource',outcome:'failed',phase:'setup: initialization_failed',
+            subphase:'phone_session_finalization',reason:'client_construction_failed',diagnosticId:'telegram-attempt-01',errorName:'TypeError',elapsedMs:1234,
+            phone:'+15555550123',token:'secret-token'}}),true);
+    assert.deepEqual(buffer.read().records,[{time:'2026-12-03T11:59:00.000Z',component:'telegram',level:'warn',
+        stage:'telegram.resource',outcome:'failed',reason:'client_construction_failed',diagnosticId:'telegram-attempt-01',
+        errorName:'TypeError',phase:'setup: initialization_failed',subphase:'phone_session_finalization',elapsedMs:1234}]);
+    assert.equal(buffer.append({source:'Pde_Desk_Telegram_Application',level:'info',data:{stage:'telegram.resource',
+        outcome:'failed',phase:'unreviewed phase'}}),false);
+    assert.equal(buffer.append({source:'Pde_Desk_Telegram_Application',level:'info',data:{stage:'telegram.resource',
+        outcome:'failed',phase:'setup: initialized',elapsedMs:86400001}}),true);
+    assert.equal(buffer.read().records.at(-1).elapsedMs,undefined,'out-of-range durations are omitted');
+    assert.equal(JSON.stringify(buffer.read()).includes('secret'),false);
+});
+
 test('diagnostic buffer actively prunes expired records and enforces a record cap',()=>{
     let time=now();
     const buffer=createDiagnosticsBuffer({now:()=>time,maxRecords:2});
@@ -76,7 +93,10 @@ test('diagnostic relay sends only closed safe events and a failing writer never 
     setDiagnosticRelay(event=>sent.push(event));
     assert.equal(recordLocalDiagnostic({source:'Pde_Desk_Web_Document',level:'info',message:'safe',time:new Date().toISOString(),
         data:{stage:'document.runtime',outcome:'connected',view:'embedded',token:'secret-token',origin:'https://secret.example'}}),true);
-    assert.deepEqual(Object.keys(sent.at(-1)).sort(),['component','level','outcome','stage','time','view']);
+    assert.equal(recordLocalDiagnostic({source:'Pde_Desk_Telegram_Application',level:'warn',message:'safe',time:new Date().toISOString(),
+        data:{stage:'telegram.resource',outcome:'failed',phase:'setup: initialization_failed',token:'secret-token'}}),true);
+    assert.deepEqual(Object.keys(sent.at(-1)).sort(),['component','level','outcome','phase','stage','time']);
+    assert.equal(sent.at(-1).component,'telegram');
     assert.equal(JSON.stringify(sent).includes('secret'),false);
     assert.ok(readLocalDiagnostics().records.some(record=>record.view==='embedded'));
     const writer=createDiagnosticsWriter({write(){throw Error('writer failure with secret-token');}});
@@ -90,9 +110,11 @@ test('diagnostic reads are restricted to the standalone Desk client without addi
     assert.doesNotThrow(()=>requireCommandAuthority({standalone:true},'readLocalInstallation',{}));
 });
 
-test('SharedWorker ingress accepts document facts only and bounds the closed event schema',()=>{
+test('SharedWorker ingress accepts closed document and Telegram facts and rejects forged Core events',()=>{
     const documentRecord={time:new Date().toISOString(),component:'document',level:'info',stage:'document.runtime',outcome:'connected',view:'embedded'};
     assert.equal(appendLocalDiagnosticEvent(documentRecord),true);
+    assert.equal(appendLocalDiagnosticEvent({time:new Date().toISOString(),component:'telegram',level:'info',stage:'telegram.resource',
+        outcome:'connected',phase:'connect: established'}),true,'SharedWorker accepts the closed Telegram event envelope');
     assert.equal(appendLocalDiagnosticEvent({...documentRecord,component:'desk.runtime',diagnosticId:'333e4567-e89b-42d3-a456-426614174000',
         stage:'invocation.correlation',outcome:'eligible',invocationId:'444e4567-e89b-42d3-a456-426614174000'}),false,
         'a document port cannot forge Desk Core correlation');

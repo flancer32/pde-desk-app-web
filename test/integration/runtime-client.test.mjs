@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {connectDeskRuntime} from '../../web/runtime-client.mjs';
-import {recordLocalDiagnostic,setDiagnosticRelay} from '../../web/diagnostics.mjs';
+import {appendLocalDiagnosticEvent,recordLocalDiagnostic,setDiagnosticRelay,readLocalDiagnostics} from '../../web/diagnostics.mjs';
+import {createContainer} from '../Runtime.mjs';
 
 const snapshot={status:'available',source:'runtime-owner-local-snapshot',installation:{id:'desk-id'}};
 
@@ -47,6 +48,27 @@ test('document diagnostics flush after SharedWorker connection using only the sa
     assert.equal(JSON.stringify(relay).includes('secret'),false);
     await client.request('readLocalDiagnostics');
     assert.equal(mock.messages.at(-1).message.action,'readLocalDiagnostics');
+    client.close();
+});
+
+test('Telegram TeqFW Log records relay through the Desk SharedWorker closed collection',async()=>{
+    setDiagnosticRelay(null);
+    const mock=workerMock(),client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
+    const container=createContainer(),provider=await container.get('TeqFw_Log_Provider$');
+    provider.policy.setRules({'*':'info'});
+    provider.forSource('Pde_Desk_Telegram_Application').warn('Telegram setup failed',{stage:'telegram.resource',outcome:'failed',
+        phase:'setup: initialization_failed',subphase:'phone_session_finalization',reason:'client_construction_failed',
+        diagnosticId:'tg-attempt-01',elapsedMs:1234,phone:'+15555550123',token:'secret-token'});
+    const relay=mock.messages.map(item=>item.message).findLast(message=>message.type==='diagnostic-record'&&
+        message.record?.component==='telegram');
+    assert.ok(relay,'TeqFW Log writer sends Telegram events through the connected Desk client');
+    assert.deepEqual(Object.keys(relay.record).sort(),['component','diagnosticId','elapsedMs','level','outcome','phase','reason',
+        'stage','subphase','time']);
+    assert.equal(relay.record.level,'warn');
+    assert.equal(relay.record.phase,'setup: initialization_failed');
+    assert.equal(JSON.stringify(relay).includes('secret'),false);
+    assert.equal(appendLocalDiagnosticEvent(relay.record),true,'SharedWorker accepts the closed forwarded envelope');
+    assert.ok(readLocalDiagnostics().records.some(record=>record.component==='telegram'&&record.phase==='setup: initialization_failed'));
     client.close();
 });
 

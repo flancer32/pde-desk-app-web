@@ -9,22 +9,32 @@ import {createDocumentLifecycle} from './document-lifecycle.mjs';
 import {resolveOfficeContext} from './office-context.mjs';
 import config from './desk-config.mjs';
 const {adapters, defaultExposition, synchronizeDefaultExposition = false, presentation} = resourceApplication;
-/** @type {any} */ let boundDiagnosticLog=null;
+/** @type {any} */ let boundDiagnosticProvider=null;
 /** @type {boolean} */ let diagnosticLoggerDisabled=false;
-/** @type {{level:'info'|'error';message:string;data:any}[]} */ const pendingDiagnosticRecords=[];
-/** @param {'info'|'error'} level @param {string} message @param {any} data */
-function writeDocumentDiagnostic(level,message,data) {
-    if(boundDiagnosticLog){try {boundDiagnosticLog[level](message,data);} catch {}return;}
-    if(!diagnosticLoggerDisabled&&pendingDiagnosticRecords.length<64)pendingDiagnosticRecords.push({level,message,data});
+/** @type {{source:string;level:'info'|'warn'|'error';message:string;data:any}[]} */ const pendingDiagnosticRecords=[];
+/** @param {string} source @param {'info'|'warn'|'error'} level @param {string} message @param {any} data */
+function writeDiagnostic(source,level,message,data) {
+    if(boundDiagnosticProvider){try {boundDiagnosticProvider.forSource(source)[level](message,data);} catch {}return;}
+    if(!diagnosticLoggerDisabled&&pendingDiagnosticRecords.length<64)pendingDiagnosticRecords.push({source,level,message,data});
 }
-const diagnosticLog=Object.freeze({info:(message, data)=>writeDocumentDiagnostic('info',message,data),
-    error:(message,data)=>writeDocumentDiagnostic('error',message,data)});
+/** @param {string} source */
+function createDeferredSourceLogger(source) {
+    return Object.freeze({info:(message,data)=>writeDiagnostic(source,'info',message,data),
+        warn:(message,data)=>writeDiagnostic(source,'warn',message,data),
+        error:(message,data)=>writeDiagnostic(source,'error',message,data)});
+}
+const sourceLoggers=new Map();
+const diagnosticLogger=Object.freeze({forSource(source) {
+    if(!sourceLoggers.has(source))sourceLoggers.set(source,createDeferredSourceLogger(source));
+    return sourceLoggers.get(source);
+}});
+const diagnosticLog=diagnosticLogger.forSource('Pde_Desk_Web_Document');
 /** @type {any} */ let application;
 /** @type {any} */ let router;
 /** @type {any} */ let applicationPresentation;
 let deskReady = false;
 let startupStage = 'loading browser components';
-const bootstrapResponder=createDeskBootstrapResponder({windowObject:window,trustedOfficeOrigins:config.trustedOfficeOrigins});
+const bootstrapResponder=createDeskBootstrapResponder({windowObject:window,trustedOfficeOrigins:config.trustedOfficeOrigins,logger:diagnosticLog});
 /** @type {{status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable'}} */
 let dashboardLifecycle = {status:'initializing'};
 const lifecycle = createDocumentLifecycle(window, {
@@ -81,8 +91,8 @@ async function startDesk() {
         const {default:rules}=await import('/pde/desk/log-policy.mjs');
         provider.policy.setRules(rules);
         if(lifecycle.retired){diagnosticLoggerDisabled=true;pendingDiagnosticRecords.length=0;return;}
-        boundDiagnosticLog=provider.forSource('Pde_Desk_Web_Document');
-        for(const record of pendingDiagnosticRecords.splice(0))writeDocumentDiagnostic(record.level,record.message,record.data);
+        boundDiagnosticProvider=provider;
+        for(const record of pendingDiagnosticRecords.splice(0))writeDiagnostic(record.source,record.level,record.message,record.data);
         diagnosticLog.info('Desk document runtime started',{stage:'document.runtime',outcome:'started',view:standalone?'standalone':'embedded'});
       } catch {diagnosticLoggerDisabled=true;pendingDiagnosticRecords.length=0;}
     })();
@@ -153,6 +163,7 @@ async function startDesk() {
         const mount = document.getElementById('desk-app');
         if (!mount) throw Error('Resource application mount point is missing');
         applicationPresentation = presentation.mount({document, container:mount, capabilities, route:router.state.route,officeContext,
+            logger:diagnosticLogger,
             ready:() => {resourcePresentationReady=true;reportPresentationReady();}});
         if (typeof applicationPresentation?.render !== 'function')
             throw Error('Resource presentation mount must return a route renderer');

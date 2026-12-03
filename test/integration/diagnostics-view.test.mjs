@@ -30,14 +30,18 @@ function text(element){return `${element.textContent}${element.children.map(chil
 test('diagnostics view shows effective partition and exports only after the explicit user action',async()=>{
     const container=new Element('main');
     /** @type {{contents:string;filename:string}[]} */ const downloads=[];
-    const record={time:'2026-12-03T11:59:00.000Z',component:'desk.runtime',level:'info',stage:'invocation.response',outcome:'success',
+    const record={time:'2026-12-03T11:59:00.000Z',component:'telegram',level:'warn',stage:'telegram.resource',outcome:'failed',
+        phase:'setup: initialization_failed',subphase:'phone_session_finalization',elapsedMs:1234,
         diagnosticId:'desk-event-1',invocationId:'request-id:α/1'};
     const view=mountDeskDiagnostics(/** @type {any} */ ({container,document,
         readDiagnostics:async()=>({status:'available',scope:'effective-sharedworker-partition',retentionMs:259200000,maxRecords:500,records:[record]}),
         download:(/** @type {string} */ contents,/** @type {string} */ filename)=>downloads.push({contents,filename})}));
     await view.ready;
     assert.match(text(container),/effective SharedWorker partition/i);
-    assert.match(text(container),/invocation\.response/);
+    assert.match(text(container),/telegram\.resource/);
+    assert.match(text(container),/setup: initialization_failed/);
+    assert.match(text(container),/phone_session_finalization/);
+    assert.match(text(container),/1234 ms/);
     const identifiers=descendants(container).find(item=>item.tag==='details');
     assert.ok(identifiers);
     assert.equal(identifiers.open,undefined,'correlation IDs stay behind a deliberate disclosure');

@@ -20,7 +20,7 @@ function validOrigin(value) {
 }
 
 /** @param {any} options */
-export function createDeskBootstrapResponder({windowObject=globalThis.window,trustedOfficeOrigins=[],logger=console}={}) {
+export function createDeskBootstrapResponder({windowObject=globalThis.window,trustedOfficeOrigins=[],logger=null}={}) {
     if(!windowObject||!Array.isArray(trustedOfficeOrigins)||trustedOfficeOrigins.some(origin=>!validOrigin(origin)))
         throw Error('Invalid Desk bootstrap dependencies');
     const parent=windowObject.parent;
@@ -29,8 +29,8 @@ export function createDeskBootstrapResponder({windowObject=globalThis.window,tru
     let closed=false,accepted=false,malformedLogged=false;
     /** @type {string|undefined} */ let deskId;
     /** @type {{origin:string;request:string}|null} */ let pending=null;
-    /** @param {string} stage @param {string} outcome @param {Record<string,unknown>} [details] */
-    const log=(stage,outcome,details={})=>{try{logger.info?.('[PDE Desk]',JSON.stringify({component:'desk.bootstrap',stage,outcome,...details}));}catch{}};
+    /** @param {string} outcome @param {Record<string,unknown>} [details] */
+    const log=(outcome,details={})=>{try{logger?.info?.('Desk bootstrap event',{stage:'document.runtime',outcome,...details});}catch{}};
     /** @param {any} event */
     const receive=event=>{
         if(closed||accepted||event.source!==parent||event.ports?.length||!trustedOfficeOrigins.includes(event.origin)||
@@ -38,11 +38,11 @@ export function createDeskBootstrapResponder({windowObject=globalThis.window,tru
         const message=event.data;
         if(message.type!==REQUEST)return;
         if(Object.keys(message).sort().join(',')!=='request,type,v'||message.v!==1||!validToken(message.request)){
-            if(!malformedLogged){malformedLogged=true;log('request-validation','rejected',{origin:event.origin,reason:'malformed'});}return;
+            if(!malformedLogged){malformedLogged=true;log('rejected');}return;
         }
         accepted=true;
         pending={origin:event.origin,request:message.request};
-        log('request-receipt','accepted',{origin:event.origin,request:message.request});
+        log('accepted');
         respond();
     };
     const respond=()=>{
@@ -50,9 +50,9 @@ export function createDeskBootstrapResponder({windowObject=globalThis.window,tru
         const {origin,request}=pending;pending=null;
         try {
             parent.postMessage({type:RESPONSE,v:1,request,deskId},origin);
-            log('response-transmission','sent',{origin,request,deskId});
+            log('sent');
         } catch(error) {
-            log('response-transmission','failed',{origin,request,deskId,error:error instanceof Error?error.name:'Error'});
+            log('failed',{errorName:error instanceof Error&&['Error','TypeError','RangeError','DOMException'].includes(error.name)?error.name:'Error'});
         }
     };
     const bootstrap=windowObject.__pdeDeskBootstrap;
@@ -62,12 +62,12 @@ export function createDeskBootstrapResponder({windowObject=globalThis.window,tru
         runtimeReady(/** @type {string} */ id){
             if(closed)return;
             if(typeof id!=='string'||!UUID.test(id))throw Error('Desk Runtime returned an invalid installation UUID');
-            deskId=id;log('runtime-initialization','ready');
+            deskId=id;log('initialized');
             // A validated early request is retained until Runtime identity exists.
             respond();
         },
         close(){if(closed)return;closed=true;pending=null;if(unsubscribe)unsubscribe();else windowObject.removeEventListener('message',receive);
-            bootstrap?.close?.();log('lifecycle','closed');},
+            bootstrap?.close?.();log('unavailable');},
     });
 }
 

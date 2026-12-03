@@ -23,7 +23,8 @@ export function mountDeskDiagnostics({container,document,readDiagnostics,downloa
         const entries=Array.isArray(snapshot?.records)?snapshot.records:[];
         for(const entry of entries){
             const item=document.createElement('li');
-            item.textContent=[entry.time,entry.component,entry.stage,entry.outcome,entry.level,entry.view,entry.reason,entry.errorName]
+            item.textContent=[entry.time,entry.component,entry.stage,entry.outcome,entry.level,entry.phase,entry.subphase,
+                Number.isFinite(entry.elapsedMs)?`${entry.elapsedMs} ms`:undefined,entry.view,entry.reason,entry.errorName]
                 .filter(value=>typeof value==='string'&&value).join(' · ');
             if(entry.diagnosticId||entry.invocationId){
                 const details=document.createElement('details');
