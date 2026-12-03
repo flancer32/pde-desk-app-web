@@ -1,5 +1,6 @@
 import Container from '/pde/desk/di/esm.js';
 import {requireCommandAuthority,requireConnectedClient} from './runtime-command-admission.mjs';
+import {synchronizeDefaultExposition} from './default-exposition.mjs';
 
 /** Shared PDE owner. Resource modules are represented only by operation definitions and ports. */
 const scope = /** @type {any} */ (self);
@@ -153,11 +154,7 @@ async function startRuntime(descriptors, defaultExposition) {
         trustedOfficeOrigins:deskConfig.trustedOfficeOrigins,logger});
     // Keep the attachment default aligned with the current concrete catalog.
     // Desk Core applies this only when enrolling a new Consumer; existing Policies remain untouched.
-    const exposition = [...defaultExposition].sort();
-    for (const attachment of runtime.desk.snapshot().attachments) {
-        if (JSON.stringify([...attachment.defaultExposition].sort()) !== JSON.stringify(exposition))
-            await runtime.desk.setDefaultExposition(attachment.office, exposition);
-    }
+    await synchronizeDefaultExposition(runtime.desk, defaultExposition);
     broadcastState();
     return currentState();
 }
