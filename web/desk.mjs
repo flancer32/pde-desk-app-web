@@ -9,6 +9,16 @@ import {createDocumentLifecycle} from './document-lifecycle.mjs';
 import {resolveOfficeContext} from './office-context.mjs';
 import config from './desk-config.mjs';
 const {adapters, defaultExposition, synchronizeDefaultExposition = false, presentation} = resourceApplication;
+/** @type {any} */ let boundDiagnosticLog=null;
+/** @type {boolean} */ let diagnosticLoggerDisabled=false;
+/** @type {{level:'info'|'error';message:string;data:any}[]} */ const pendingDiagnosticRecords=[];
+/** @param {'info'|'error'} level @param {string} message @param {any} data */
+function writeDocumentDiagnostic(level,message,data) {
+    if(boundDiagnosticLog){try {boundDiagnosticLog[level](message,data);} catch {}return;}
+    if(!diagnosticLoggerDisabled&&pendingDiagnosticRecords.length<64)pendingDiagnosticRecords.push({level,message,data});
+}
+const diagnosticLog=Object.freeze({info:(message, data)=>writeDocumentDiagnostic('info',message,data),
+    error:(message,data)=>writeDocumentDiagnostic('error',message,data)});
 /** @type {any} */ let application;
 /** @type {any} */ let router;
 /** @type {any} */ let applicationPresentation;
@@ -27,6 +37,7 @@ function remoteApplication() {
         get deskId(){return runtimeClient?.getState()?.installation?.id;},
         get publicJwk(){return runtimeClient?.getState()?.installation?.publicKey;},
         snapshot(){return runtimeClient?.getState()?.snapshot;},
+        readDiagnostics(){return runtimeClient.request('readLocalDiagnostics');},
         listConsumerPolicies(){return runtimeClient?.getState()?.consumerPolicies ?? [];},
         /** @param {JsonWebKey} publicJwk @param {any} options */
         trustGate(publicJwk,options){return runtimeClient.request('approveGateKey',{publicJwk,options,confirmed:true})
@@ -51,16 +62,30 @@ const capabilities = createDeskCapabilities({getLifecycle:() => dashboardLifecyc
 
 /** @param {string} stage @param {unknown} error */
 function reportInitializationFailure(stage, error) {
-    const name = error instanceof Error && /^[A-Za-z][A-Za-z0-9]*Error$/.test(error.name) ? error.name : 'Error';
-    const message = (error instanceof Error ? error.message : String(error))
-        .replace(/(authorization|access[_ -]?token|password|secret|private[_ -]?key|credential|jwk)\s*[:=]\s*[^\s,;]+/gi, '$1=[redacted]')
-        .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '[redacted]')
-        .slice(0, 300);
-    console.error(`[PDE Desk] Browser initialization failed during ${stage}: ${name}: ${message}`);
+    let name='Error';
+    try {if(error instanceof Error&&['Error','TypeError','RangeError','DOMException'].includes(error.name))name=error.name;} catch {}
+    try {diagnosticLog.error('Browser initialization failed',{stage:'document.runtime',outcome:'failed',errorName:name});} catch {}
 }
 
 async function startDesk() {
     const standalone=window.parent===window;
+    const container = new Container({namespaces: [
+        {prefix:'Pde_Desk_Web_', target:new URL('/pde/desk/src/', import.meta.url).href, defaultExt:'.mjs'},
+        {prefix:'Pde_Desk_Web_Browser_', target:new URL('/pde/desk/', import.meta.url).href, defaultExt:'.mjs'},
+        {prefix:'TeqFw_Log_',target:new URL('/pde/desk/log/',import.meta.url).href,defaultExt:'.mjs'},
+        {prefix:'TeqFw_Log_Console_',target:new URL('/pde/desk/log-console/',import.meta.url).href,defaultExt:'.mjs'},
+    ]});
+    void (async()=>{
+      try {
+        const provider=await container.get('TeqFw_Log_Provider$');
+        const {default:rules}=await import('/pde/desk/log-policy.mjs');
+        provider.policy.setRules(rules);
+        if(lifecycle.retired){diagnosticLoggerDisabled=true;pendingDiagnosticRecords.length=0;return;}
+        boundDiagnosticLog=provider.forSource('Pde_Desk_Web_Document');
+        for(const record of pendingDiagnosticRecords.splice(0))writeDocumentDiagnostic(record.level,record.message,record.data);
+        diagnosticLog.info('Desk document runtime started',{stage:'document.runtime',outcome:'started',view:standalone?'standalone':'embedded'});
+      } catch {diagnosticLoggerDisabled=true;pendingDiagnosticRecords.length=0;}
+    })();
     startupStage = 'validating Resource composition';
     try {
         validateResourceComposition(resourceApplication,{presentationRequired:standalone});
@@ -69,15 +94,11 @@ async function startDesk() {
         window.__pdeDeskFail?.('composition');
         return;
     }
-    const container = new Container({namespaces: [
-        {prefix:'Pde_Desk_Web_', target:new URL('/pde/desk/src/', import.meta.url).href, defaultExt:'.mjs'},
-        {prefix:'Pde_Desk_Web_Browser_', target:new URL('/pde/desk/', import.meta.url).href, defaultExt:'.mjs'},
-    ]});
     startupStage = 'connecting to Desk SharedWorker Runtime';
     try {
         if (lifecycle.retired) return;
         runtimeClient = await lifecycle.acquire(async() => {
-            const client=await connectDeskRuntime({adapters,defaultExposition,synchronizeDefaultExposition,onState:state=>{
+            const client=await connectDeskRuntime({adapters,defaultExposition,synchronizeDefaultExposition,logger:diagnosticLog,onState:state=>{
                 dashboardLifecycle={status:state.status==='available'?'available':state.status==='initializing'?'initializing':'unavailable'};
                 applicationPresentation?.refreshDashboard?.();
             }});
@@ -87,6 +108,7 @@ async function startDesk() {
         });
         if (lifecycle.retired) return;
         application=remoteApplication();
+        diagnosticLog.info('Desk document runtime connected',{stage:'document.runtime',outcome:'connected',view:standalone?'standalone':'embedded'});
     } catch (error) {
         if (lifecycle.retired) return;
         reportInitializationFailure(startupStage, error);

@@ -24,9 +24,10 @@ function staticSources(sourceFactory) {
 /** @returns {Pde_Desk_Web_AssetUrlInventory} */
 function assetUrls() {
     return new Map([
-        ...['desk-entry.mjs','desk.mjs','capabilities.mjs','dashboard.mjs','bootstrap.mjs','office-context.mjs','readiness.mjs','admin-availability.mjs','policy-editor.mjs','resource-settings-mount.mjs','gate-trust.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs',
+        ...['desk-entry.mjs','desk.mjs','capabilities.mjs','dashboard.mjs','diagnostics.mjs','diagnostics-view.mjs','bootstrap.mjs','office-context.mjs','readiness.mjs','admin-availability.mjs','policy-editor.mjs','resource-settings-mount.mjs','gate-trust.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs',
             'runtime-client.mjs','runtime-worker.mjs','default-exposition.mjs','runtime-command-admission.mjs','resource-composition.mjs','document-lifecycle.mjs',
             'desk-config.mjs','desk.css'].map(name => /** @type {[string,URL]} */ (['/pde/desk/' + name, new URL('../web/' + name, import.meta.url)])),
+        ['/pde/desk/log-console/Writer.mjs',new URL('../web/log-console/Writer.mjs',import.meta.url)],
         ['/pde/desk/src/Application.mjs', new URL('../src/Application.mjs', import.meta.url)],
         ...['Application.mjs','attachment.mjs','storage.mjs','gate-trust.mjs'].map(name =>
             /** @type {[string,URL]} */ (['/pde/desk/web/' + name, new URL('../web/' + name, import.meta.url)])),

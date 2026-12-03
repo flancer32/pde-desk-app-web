@@ -1,6 +1,8 @@
+import {setDiagnosticRelay} from './diagnostics.mjs';
+
 /** Connect one document view to the origin and partition scoped PDE SharedWorker. */
-/** @param {{adapters:any[];defaultExposition?:string[];synchronizeDefaultExposition?:boolean;SharedWorkerCtor?:typeof SharedWorker;onState?:(state:any)=>void}} options */
-export async function connectDeskRuntime({adapters, defaultExposition = [], synchronizeDefaultExposition = false, SharedWorkerCtor = globalThis.SharedWorker, onState = () => {}}) {
+/** @param {{adapters:any[];defaultExposition?:string[];synchronizeDefaultExposition?:boolean;SharedWorkerCtor?:typeof SharedWorker;onState?:(state:any)=>void;logger?:any}} options */
+export async function connectDeskRuntime({adapters, defaultExposition = [], synchronizeDefaultExposition = false, SharedWorkerCtor = globalThis.SharedWorker, onState = () => {},logger}) {
     if (typeof SharedWorkerCtor !== 'function') throw Error('Desk SharedWorker is unavailable');
     const worker = new SharedWorkerCtor(new URL('./runtime-worker.mjs', import.meta.url),
         {type:'module', name:'pde-desk-runtime'});
@@ -15,6 +17,10 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], sync
     worker.addEventListener('error',()=>rejectConnected(Error('Desk SharedWorker failed to load')),{once:true});
     const clientId = crypto.randomUUID();
     const standalone = globalThis.window?.parent === globalThis.window;
+    const log=typeof logger?.info==='function'?logger:Object.freeze({info(){}});
+    /** @param {string} stage @param {string} outcome @param {string} [reason] */
+    const recordDocumentDiagnostic=(stage,outcome,reason)=>{try {log.info('Desk document attachment diagnostic',
+        {stage,outcome,...(reason?{reason}:{})});} catch {}};
     /** @param {any} value */ const notify = value => {state = Object.freeze(value);onState(state);};
     port.onmessage = event => {
         const message = event.data;
@@ -33,8 +39,7 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], sync
         if (message?.type === 'attachment-diagnostic') {
             if (message.component==='desk.offline-reconnect'&&typeof message.stage==='string'&&typeof message.outcome==='string'&&
                 typeof message.origin==='string'&&(message.reason===undefined||typeof message.reason==='string')) {
-                try {console.info('[PDE Desk]',JSON.stringify({component:message.component,stage:message.stage,outcome:message.outcome,
-                    origin:message.origin,...(message.reason?{reason:message.reason}:{})}));} catch {}
+                recordDocumentDiagnostic(message.stage,message.outcome,message.reason);
             }
             return;
         }
@@ -82,7 +87,8 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], sync
     const reportAttachmentRelay=(component,stage,outcome,origin,reason)=>{
         if(outcome==='refused'&&refusedRelayCount>=32)return;
         if(outcome==='refused')refusedRelayCount++;
-        try {console.info('[PDE Desk]',JSON.stringify({component,stage,outcome,origin,...(reason?{reason}:{})}));} catch {}
+        const safeOutcome=outcome==='refused'?'refused':outcome==='forwarded'?'accepted':'received';
+        recordDocumentDiagnostic('request',safeOutcome,reason);
     };
     /** @param {MessageEvent} event @param {Window} parentWindow @param {string[]} trustedOrigins */
     const forwardOfficeMessage = (event,parentWindow,trustedOrigins) => {
@@ -125,6 +131,10 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], sync
     }
     port.postMessage({type:'connect',clientId,standalone,operations:descriptors,defaultExposition,synchronizeDefaultExposition});
     try {await connected;} catch(error) {port.close();throw error;}
+    setDiagnosticRelay(event=>{
+        if(closed)return;
+        try {port.postMessage({type:'diagnostic-record',clientId,record:event});} catch {}
+    });
     return Object.freeze({
         clientId,
         request,
@@ -132,7 +142,7 @@ export async function connectDeskRuntime({adapters, defaultExposition = [], sync
         forwardOfficeMessage,
         readLocalInstallation(){return state;},
         getState(){return state;},
-        close(){if(closed)return;closed=true;port.postMessage({type:'close',clientId});port.close();
+        close(){if(closed)return;closed=true;setDiagnosticRelay(null);port.postMessage({type:'close',clientId});port.close();
             for(const item of pending.values())item.reject(Error('Desk SharedWorker connection closed'));pending.clear();},
     });
 }

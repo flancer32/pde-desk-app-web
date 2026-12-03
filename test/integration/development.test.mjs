@@ -21,7 +21,9 @@ test('public development host starts the closed Browser app graph and restricts 
         assert.equal(policy,`default-src 'none'; script-src 'self' ${inlineHashes.join(' ')}; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; frame-ancestors http://127.0.0.1:3000; base-uri 'none'; form-action 'none'`);
         assert.doesNotMatch(policy,/wasm-unsafe-eval|web\.telegram\.org/);
         const config=await fetch(host.origin+'/pde/desk/desk-config.mjs');assert.match(await config.text(),/http:\/\/127.0.0.1:3000/);
-        for (const path of ['/pde/desk/src/Application.mjs','/pde/desk/wire/src/Wire.mjs','/pde/desk/core/src/Desk.mjs','/pde/desk/log/Provider.mjs','/pde/desk/log-policy.mjs','/pde/desk/di/esm.js','/pde/desk/Application.mjs','/pde/desk/capabilities.mjs'])
+        for (const path of ['/pde/desk/src/Application.mjs','/pde/desk/wire/src/Wire.mjs','/pde/desk/core/src/Desk.mjs',
+            '/pde/desk/log/Provider.mjs','/pde/desk/log-console/Writer.mjs','/pde/desk/log-policy.mjs','/pde/desk/di/esm.js',
+            '/pde/desk/Application.mjs','/pde/desk/capabilities.mjs','/pde/desk/diagnostics.mjs','/pde/desk/diagnostics-view.mjs'])
             assert.equal((await fetch(host.origin+path)).status,200,path);
         const di=await fetch(host.origin+'/pde/desk/di/esm.js');
         assert.match(di.headers.get('content-type') ?? '',/^text\/javascript(?:;|$)/);

@@ -1,6 +1,7 @@
 import Container from '/pde/desk/di/esm.js';
 import {requireCommandAuthority,requireConnectedClient} from './runtime-command-admission.mjs';
 import {synchronizeDefaultExposition} from './default-exposition.mjs';
+import {appendLocalDiagnosticEvent,readLocalDiagnostics} from './diagnostics.mjs';
 
 /** Shared PDE owner. Resource modules are represented only by operation definitions and ports. */
 const scope = /** @type {any} */ (self);
@@ -138,6 +139,7 @@ async function startRuntime(descriptors, defaultExposition, synchronizeDefaults)
         {prefix:'Pde_Desk_Core_',target:new URL('/pde/desk/core/src/',import.meta.url).href,defaultExt:'.mjs'},
         {prefix:'Pde_Wire_',target:new URL('/pde/desk/wire/src/',import.meta.url).href,defaultExt:'.mjs'},
         {prefix:'TeqFw_Log_',target:new URL('/pde/desk/log/',import.meta.url).href,defaultExt:'.mjs'},
+        {prefix:'TeqFw_Log_Console_',target:new URL('/pde/desk/log-console/',import.meta.url).href,defaultExt:'.mjs'},
     ]});
     const logger=await container.get('TeqFw_Log_Provider$');
     const {default:logPolicyRules}=await import('/pde/desk/log-policy.mjs');
@@ -172,6 +174,7 @@ async function command(action,args,client) {
     if (!desk) throw Error('Desk Runtime is unavailable');
     switch(action) {
         case 'readLocalInstallation': return currentState();
+        case 'readLocalDiagnostics': return readLocalDiagnostics();
         case 'listConsumerPolicies': return desk.listConsumerPolicies();
         case 'approveGateKey': {
             const key=args?.publicJwk;
@@ -241,6 +244,10 @@ scope.onconnect=(/** @type {MessageEvent} */ event)=>{
         const message=messageEvent.data;
         try {
             if(message?.type==='connect') {clientId=message.clientId;await connect(port,message);return;}
+            if(message?.type==='diagnostic-record'&&typeof clientId==='string'&&message.clientId===clientId) {
+                try {requireConnectedClient(clients,clientId,port);appendLocalDiagnosticEvent(message.record);} catch {}
+                return;
+            }
             if(message?.type==='endpoint-result') {
                 const pending=dispatches.get(message.requestId);
                 if(!pending || pending.clientId!==clientId)return;

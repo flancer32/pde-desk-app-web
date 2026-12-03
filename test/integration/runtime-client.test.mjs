@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {connectDeskRuntime} from '../../web/runtime-client.mjs';
+import {recordLocalDiagnostic,setDiagnosticRelay} from '../../web/diagnostics.mjs';
 
 const snapshot={status:'available',source:'runtime-owner-local-snapshot',installation:{id:'desk-id'}};
 
@@ -27,6 +28,25 @@ test('Desk Runtime client waits for SharedWorker state and uses correlated bound
     assert.equal(client.getState().installation.id,'desk-id');
     assert.deepEqual(await client.request('readLocalInstallation'),snapshot);
     assert.equal(mock.messages[1].message.action,'readLocalInstallation');
+    client.close();
+});
+
+test('document diagnostics flush after SharedWorker connection using only the safe event schema',async()=>{
+    setDiagnosticRelay(null);
+    recordLocalDiagnostic({source:'Pde_Desk_Web_Document',level:'info',time:new Date().toISOString(),message:'Document started',
+        data:{stage:'document.runtime',outcome:'started',view:'embedded',invocationId:'opaque-wire-id',token:'secret-token',origin:'https://private.example'}});
+    recordLocalDiagnostic({source:'Pde_Desk_Core_Desk',level:'info',time:new Date().toISOString(),message:'forged',
+        data:{stage:'invocation.correlation',outcome:'eligible',invocationId:'444e4567-e89b-42d3-a456-426614174000',
+            diagnosticId:'333e4567-e89b-42d3-a456-426614174000'}});
+    const mock=workerMock(),client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
+    const relay=mock.messages.find(item=>item.message.type==='diagnostic-record')?.message;
+    assert.ok(relay);
+    assert.deepEqual(Object.keys(relay.record).sort(),['component','invocationId','level','outcome','stage','time','view']);
+    assert.equal(relay.record.component,'document','document cannot relay a forged Desk Core correlation record');
+    assert.equal(relay.record.invocationId,'opaque-wire-id','a producer-written identifier is preserved without a UUID assumption');
+    assert.equal(JSON.stringify(relay).includes('secret'),false);
+    await client.request('readLocalDiagnostics');
+    assert.equal(mock.messages.at(-1).message.action,'readLocalDiagnostics');
     client.close();
 });
 
@@ -77,19 +97,19 @@ test('Office messages cross only the exact trusted parent boundary and allowed m
     client.close();
 });
 
-test('Desk document console records reconnect relay and worker refusal stages without payload data',async t=>{
-    const logs=[];t.mock.method(console,'info',(...args)=>logs.push(args.map(String).join(' ')));
-    const mock=workerMock(),client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)}),parent={},port={close(){}};
+test('Desk document logging records safe reconnect relay and worker refusal stages',async()=>{
+    const logs=[],logger={info:(message,data)=>logs.push({message,data})};
+    const mock=workerMock(),client=await connectDeskRuntime({adapters:[],logger,SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)}),parent={},port={close(){}};
     const reconnect={type:'pde.reconnect',v:1,office:'office',desk:'echo',deskId:'desk',communication:'communication',nonceOffice:'nonce',
         publicJwk:{kty:'OKP',crv:'Ed25519',x:'public'}};
     assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://attacker.test',data:reconnect,ports:[port]},parent,['https://office.test']),false);
     mock.worker.port.onmessage({data:{type:'attachment-diagnostic',component:'desk.offline-reconnect',stage:'request',outcome:'refused',
         origin:'https://office.test',reason:'saved-attachment-mismatch'}});
-    assert.ok(logs.some(line=>line.includes('desk.attachment-relay')&&line.includes('untrusted-office-origin')),
+    assert.ok(logs.some(line=>line.data?.stage==='request'&&line.data?.outcome==='refused'&&line.data?.reason==='untrusted-office-origin'),
         'document logs why Office reconnect was rejected before SharedWorker delivery');
-    assert.ok(logs.some(line=>line.includes('desk.offline-reconnect')&&line.includes('saved-attachment-mismatch')),
+    assert.ok(logs.some(line=>line.data?.stage==='request'&&line.data?.outcome==='refused'&&line.data?.reason==='saved-attachment-mismatch'),
         'document receives the owner-confirmed offline reconnect refusal');
-    assert.ok(logs.every(line=>!line.includes('public')&&!line.includes('office\",')&&!line.includes('communication')),
+    assert.ok(logs.every(line=>!JSON.stringify(line).includes('public')&&!('origin' in line.data)&&!('office' in line.data)&&!('communication' in line.data)),
         'diagnostics do not include protocol payload or identity fields');
     client.close();
 });

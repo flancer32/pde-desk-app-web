@@ -9,6 +9,7 @@ export function requireConnectedClient(clients, clientId, port) {
 /** Require the active standalone Desk document and its Person confirmation. */
 /** @param {{standalone:boolean}} client @param {string} action @param {any} args */
 export function requireCommandAuthority(client, action, args) {
+    if(action==='readLocalDiagnostics'&&client.standalone!==true)throw Error('Local diagnostics require a standalone Desk document');
     if (!['removeOfficeAttachment','approveGateKey','removeGateTrust','resetDeskInstallation','saveLocalPolicy','removeConsumer'].includes(action)) return;
     if (client.standalone !== true) throw Error('This command requires a standalone Desk document');
     if(['removeOfficeAttachment','approveGateKey','removeGateTrust','resetDeskInstallation','removeConsumer'].includes(action)&&args?.confirmed!==true)

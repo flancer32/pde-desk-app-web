@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {appendLocalDiagnosticEvent,createDiagnosticsBuffer,createDiagnosticsWriter,recordLocalDiagnostic,setDiagnosticRelay,readLocalDiagnostics} from '../../web/diagnostics.mjs';
+import {requireCommandAuthority} from '../../web/runtime-command-admission.mjs';
+import {createContainer,createWire} from '../Runtime.mjs';
+
+const now=()=>Date.parse('2026-12-03T12:00:00.000Z');
+
+test('diagnostic buffer keeps only allowlisted metadata and reports its effective partition scope',()=>{
+    const buffer=createDiagnosticsBuffer({now});
+    assert.equal(buffer.append({source:'Pde_Desk_Core_Desk',level:'info',message:'Invocation completed at Desk',
+        time:'2026-12-03T11:59:00.000Z',data:{stage:'invocation.response',outcome:'success',
+            diagnosticId:'333e4567-e89b-42d3-a456-426614174000',invocationId:'trace-ref-0001',
+            messageId:'secret-message',operation:'secret-operation',arguments:{token:'secret-token'}}}),true);
+    assert.deepEqual(buffer.read(),{status:'available',scope:'effective-sharedworker-partition',retentionMs:259200000,
+        maxRecords:500,records:[{time:'2026-12-03T11:59:00.000Z',component:'desk.runtime',level:'info',
+            stage:'invocation.response',outcome:'success',diagnosticId:'333e4567-e89b-42d3-a456-426614174000',invocationId:'trace-ref-0001'}]});
+});
+
+test('diagnostic buffer rejects unknown sources and does not retain attacker-controlled stage or outcome values',()=>{
+    const buffer=createDiagnosticsBuffer({now});
+    assert.equal(buffer.append({source:'Pde_Desk_Core_Desk',level:'error',message:'secret',
+        data:{stage:'secret-stage',outcome:'secret-outcome',messageId:'secret'}}),false);
+    assert.equal(buffer.append({source:'Pde_Desk_Web_Attachment',level:'info',message:'secret',
+        data:{component:'desk.offline-reconnect',stage:'request',outcome:'refused',reason:'saved-attachment-mismatch',
+            office:'secret-office',origin:'https://secret.example'}}),true);
+    assert.deepEqual(buffer.read().records,[{time:new Date(now()).toISOString(),component:'desk.attachment',level:'info',
+        stage:'request',outcome:'refused',reason:'saved-attachment-mismatch'}]);
+});
+
+test('diagnostic buffer actively prunes expired records and enforces a record cap',()=>{
+    let time=now();
+    const buffer=createDiagnosticsBuffer({now:()=>time,maxRecords:2});
+    /** @param {number} timestamp */ const record=timestamp=>({source:'Pde_Desk_Web_Document',level:'info',time:new Date(timestamp).toISOString(),data:{stage:'document.runtime',outcome:'connected'}});
+    assert.equal(buffer.append(record(time+30000)),true);
+    assert.equal(buffer.append(record(time-259200001)),true);
+    assert.deepEqual(buffer.read().records.map(item=>item.time),[new Date(time+30000).toISOString()],
+        'expired records are removed even when a newer record precedes them');
+    assert.equal(buffer.append(record(time)),true);
+    assert.equal(buffer.read().records.length,2);
+    time+=259230001;
+    assert.equal(buffer.read().status,'empty');
+    assert.deepEqual(buffer.read().records,[]);
+});
+
+test('Desk invocation identifier is kept without imposing a UUID format',()=>{
+    const buffer=createDiagnosticsBuffer({now});
+    const diagnosticId='333e4567-e89b-42d3-a456-426614174000';
+    const invocationId=crypto.randomUUID();
+    assert.equal(buffer.append({source:'Pde_Desk_Core_Desk',level:'info',data:{stage:'invocation.response',outcome:'success',
+        diagnosticId,invocationId}}),true);
+    assert.equal(buffer.append({source:'Pde_Desk_Core_Desk',level:'info',data:{stage:'invocation.correlation',outcome:'eligible',
+        diagnosticId,invocationId}}),true);
+    assert.equal(buffer.append({source:'Pde_Desk_Core_Desk',level:'info',data:{stage:'invocation.correlation',outcome:'unavailable',
+        causeCode:'UNRECOGNIZED_CAUSE',diagnosticId,invocationId}}),true);
+    const records=buffer.read().records;
+    assert.equal(records[0].invocationId,invocationId,'Core response construction preserves the existing Wire identifier');
+    assert.equal(records[1].invocationId,invocationId,'Core correlation events preserve the same identifier');
+    assert.equal(records[2].invocationId,invocationId,'Core events preserve the identifier alongside an unavailable cause');
+    assert.equal(records[2].causeCode,undefined,'removed issuer-policy causes are not retained');
+    assert.equal(buffer.append({source:'Pde_Desk_Core_Desk',level:'info',data:{stage:'invocation.correlation',outcome:'eligible',
+        diagnosticId,invocationId:'not-a-uuid'}}),true);
+    const unsafe=buffer.read().records.at(-1);
+    assert.equal(unsafe.outcome,'eligible');
+    assert.equal(unsafe.invocationId,'not-a-uuid','Wire invocation identifiers are preserved as strings without a UUID assumption');
+    assert.equal(buffer.append({source:'Pde_Desk_Core_Desk',level:'info',data:{stage:'invocation.response',outcome:'success',
+        diagnosticId,invocationId:'\ud800'}}),true);
+    assert.equal(buffer.read().records.at(-1).invocationId,undefined,'malformed Unicode is omitted per the Wire string contract');
+    assert.equal(buffer.append({source:'Pde_Desk_Core_Desk',level:'info',data:{stage:'invocation.response',outcome:'success',
+        diagnosticId,invocationId:'x'.repeat(1025)}}),true);
+    assert.equal(buffer.read().records.at(-1).invocationId,undefined,'oversized identifiers are omitted');
+});
+
+test('diagnostic relay sends only closed safe events and a failing writer never escapes',()=>{
+    /** @type {any[]} */ const sent=[];
+    setDiagnosticRelay(event=>sent.push(event));
+    assert.equal(recordLocalDiagnostic({source:'Pde_Desk_Web_Document',level:'info',message:'safe',time:new Date().toISOString(),
+        data:{stage:'document.runtime',outcome:'connected',view:'embedded',token:'secret-token',origin:'https://secret.example'}}),true);
+    assert.deepEqual(Object.keys(sent.at(-1)).sort(),['component','level','outcome','stage','time','view']);
+    assert.equal(JSON.stringify(sent).includes('secret'),false);
+    assert.ok(readLocalDiagnostics().records.some(record=>record.view==='embedded'));
+    const writer=createDiagnosticsWriter({write(){throw Error('writer failure with secret-token');}});
+    assert.doesNotThrow(()=>writer.write({source:'Pde_Desk_Web_Document',level:'info',data:{stage:'document.runtime',outcome:'connected'}}));
+    setDiagnosticRelay(null);
+});
+
+test('diagnostic reads are restricted to the standalone Desk client without adding mutation authority',()=>{
+    assert.throws(()=>requireCommandAuthority({standalone:false},'readLocalDiagnostics',{}),/standalone Desk/);
+    assert.doesNotThrow(()=>requireCommandAuthority({standalone:true},'readLocalDiagnostics',{}));
+    assert.doesNotThrow(()=>requireCommandAuthority({standalone:true},'readLocalInstallation',{}));
+});
+
+test('SharedWorker ingress accepts document facts only and bounds the closed event schema',()=>{
+    const documentRecord={time:new Date().toISOString(),component:'document',level:'info',stage:'document.runtime',outcome:'connected',view:'embedded'};
+    assert.equal(appendLocalDiagnosticEvent(documentRecord),true);
+    assert.equal(appendLocalDiagnosticEvent({...documentRecord,component:'desk.runtime',diagnosticId:'333e4567-e89b-42d3-a456-426614174000',
+        stage:'invocation.correlation',outcome:'eligible',invocationId:'444e4567-e89b-42d3-a456-426614174000'}),false,
+        'a document port cannot forge Desk Core correlation');
+    assert.equal(appendLocalDiagnosticEvent({...documentRecord,unexpected:'large or private payload'}),false);
+});
+
+test('real Desk Core Echo invocation logs flow through TeqFW Log into the safe diagnostics collection',async()=>{
+    const container=createContainer(),provider=await container.get('TeqFw_Log_Provider$');
+    provider.policy.setRules({'*':'debug'});
+    const createDesk=await container.get('Pde_Desk_Core_Desk__createDesk');
+    const wire=await createWire({crypto:globalThis.crypto});
+    const gate=await wire.createIdentity(),deskIdentity={...await wire.createIdentity(),deskId:crypto.randomUUID()};
+    const office=crypto.randomUUID(),context={gate:gate.id,account:crypto.randomUUID(),consumer:crypto.randomUUID(),office,desk:'echo'};
+    const adapters=[{operations:[{code:'call',definition:{format:'urn:pde:definition:json-schema:1',document:{description:'Echo',inputSchema:{type:'object'}}},
+        async execute(/** @type {any} */ args){return {outcome:'execution-success',data:args,evidence:{origin:'desk',effects:'none',reason:'Echo complete'}};}}]}];
+    const desk=createDesk({wire})({identity:deskIdentity,adapters,defaultExposition:['call'],logger:provider});
+    await desk.attach({office,desk:'echo',label:'Echo'});
+    await desk.trustGate(gate.publicJwk);
+    const delivery={office,desk:'echo',communication:'channel-one'};
+    desk.openCommunication(delivery);
+    const invocationId='request-id:α/1';
+    const request=wire.message('invocation.request',context,{deskId:deskIdentity.deskId,invocation:invocationId,operation:'call',arguments:{text:'sensitive-echo-payload'}});
+    const compact=await wire.sign(request,gate);
+    const responseCompact=await desk.receive(compact,delivery);
+    const response=await wire.verify(responseCompact,deskIdentity.publicJwk);
+    wire.correlate(response,request);
+    assert.equal(response.body.outcome,'success');
+    await new Promise(resolve=>setTimeout(resolve,0));
+    const snapshot=readLocalDiagnostics();
+    assert.equal(snapshot.scope,'effective-sharedworker-partition');
+    assert.ok(snapshot.records.some(record=>record.component==='desk.runtime'&&record.stage==='runtime.initialize'));
+    assert.ok(snapshot.records.some(record=>record.component==='desk.runtime'&&record.stage==='invocation.response'),
+        'the installed Core emits a response-stage diagnostic for the real signed Echo request');
+    assert.equal(snapshot.records.find(record=>record.component==='desk.runtime'&&record.stage==='invocation.response')?.invocationId,invocationId,
+        'the exact Wire identifier is retained from the real Core response-stage log');
+    assert.doesNotMatch(JSON.stringify(snapshot.records),/sensitive-echo-payload|\bcall\b/,
+        'payload and Operation code are absent');
+});

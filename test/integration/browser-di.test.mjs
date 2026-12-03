@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createContainer} from '../Runtime.mjs';
+import {readLocalDiagnostics} from '../../web/diagnostics.mjs';
 
 test('production browser namespace resolves the actual Desk Web components', async()=>{
     const container = createContainer();
@@ -20,4 +21,17 @@ test('production browser namespace resolves the actual Desk Web components', asy
     assert.equal(typeof installOfficeBridge, 'function');
     assert.equal(typeof createDeskApplication, 'function');
     assert.equal(typeof application.start, 'function');
+});
+
+test('host DI composes the safe local diagnostics Writer for TeqFW Log',async()=>{
+    const container=createContainer();
+    const provider=await container.get('TeqFw_Log_Provider$');
+    provider.policy.setRules({'*':'info'});
+    provider.forSource('Pde_Desk_Web_Document').info('Document runtime connected',{stage:'document.runtime',outcome:'connected',
+        view:'standalone',token:'secret-token'});
+    const record=readLocalDiagnostics().records.findLast(item=>item.component==='document'&&item.stage==='document.runtime');
+    assert.ok(record);
+    assert.equal(record.view,'standalone');
+    assert.equal('token' in record,false);
+    assert.equal(provider.writer.constructor.name,'Writer');
 });

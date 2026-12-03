@@ -1,6 +1,7 @@
 import {createDashboardReader} from './dashboard.mjs';
 import {getAdminAvailability} from './admin-availability.mjs';
 import {mountPolicyEditor as mountPolicyEditorView} from './policy-editor.mjs';
+import {mountDeskDiagnostics} from './diagnostics-view.mjs';
 import {renderResourceSettingsMount} from './resource-settings-mount.mjs';
 import {resolveOfficeContext} from './office-context.mjs';
 
@@ -32,6 +33,22 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
         const application = requireRuntimeOwner();
         if (windowObject.parent !== windowObject) throw Error('Open this Desk directly to administer its local state');
         return application;
+    };
+
+    /** Read this standalone Desk SharedWorker's bounded, volatile diagnostic collection. */
+    const readLocalDiagnostics=async()=>{
+        requireStandaloneOwner();
+        try {
+            const result=await getApplication().desk.readDiagnostics();
+            return result?.status==='available'||result?.status==='empty'?result:
+                Object.freeze({status:'unavailable',scope:'effective-sharedworker-partition',records:Object.freeze([])});
+        } catch {return Object.freeze({status:'unavailable',scope:'effective-sharedworker-partition',records:Object.freeze([])});}
+    };
+
+    /** Mount local diagnostics under a Resource-owned advanced settings surface. @param {{container:HTMLElement;document:Document}} input */
+    const mountDiagnostics=({container,document})=>{
+        requireStandaloneOwner();
+        return mountDeskDiagnostics({container,document,readDiagnostics:readLocalDiagnostics});
     };
 
     /** @param {any} application @param {string} office */
@@ -108,7 +125,8 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
     };
 
     /** Mount Desk Web's replaceable Policy editor inside a Resource-owned Settings view.
-     * @param {{container:HTMLElement;document:Document;operationNotes?:Record<string,string>;operationLabels?:Record<string,string>}} input */
+     * @param {{container:HTMLElement;document:Document;operationNotes?:Record<string,string>;operationLabels?:Record<string,string>;
+     * operationGroups?:Record<string,string>;operationEffects?:Record<string,string>}} input */
     const mountPolicyEditor = ({container, document, operationNotes = {}, operationLabels = {}, operationGroups = {}, operationEffects = {}}) => {
         requireRuntimeOwner();
         const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
@@ -163,6 +181,8 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
 
     return Object.freeze({
         readLocalInstallation:readLocal,
+        readLocalDiagnostics,
+        mountDiagnostics,
         requestOfficeAttachmentApproval,
         approveGateKey,
         removeGateTrust,

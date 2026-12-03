@@ -32,6 +32,11 @@ export interface DeskWebPresentation {
 }
 export interface DeskWebCapabilities {
     readLocalInstallation():DeskWebDashboardReadModel;
+    readLocalDiagnostics():Promise<DeskWebDiagnosticsReadModel>;
+    mountDiagnostics(input:{container:HTMLElement;document:Document}):{
+        ready:Promise<{status:'available'|'empty'|'unavailable';count:number}>;
+        refresh:()=>Promise<{status:'available'|'empty'|'unavailable';count:number}>;
+    };
     requestOfficeAttachmentApproval(input:{office:string;desk:string;origin:string;publicJwk:JsonWebKey;continuity:string}):Promise<boolean>;
     approveGateKey(input:{publicJwk:JsonWebKey}):Promise<{status:'approved';gate:string}|{status:'cancelled'}>;
     saveLocalPolicy(input:{context:DeskWebPolicyContext;expectedPolicy:string[];operationCodes:string[]}):Promise<
@@ -43,6 +48,16 @@ export interface DeskWebCapabilities {
     getAdminAvailability():{
         trust:{available:boolean;reason:string};policy:{available:boolean;reason:string};
     };
+}
+export interface DeskWebDiagnosticRecord {
+    time:string;component:string;level:'trace'|'debug'|'info'|'warn'|'error'|'fatal';stage:string;outcome:string;
+    reason?:string;causeCode?:string;diagnosticId?:string;invocationId?:string;view?:'standalone'|'embedded';errorName?:string;
+}
+export interface DeskWebDiagnosticsReadModel {
+    status:'available'|'empty'|'unavailable';
+    scope:'effective-sharedworker-partition';
+    retentionMs?:number;maxRecords?:number;
+    records:readonly DeskWebDiagnosticRecord[];
 }
 export interface DeskWebPolicyContext {
     deskId:string;gate:string;account:string;consumer:string;office:string;desk:string;

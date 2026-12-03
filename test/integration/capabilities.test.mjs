@@ -24,7 +24,8 @@ function fixture({embedded = false, attached = false, selectedOffice = null} = {
     const state = {mounted:false, mounting:false};
     const policyContext = {deskId:'desk-id',gate:'gate-id',account:'account-id',consumer:'consumer-id',office:'office-id',desk:'desk'};
     const presentation = {settings:input => {calls.settings = input; input.container.append(input.document.createElement('form'));}};
-    const application = {desk, async resetDeskInstallation({onBlocked}) {
+    const application = {desk:{...desk,readDiagnostics:async()=>({status:'available',scope:'effective-sharedworker-partition',retentionMs:259200000,
+        maxRecords:500,records:[]})}, async resetDeskInstallation({onBlocked}) {
         calls.closed=true;calls.resetDatabase='pde-desk';onBlocked?.();
     }};
     const capabilities = createDeskCapabilities({getLifecycle:() => lifecycle, getApplication:() => application,
@@ -37,7 +38,7 @@ function fixture({embedded = false, attached = false, selectedOffice = null} = {
 test('Resource receives only the bounded infrastructure capability surface', async() => {
     const {capabilities,calls,policyContext,setConfirmation} = fixture();
     assert.deepEqual(Object.keys(capabilities).sort(), ['approveGateKey','getAdminAvailability','mountResourceSettings','removeGateTrust','removeOfficeAttachment',
-        'mountPolicyEditor','readLocalInstallation','requestOfficeAttachmentApproval','resetDeskInstallation','saveLocalPolicy'].sort());
+        'mountDiagnostics','mountPolicyEditor','readLocalDiagnostics','readLocalInstallation','requestOfficeAttachmentApproval','resetDeskInstallation','saveLocalPolicy'].sort());
     const model = capabilities.readLocalInstallation();
     assert.equal(model.status, 'available');
     assert.equal(model.installation.id, 'desk-id');
@@ -79,6 +80,20 @@ test('Resource receives only the bounded infrastructure capability surface', asy
     assert.equal(capabilities.mountResourceSettings({container, document}), 'mounted');
     assert.deepEqual(calls.settings.operations.map(item => item.code), ['call']);
     assert.deepEqual(Object.keys(calls.settings).sort(), ['container','document','operations','observations'].sort());
+});
+
+test('diagnostic capability is standalone-only and turns a failed read into unavailable without affecting Desk state',async()=>{
+    const {capabilities,setLifecycle}=fixture();
+    assert.equal((await capabilities.readLocalDiagnostics()).status,'available');
+    /** @type {any} */ const element=()=>({children:[],setAttribute(){},append(...children){this.children.push(...children);},replaceChildren(...children){this.children=[...children];},addEventListener(){}});
+    const container=element();
+    const mounted=capabilities.mountDiagnostics(/** @type {any} */ ({container,document:{createElement:element}}));
+    await mounted.ready;
+    const embedded=fixture({embedded:true});
+    await assert.rejects(embedded.capabilities.readLocalDiagnostics(),/Open this Desk directly/);
+    assert.throws(()=>embedded.capabilities.mountDiagnostics(/** @type {any} */ ({container,document:{}})),/Open this Desk directly/);
+    setLifecycle({status:'unavailable'});
+    await assert.rejects(capabilities.readLocalDiagnostics(),/Runtime Owner is unavailable/);
 });
 
 test('Desk Runtime Owner can revoke a saved Office attachment with explicit confirmation', async() => {

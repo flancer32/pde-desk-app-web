@@ -37,10 +37,13 @@ test('Desk bootstrap delegates application composition through bounded capabilit
     assert.match(worker, /dispatchOperation/);
     assert.doesNotMatch(worker, /\/own\/application\.mjs|resourceApplication/,
         'the SharedWorker does not import Resource modules');
+    assert.match(worker,/appendLocalDiagnosticEvent/);
+    assert.match(worker,/case 'readLocalDiagnostics'/);
+    assert.match(worker,/type==='diagnostic-record'/);
     assert.doesNotMatch(startup, /querySelectorAll\('\[data-route-view\]'/);
     assert.doesNotMatch(startup, /application\.desk\.(?:trustGate|setPolicy)/);
-    for (const capability of ['readLocalInstallation', 'requestOfficeAttachmentApproval', 'approveGateKey',
-        'saveLocalPolicy', 'mountResourceSettings'])
+    for (const capability of ['readLocalInstallation', 'readLocalDiagnostics', 'mountDiagnostics',
+        'requestOfficeAttachmentApproval', 'approveGateKey', 'saveLocalPolicy', 'mountResourceSettings'])
         assert.match(capabilities, new RegExp(`\\b${capability}\\b`));
     assert.doesNotMatch(capabilities, /privateKey|localStorage|indexedDB|commandBus/i);
 });

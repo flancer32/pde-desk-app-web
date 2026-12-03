@@ -62,6 +62,11 @@
             "prefix": "Pde_Desk_Web_Browser_",
             "path": "./web",
             "ext": ".mjs"
+          },
+          {
+            "prefix": "TeqFw_Log_Console_",
+            "path": "./web/log-console",
+            "ext": ".mjs"
           }
         ]
       }
