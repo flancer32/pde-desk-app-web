@@ -10,12 +10,12 @@ export function mountPolicyEditor({container, document, operations, operationNot
     root.className = 'pde-policy-editor';
     const title = document.createElement('h2');
     title.id = 'pde-policy-editor-title';
-    title.textContent = 'Consumer Policies';
+    title.textContent = 'AI access';
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
     const form = document.createElement('form');
     const consumerLabel = document.createElement('label');
-    consumerLabel.textContent = 'Consumer relationship';
+    consumerLabel.textContent = 'Consumer';
     const consumerSelect = document.createElement('select');
     consumerLabel.append(consumerSelect);
     const provenance = document.createElement('dl');
@@ -25,31 +25,37 @@ export function mountPolicyEditor({container, document, operations, operationNot
     const technicalProvenance = document.createElement('dl');
     const technicalOperations = document.createElement('ul');
     technicalDetails.append(technicalSummary, technicalProvenance, technicalOperations);
-    const currentHeading = document.createElement('h3');
-    currentHeading.textContent = 'Current saved Policy';
-    const currentList = document.createElement('ul');
-    currentList.className = 'pde-policy-current';
-    const stagedHeading = document.createElement('h3');
-    stagedHeading.textContent = 'Staged edits';
-    const stagedList = document.createElement('ul');
-    const operationsHeading = document.createElement('h3');
-    operationsHeading.textContent = 'Available Operations';
-    const operationList = document.createElement('ul');
+    const scope = document.createElement('p');
+    scope.textContent = 'Access applies across chats available to this Telegram account; there is no per-chat restriction.';
+    const effects = document.createElement('p');
+    effects.textContent = 'Write actions can send, edit or forward messages and mark history as read.';
+    const readHeading = document.createElement('h3'); readHeading.textContent = 'Read';
+    const writeHeading = document.createElement('h3'); writeHeading.textContent = 'Write';
+    const readList = document.createElement('ul');
+    const writeList = document.createElement('ul');
+    const saved = document.createElement('p'); saved.setAttribute('role','status');
     const buttons = document.createElement('div');
     const all = document.createElement('button');
     all.type = 'button';
-    all.textContent = 'Select all Operations for this Consumer';
+    all.textContent = 'Allow all';
     const clear = document.createElement('button');
     clear.type = 'button';
-    clear.textContent = 'Clear all for this Consumer';
+    clear.textContent = 'Deny all';
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = 'Remove local Consumer relationship';
-    const save = document.createElement('button');
-    save.type = 'submit';
-    save.textContent = 'Confirm and save Policy';
-    buttons.append(all, clear, remove, save);
-    form.append(consumerLabel, provenance, technicalDetails, currentHeading, currentList, operationsHeading, operationList, buttons, stagedHeading, stagedList);
+    const review = document.createElement('button'); review.type='button'; review.textContent='Review changes';
+    buttons.append(all, clear, review);
+    const reviewPanel=document.createElement('section'); reviewPanel.className='pde-policy-review'; reviewPanel.hidden=true;
+    const reviewHeading=document.createElement('h3'); reviewHeading.textContent='Review changes';
+    const reviewList=document.createElement('ul');
+    const reviewWarning=document.createElement('p'); reviewWarning.textContent='Review account-wide access and write effects before saving.';
+    const save=document.createElement('button'); save.type='button'; save.textContent='Save changes';
+    const cancel=document.createElement('button'); cancel.type='button'; cancel.textContent='Cancel';
+    reviewPanel.append(reviewHeading,reviewList,reviewWarning,save,cancel);
+    const administration=document.createElement('details'); administration.className='pde-policy-administration';
+    const administrationSummary=document.createElement('summary'); administrationSummary.textContent='Consumer administration'; administration.append(administrationSummary,remove);
+    form.append(consumerLabel, provenance, scope, effects, technicalDetails, readHeading, readList, writeHeading, writeList, buttons, saved, reviewPanel, administration);
     root.append(title, status, form);
     container.append(root);
 
@@ -58,6 +64,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
     /** @type {string[]} */ let staged = [];
     let stateAvailable = false;
     let saving = false;
+    let reviewChanged = false;
     /** @param {any} record */
     const contextKey = record => JSON.stringify([record.context.gate, record.context.account,
         record.context.consumer, record.context.office, record.context.desk]);
@@ -93,6 +100,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
         return a.length === b.length && a.every((code, index) => code === b[index]);
     };
     /** @type {Map<string,HTMLInputElement>} */ const checkboxes = new Map();
+    const labelFor = operation => operation.label || operation.code.replaceAll('_', ' ').replace(/\b\w/gu, letter => letter.toUpperCase());
     for (const operation of operations) {
         const item = document.createElement('li');
         const label = document.createElement('label');
@@ -105,11 +113,9 @@ export function mountPolicyEditor({container, document, operations, operationNot
             status.textContent = 'Edits are staged locally and have not been saved.';
             render();
         });
-        label.append(checkbox, document.createTextNode(` ${operation.description}`));
-        const note = operationNotes[operation.code];
-        if (note) label.append(document.createTextNode(` ${note}`));
+        label.append(checkbox, document.createTextNode(` ${labelFor(operation)}`));
         item.append(label);
-        operationList.append(item);
+        (operation.group === 'write' ? writeList : readList).append(item);
         checkboxes.set(operation.code, checkbox);
     }
     const render = () => {
@@ -139,7 +145,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
         all.disabled = !available;
         clear.disabled = !available;
         remove.disabled = !available || typeof confirmRemoval !== 'function' || typeof removePolicy !== 'function';
-        save.disabled = !available || staged.length === selected?.policy.length && staged.every(code => selected.policy.includes(code));
+        save.disabled = !available || !reviewChanged;
         for (const [code, checkbox] of checkboxes) {
             checkbox.checked = staged.includes(code);
             checkbox.disabled = !available;
@@ -147,8 +153,8 @@ export function mountPolicyEditor({container, document, operations, operationNot
         if (!selected) {
             form.hidden = records.length === 0;
             technicalDetails.hidden = true;
-            currentList.replaceChildren();
-            stagedList.replaceChildren();
+            saved.textContent = 'Saved: unavailable.';
+            reviewPanel.hidden = true;
             return;
         }
         form.hidden = false;
@@ -170,13 +176,9 @@ export function mountPolicyEditor({container, document, operations, operationNot
             item.textContent = `${operation.code}: ${operation.description}`;
             technicalOperations.append(item);
         }
-        if (stateAvailable) renderCodes(selected.policy, currentList);
-        else {
-            const unavailable = document.createElement('li');
-            unavailable.textContent = 'Current saved Policy is unavailable.';
-            currentList.replaceChildren(unavailable);
-        }
-        renderCodes(staged, stagedList);
+        const unchanged = sameCodes(staged, selected.policy);
+        saved.textContent = `${unchanged ? 'Saved' : 'Unsaved changes. Saved access remains in effect.'}: ${selected.policy.length} of ${operations.length} allowed.`;
+        administration.hidden = false;
     };
     const refresh = async ({selectFirst = true, preserveStaged = false} = {}) => {
         const previousKey = selected ? contextKey(selected) : null;
@@ -200,20 +202,36 @@ export function mountPolicyEditor({container, document, operations, operationNot
     consumerSelect.addEventListener('change', () => {
         selected = consumerSelect.value === '' ? null : records[Number(consumerSelect.value)] ?? null;
         staged = selected ? [...selected.policy] : [];
+        reviewChanged = false;
+        reviewPanel.hidden = true;
         status.textContent = selected ? 'Review the selected Consumer Policy and Operations before saving.'
             : 'Choose a Consumer relationship Access to review its Policy.';
         render();
     });
     all.addEventListener('click', () => {
         staged = operations.map(operation => operation.code).sort();
-        status.textContent = 'All Operations for this Consumer are staged locally and have not been saved.';
+        reviewPanel.hidden = true;
+        status.textContent = 'Unsaved changes. Saved access remains in effect.';
         render();
     });
     clear.addEventListener('click', () => {
         staged = [];
-        status.textContent = 'No Operations for this Consumer are staged locally and have not been saved.';
+        reviewPanel.hidden = true;
+        status.textContent = 'Unsaved changes. Saved access remains in effect.';
         render();
     });
+    review.addEventListener('click', () => {
+        reviewList.replaceChildren();
+        for (const operation of operations) {
+            const was = selected?.policy.includes(operation.code) ?? false;
+            const now = staged.includes(operation.code);
+            if (was === now) continue;
+            const item = document.createElement('li'); item.textContent = `${now ? 'Allow' : 'Deny'} ${labelFor(operation)}`; reviewList.append(item);
+        }
+        reviewChanged = !sameCodes(staged, selected?.policy ?? []);
+        reviewPanel.hidden = false; save.disabled = !reviewChanged;
+    });
+    cancel.addEventListener('click', () => {if (selected) staged = [...selected.policy]; reviewChanged = false; reviewPanel.hidden = true; render();});
     remove.addEventListener('click', async () => {
         if (!selected || !stateAvailable || saving || typeof removePolicy !== 'function' ||
             typeof confirmRemoval !== 'function' || !confirmRemoval(selected.context)) return;
@@ -233,8 +251,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
             render();
         }
     });
-    form.addEventListener('submit', async event => {
-        event.preventDefault();
+    save.addEventListener('click', async () => {
         if (!selected || !stateAvailable || saving) return;
         const submitted = [...staged].sort();
         const target = selected;

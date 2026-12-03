@@ -11,7 +11,9 @@
 .pde-policy-editor [role=status]{padding:.65rem .8rem;background:var(--desk-raised)}
 .pde-policy-editor details{margin:.25rem 0}
 .pde-policy-editor summary{min-height:2.75rem;align-content:center;color:var(--desk-accent);font-weight:650;cursor:pointer}
-.pde-policy-editor label{display:grid;gap:.35rem}
+.pde-policy-editor ul{list-style:none;margin:.25rem 0;padding:0}
+.pde-policy-editor label{display:flex;align-items:flex-start;gap:.55rem;min-height:2.75rem;padding:.35rem 0;line-height:1.45}
+.pde-policy-editor label input{flex:0 0 auto;margin-top:.25rem}
 .pde-policy-editor select{max-width:100%;padding:.55rem;font:inherit}
 .pde-policy-editor dl{display:grid;grid-template-columns:minmax(8rem,auto) 1fr;gap:.25rem 1rem}
 .pde-policy-editor dd{margin:0;overflow-wrap:anywhere}

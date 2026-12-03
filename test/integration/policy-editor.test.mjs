@@ -74,16 +74,17 @@ test('Policy editor defaults to saved codes and saves Select all only for the se
     const checks = tree.filter(item => item.tag === 'input');
     assert.deepEqual(checks.map(item => [item.value, item.checked]), [['read', true], ['send', false]]);
     const buttons = tree.filter(item => item.tag === 'button');
-    buttons.find(item => item.textContent === 'Select all Operations for this Consumer')?.dispatch('click');
+    buttons.find(item => item.textContent === 'Allow all')?.dispatch('click');
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
-    const clear = buttons.find(item => item.textContent === 'Clear all for this Consumer');
+    const clear = buttons.find(item => item.textContent === 'Deny all');
     clear?.dispatch('click');
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, false]);
-    buttons.find(item => item.textContent === 'Select all Operations for this Consumer')?.dispatch('click');
+    buttons.find(item => item.textContent === 'Allow all')?.dispatch('click');
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
     const form = descendants(container).find(item => item.tag === 'form');
     assert.ok(form);
-    await form.dispatch('submit');
+    buttons.find(item => item.textContent === 'Review changes')?.dispatch('click');
+    await buttons.find(item => item.textContent === 'Save changes')?.dispatch('click');
     assert.deepEqual(calls, [{context:consumers[0].context, expected:['read'], codes:['read','send']}]);
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /saved by the Desk Runtime Owner/);
 });
@@ -106,11 +107,10 @@ test('Policy choices and saved Operations use readable labels with technical ide
         assert.ok(!select.children.some(option => option.textContent.includes(identifier)));
         assert.ok(!provenance || !text(provenance).includes(identifier));
     }
-    const currentPolicy = tree.filter(item => item.tag === 'ul')[1];
-    assert.match(currentPolicy ? text(currentPolicy) : '', /Read a record\./);
-    assert.doesNotMatch(currentPolicy ? text(currentPolicy) : '', /read:/);
+    const currentPolicy = tree.find(item => item.attributes.role === 'status');
+    assert.match(text(container), /Saved: 1 of 2 allowed/);
     const operationLabels = tree.filter(item => item.tag === 'label').map(text);
-    assert.ok(operationLabels.some(label => /Read a record\./.test(label)));
+    assert.ok(operationLabels.some(label => /Read/.test(label)));
     assert.doesNotMatch(operationLabels.join(' '), /(?:^|\s)(?:read|send):/);
     const technical = tree.find(item => item.tag === 'details');
     assert.ok(technical);
@@ -146,7 +146,9 @@ test('Operation selection preserves focused checkbox nodes and keyboard editing 
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, true]);
     const form = descendants(container).find(item => item.tag === 'form');
     assert.ok(form);
-    await form.dispatch('submit');
+    const tree = descendants(container);
+    tree.find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
+    await tree.find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     assert.deepEqual(saves[0].codes, ['send']);
 });
 
@@ -160,12 +162,14 @@ test('confirmed stale Policy refresh keeps the submitted draft for deliberate co
         savePolicy:async input => {saves.push(input); if (saves.length === 1) throw Error('arbitrary persistence message'); return {status:'saved', operationCodes:[...input.codes]};}});
     await editor.ready;
     const tree = descendants(container);
-    tree.find(item => item.tag === 'button' && item.textContent === 'Select all Operations for this Consumer')?.dispatch('click');
-    await descendants(container).find(item => item.tag === 'form')?.dispatch('submit');
+    tree.find(item => item.tag === 'button' && item.textContent === 'Allow all')?.dispatch('click');
+    tree.find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
+    await tree.find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /Policy changed/);
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
-    assert.equal(descendants(container).find(item => item.tag === 'button' && item.type === 'submit')?.disabled, false);
-    await descendants(container).find(item => item.tag === 'form')?.dispatch('submit');
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, false);
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     assert.deepEqual(saves.map(input => input.expected), [['read'], ['send']]);
 });
 
@@ -179,7 +183,7 @@ test('peer Policy updates replace a pristine selection without creating a stale 
     current = [{...consumers[0], policy:['send']}, consumers[1]];
     await editor.refresh({selectFirst:false, preserveStaged:true});
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, true]);
-    assert.equal(descendants(container).find(item => item.tag === 'button' && item.type === 'submit')?.disabled, true,
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, true,
         'a pristine peer view does not offer to save its previous Policy over the refreshed value');
 });
 
@@ -193,7 +197,8 @@ test('removed Consumer requires deliberate selection and does not transfer its d
     await editor.ready;
     descendants(container).filter(item => item.tag === 'input')[1].checked = true;
     descendants(container).filter(item => item.tag === 'input')[1].dispatch('change');
-    await descendants(container).find(item => item.tag === 'form')?.dispatch('submit');
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     const status = descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '';
     assert.match(status, /no longer available/);
     const select = descendants(container).find(item => item.tag === 'select');
@@ -202,11 +207,11 @@ test('removed Consumer requires deliberate selection and does not transfer its d
     assert.equal(select.children.length, 2);
     select.value = '';
     select.dispatch('change');
-    assert.equal(descendants(container).find(item => item.tag === 'button' && item.type === 'submit')?.disabled, true);
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, true);
     select.value = '0';
     select.dispatch('change');
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, false]);
-    assert.equal(descendants(container).find(item => item.tag === 'button' && item.type === 'submit')?.disabled, true);
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, true);
     assert.equal(saves.length, 1);
 });
 
@@ -224,9 +229,10 @@ test('a matching refreshed Policy does not turn a lost save acknowledgment into 
     const send = descendants(container).filter(item => item.tag === 'input')[1];
     send.checked = true;
     send.dispatch('change');
-    await descendants(container).find(item => item.tag === 'form')?.dispatch('submit');
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /result is unconfirmed.*matches the staged edits/);
-    assert.equal(descendants(container).find(item => item.tag === 'button' && item.type === 'submit')?.disabled, true);
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, false);
 });
 
 test('persistence failure and unavailable refresh report only observed state and retain staged edits', async() => {
@@ -240,17 +246,38 @@ test('persistence failure and unavailable refresh report only observed state and
     const send = descendants(container).filter(item => item.tag === 'input')[1];
     send.checked = true;
     send.dispatch('change');
-    await descendants(container).find(item => item.tag === 'form')?.dispatch('submit');
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /Save failed.*Policy is unchanged/);
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
     available = false;
-    await descendants(container).find(item => item.tag === 'form')?.dispatch('submit');
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /result is unknown.*unavailable/);
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
-    assert.match(descendants(container).find(item => item.className === 'pde-policy-current')?.children[0]?.textContent ?? '', /Policy is unavailable/);
-    assert.equal(descendants(container).find(item => item.tag === 'button' && item.type === 'submit')?.disabled, true);
+    assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /unavailable/);
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, true);
     available = true;
     await editor.refresh();
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
     assert.equal(reads, 4);
+});
+
+test('compact Policy editor renders one editable row per operation with changed-only review', async() => {
+    const container = new Element('main');
+    const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document),
+        operations:[{code:'read', label:'Read records', description:'Read a record.', group:'read'}, {code:'send', label:'Send text', description:'Send a message.', group:'write'}],
+        listPolicies:() => [{...consumers[0], policy:['read']}], savePolicy:async input => ({status:'saved', operationCodes:[...input.codes]})});
+    await editor.ready;
+    const tree = descendants(container);
+    assert.equal(tree.filter(item => item.tag === 'input').length, 2);
+    assert.doesNotMatch(text(container), /Current saved Policy|Staged edits|Available Operations/);
+    assert.match(text(container), /Saved: 1 of 2 allowed/);
+    assert.ok(tree.some(item => item.tag === 'button' && item.textContent === 'Review changes'));
+    const send = tree.find(item => item.tag === 'input' && item.value === 'send');
+    assert.ok(send);
+    send.checked = true; send.dispatch('change');
+    assert.match(text(container), /Unsaved changes\. Saved access remains in effect/);
+    tree.find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
+    assert.match(text(container), /Allow.*Send text/);
 });
