@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {createDocumentLifecycle} from '../../web/document-lifecycle.mjs';
 import {createDeskBootstrapResponder} from '../../web/bootstrap.mjs';
-import {createReadinessGate} from '../../web/readiness.mjs';
+import {createDeskReadinessResponder,createReadinessGate} from '../../web/readiness.mjs';
 
 function fakeWindow() {
     /** @type {Map<string,Set<(event:any)=>void>>} */ const listeners = new Map();
@@ -37,6 +37,55 @@ test('inline document bootstrap captures Office identity request before delayed 
     assert.deepEqual(sent,[{origin:'https://office.example',data:{type:'pde.desk.bootstrap.response',v:1,
         request:request.request,deskId:'123e4567-e89b-42d3-a456-426614174000'}}]);
     responder.close();
+});
+
+test('Desk readiness responder uses the supplied TeqFW logger and has no console fallback',()=>{
+    const previousInfo=console.info;
+    let consoleCalls=0;
+    /** @type {{message:string;data:any}[]} */ const records=[];
+    console.info=()=>{consoleCalls++;};
+    try {
+        const windowObject=fakeWindow();
+        /** @type {{data:any;origin:string}[]} */ const sent=[];
+        const parent={postMessage:(/** @type {any} */ data,/** @type {string} */ origin)=>sent.push({data,origin})};
+        windowObject.parent=parent;
+        const responder=createDeskReadinessResponder({windowObject,trustedOfficeOrigins:['https://office.example'],
+            logger:{info:(/** @type {string} */ message,/** @type {any} */ data)=>records.push({message,data})}});
+        responder.runtimeReady();
+        responder.presentationReady();
+        windowObject.dispatch('message',{source:parent,origin:'https://office.example',ports:[],data:{
+            type:'pde.desk.readiness.request',v:1,request:Buffer.alloc(32,8).toString('base64url')}});
+        responder.close();
+
+        const withoutLogger=fakeWindow();
+        withoutLogger.parent={postMessage(){}};
+        const quietResponder=createDeskReadinessResponder({windowObject:withoutLogger,trustedOfficeOrigins:['https://office.example']});
+        quietResponder.runtimeReady();
+        quietResponder.presentationReady();
+        quietResponder.close();
+
+        const failingWindow=fakeWindow();
+        const failingParent={postMessage(){throw new TypeError('blocked');}};
+        failingWindow.parent=failingParent;
+        /** @type {any[]} */ const failureRecords=[];
+        const failingResponder=createDeskReadinessResponder({windowObject:failingWindow,trustedOfficeOrigins:['https://office.example'],
+            logger:{info:(_message, data)=>failureRecords.push(data)}});
+        failingWindow.dispatch('message',{source:failingParent,origin:'https://office.example',ports:[],data:{
+            type:'pde.desk.readiness.request',v:1,request:Buffer.alloc(32,9).toString('base64url')}});
+        failingResponder.runtimeReady();
+        failingResponder.presentationReady();
+
+        assert.equal(consoleCalls,0);
+        assert.equal(sent.length,1);
+        assert.deepEqual(records.map(record=>record.message),[
+            'Desk readiness event','Desk readiness event','Desk readiness event','Desk readiness event','Desk readiness event',
+        ]);
+        assert.deepEqual(records.map(record=>record.data.outcome),['initialized','initialized','accepted','sent','unavailable']);
+        assert.ok(records.every(record=>record.data.stage==='document.runtime'));
+        assert.ok(records.every(record=>!('request' in record.data)&&!('origin' in record.data)));
+        assert.equal(failureRecords.at(-1).outcome,'failed');
+        assert.equal(failureRecords.at(-1).errorName,'TypeError');
+    } finally {console.info=previousInfo;}
 });
 
 async function installDocumentScreen(/** @type {any} */ windowObject) {

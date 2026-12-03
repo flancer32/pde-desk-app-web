@@ -27,7 +27,7 @@ const httpsOrigin = (/** @type {any} */ value) => {
  * @param {any} options
  * @returns {any}
  */
-export function createDeskReadinessResponder({windowObject = globalThis.window, trustedOfficeOrigins = [], logger = console} = {}) {
+export function createDeskReadinessResponder({windowObject = globalThis.window, trustedOfficeOrigins = [], logger = null} = {}) {
     if (!windowObject || !Array.isArray(trustedOfficeOrigins) || trustedOfficeOrigins.some(origin => !httpsOrigin(origin)))
         throw Error('Invalid Desk readiness dependencies');
     const parent = windowObject.parent;
@@ -35,9 +35,12 @@ export function createDeskReadinessResponder({windowObject = globalThis.window, 
     let closed = false, runtime = false, presentation = false, accepted = false, rejectionCount=0;
     /** @type {string|null} */ let failure = null;
     /** @type {{origin:string;request:string}|null} */ let pending = null;
-    /** @param {string} stage @param {string} outcome @param {Record<string,unknown>} [details] */
-    const log = (stage, outcome, details = {}) => {
-        try {logger.info?.('[PDE Desk]', JSON.stringify({component:'desk.readiness',stage,outcome,...details}));} catch {}
+    /** @param {string} outcome @param {{errorName?:unknown}} [details] */
+    const log = (outcome, details = {}) => {
+        const safeOutcome=outcome==='ready'?'initialized':outcome==='closed'?'unavailable':outcome;
+        const data={stage:'document.runtime',outcome:safeOutcome,
+            ...(typeof details.errorName==='string'&&['Error','TypeError','RangeError','DOMException'].includes(details.errorName)?{errorName:details.errorName}:{})};
+        try {logger?.info?.('Desk readiness event', data);} catch {}
     };
     const respond = () => {
         if (closed || !pending || !(failure || runtime && presentation)) return;
@@ -46,9 +49,10 @@ export function createDeskReadinessResponder({windowObject = globalThis.window, 
         const reason = failure;
         try {
             parent.postMessage({type:readinessResponseType,v:1,request,status,reason},origin);
-            log('response-transmission','sent',{origin,request,status,reason});
+            log('sent');
         } catch (error) {
-            log('response-transmission','failed',{origin,request,status,reason,error:error instanceof Error?error.name:'Error'});
+            const errorName=error instanceof Error&&['Error','TypeError','RangeError','DOMException'].includes(error.name)?error.name:'Error';
+            log('failed',{errorName});
         }
     };
     const listener = (/** @type {MessageEvent} */ event) => {
@@ -58,21 +62,21 @@ export function createDeskReadinessResponder({windowObject = globalThis.window, 
         if(message.type!==readinessRequestType)return;
         if (Object.keys(message).sort().join(',') !== 'request,type,v' || message.type !== readinessRequestType ||
             message.v !== 1 || !readinessToken(message.request)) {
-            if(rejectionCount++<3)log('request-validation','rejected',{origin:event.origin,reason:'malformed'}); return;
+            if(rejectionCount++<3)log('rejected'); return;
         }
         accepted=true; pending={origin:event.origin,request:message.request};
-        log('request-receipt','accepted',{origin:event.origin,request:message.request});
+        log('accepted');
         respond();
     };
     const bootstrap=windowObject.__pdeDeskReadinessBootstrap;
     const unsubscribe=typeof bootstrap?.subscribe==='function' ? bootstrap.subscribe(listener) : null;
     if(!unsubscribe)windowObject.addEventListener('message',listener);
     return Object.freeze({
-        runtimeReady(){if(closed)return;runtime=true;log('runtime-initialization','ready');respond();},
-        presentationReady(){if(closed)return;presentation=true;log('presentation-initialization','ready');respond();},
-        fail(/** @type {string} */ reason){if(closed)return;if(reason!=='runtime-initialization'&&reason!=='presentation-initialization')throw Error('Invalid Desk readiness failure');failure=reason;log('initialization','failed',{reason});respond();},
+        runtimeReady(){if(closed)return;runtime=true;log('ready');respond();},
+        presentationReady(){if(closed)return;presentation=true;log('ready');respond();},
+        fail(/** @type {string} */ reason){if(closed)return;if(reason!=='runtime-initialization'&&reason!=='presentation-initialization')throw Error('Invalid Desk readiness failure');failure=reason;log('failed');respond();},
         close(){if(closed)return;closed=true;pending=null;if(unsubscribe)unsubscribe();else windowObject.removeEventListener('message',listener);
-            bootstrap?.close?.();log('lifecycle','closed');},
+            bootstrap?.close?.();log('closed');},
     });
 }
 
