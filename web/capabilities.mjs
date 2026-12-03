@@ -109,12 +109,13 @@ export function createDeskCapabilities({getLifecycle, getApplication, getAdapter
 
     /** Mount Desk Web's replaceable Policy editor inside a Resource-owned Settings view.
      * @param {{container:HTMLElement;document:Document;operationNotes?:Record<string,string>}} input */
-    const mountPolicyEditor = ({container, document, operationNotes = {}, operationGroups = {}}) => {
+    const mountPolicyEditor = ({container, document, operationNotes = {}, operationGroups = {}, operationEffects = {}}) => {
         requireRuntimeOwner();
         const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
             code:operation.code,
             label:operation.definition.document.title,
             group:operationGroups[operation.code],
+            effect:operationEffects[operation.code],
             description:operation.definition.document.description,
         })));
         return mountPolicyEditorView({container, document, operations, operationNotes,

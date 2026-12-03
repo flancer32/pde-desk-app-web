@@ -165,6 +165,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
         const consumer = selected.consumerLabel || `Consumer relationship ${selectedIndex + 1}`;
         addDetail(provenance, 'Consumer', consumer);
         addDetail(provenance, 'Office', office);
+        addDetail(provenance, 'Gate Account', selected.gateLabel || 'unavailable');
         addDetail(provenance, 'Gate Consent', selected.gateOAuthStatus);
         addDetail(technicalProvenance, 'Gate', selected.context.gate);
         addDetail(technicalProvenance, 'Account', selected.context.account);
@@ -226,7 +227,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
             const was = selected?.policy.includes(operation.code) ?? false;
             const now = staged.includes(operation.code);
             if (was === now) continue;
-            const item = document.createElement('li'); item.textContent = `${now ? 'Allow' : 'Deny'} ${labelFor(operation)}`; reviewList.append(item);
+            const item = document.createElement('li'); item.textContent = `${now ? 'Allow' : 'Deny'} ${labelFor(operation)}${now && operation.effect ? ` — ${operation.effect}` : ''}`; reviewList.append(item);
         }
         reviewChanged = !sameCodes(staged, selected?.policy ?? []);
         reviewPanel.hidden = false; save.disabled = !reviewChanged;

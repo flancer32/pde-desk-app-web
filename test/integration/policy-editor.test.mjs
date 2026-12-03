@@ -109,6 +109,7 @@ test('Policy choices and saved Operations use readable labels with technical ide
     }
     const currentPolicy = tree.find(item => item.attributes.role === 'status');
     assert.match(text(container), /Saved: 1 of 2 allowed/);
+    assert.match(text(provenance), /Gate Account.*unavailable/);
     const operationLabels = tree.filter(item => item.tag === 'label').map(text);
     assert.ok(operationLabels.some(label => /Read/.test(label)));
     assert.doesNotMatch(operationLabels.join(' '), /(?:^|\s)(?:read|send):/);
@@ -266,7 +267,7 @@ test('persistence failure and unavailable refresh report only observed state and
 test('compact Policy editor renders one editable row per operation with changed-only review', async() => {
     const container = new Element('main');
     const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document),
-        operations:[{code:'read', label:'Read records', description:'Read a record.', group:'read'}, {code:'send', label:'Send text', description:'Send a message.', group:'write'}],
+        operations:[{code:'read', label:'Read records', description:'Read a record.', group:'read'}, {code:'send', label:'Send text', description:'Send a message.', group:'write', effect:'sends a message'}],
         listPolicies:() => [{...consumers[0], policy:['read']}], savePolicy:async input => ({status:'saved', operationCodes:[...input.codes]})});
     await editor.ready;
     const tree = descendants(container);
@@ -280,4 +281,5 @@ test('compact Policy editor renders one editable row per operation with changed-
     assert.match(text(container), /Unsaved changes\. Saved access remains in effect/);
     tree.find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
     assert.match(text(container), /Allow.*Send text/);
+    assert.match(text(container), /Allow.*Send text.*sends a message/);
 });
