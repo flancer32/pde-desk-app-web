@@ -149,7 +149,7 @@ async function startDesk() {
         const mountPdePages = await container.get('Pde_Desk_Web_Browser_pdePages__mountPdePages');
         if (lifecycle.retired) return;
         startupStage = 'starting Desk router';
-        router = lifecycle.track(createDeskRouter({changed:(/** @type {{route:string}} */ change) => {
+        router = lifecycle.track(createDeskRouter({changed:(/** @type {{route:string|null}} */ change) => {
             const {route}=change;
             try {
                 applicationPresentation?.render({route});
