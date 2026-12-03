@@ -23,6 +23,7 @@ test('production browser namespace resolves the actual Desk Web components', asy
     const renderResourceSettingsMount = await container.get('Pde_Desk_Web_Browser_resourceSettingsMount__renderResourceSettingsMount');
     const resolveOfficeContext = await container.get('Pde_Desk_Web_Browser_officeContext__resolveOfficeContext');
     const application = await container.get('Pde_Desk_Web_Application$');
+    const deskComponents = await container.get('Pde_Desk_Web_Browser_deskComponents__createDeskComponents$');
 
     assert.equal(typeof createDeskRouter, 'function');
     assert.equal(typeof createDeskBootstrapResponder, 'function');
@@ -40,6 +41,10 @@ test('production browser namespace resolves the actual Desk Web components', asy
     assert.equal(typeof renderResourceSettingsMount, 'function');
     assert.equal(typeof resolveOfficeContext, 'function');
     assert.equal(typeof application.start, 'function');
+    assert.equal(typeof deskComponents.createCapabilities, 'function');
+    assert.equal(typeof deskComponents.connectRuntime, 'function');
+    assert.equal(typeof deskComponents.mountPdePages, 'function');
+    assert.equal(typeof deskComponents.createDeskRouter, 'function');
 });
 
 test('host DI composes the safe local diagnostics Writer for TeqFW Log',async()=>{

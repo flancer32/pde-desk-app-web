@@ -1,14 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createContainer} from '../Runtime.mjs';
-const container=createContainer();
-const createDeskCapabilities = await container.get('Pde_Desk_Web_Browser_capabilities__createDeskCapabilities');
-const dependencies={createDashboardReader:await container.get('Pde_Desk_Web_Browser_dashboard__createDashboardReader'),
-    resolveOfficeContext:await container.get('Pde_Desk_Web_Browser_officeContext__resolveOfficeContext'),
-    getAdminAvailability:await container.get('Pde_Desk_Web_Browser_adminAvailability__getAdminAvailability'),
-    mountPolicyEditorView:await container.get('Pde_Desk_Web_Browser_policyEditor__mountPolicyEditor'),
-    mountDeskDiagnostics:await container.get('Pde_Desk_Web_Browser_diagnosticsView__mountDeskDiagnostics'),
-    renderResourceSettingsMount:await container.get('Pde_Desk_Web_Browser_resourceSettingsMount__renderResourceSettingsMount')};
+const deskComponents=await createContainer().get('Pde_Desk_Web_Browser_deskComponents__createDeskComponents$');
 
 function fixture({embedded = false, attached = false, selectedOffice = null} = {}) {
     /** @type {any} */ const calls = {gate:[], removedGates:[], detachedOffices:[], policies:[], policyReads:0, reset:0, settings:null, confirmations:[]};
@@ -36,7 +29,7 @@ function fixture({embedded = false, attached = false, selectedOffice = null} = {
         maxRecords:500,records:[]})}, async resetDeskInstallation({onBlocked}) {
         calls.closed=true;calls.resetDatabase='pde-desk';onBlocked?.();
     }};
-    const capabilities = createDeskCapabilities({...dependencies,getLifecycle:() => lifecycle, getApplication:() => application,
+    const capabilities = deskComponents.createCapabilities({getLifecycle:() => lifecycle, getApplication:() => application,
         getAdapters:() => [{operations:[{code:'call', definition:{document:{description:'Call', inputSchema:{type:'object'}}}}]}],
         windowObject,
         presentation, getPresentation:() => ({settingsReady() {calls.settingsReady = true;}}), settingsState:state});

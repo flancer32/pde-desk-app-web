@@ -4,7 +4,6 @@ import {createDeskBootstrapResponder} from './bootstrap.mjs';
 import {createReadinessGate} from './readiness.mjs';
 import {validateResourceComposition} from './resource-composition.mjs';
 import {createDocumentLifecycle} from './document-lifecycle.mjs';
-import {resolveOfficeContext} from './officeContext.mjs';
 import config from './desk-config.mjs';
 const {adapters, defaultExposition, synchronizeDefaultExposition = false, presentation} = resourceApplication;
 /** @type {any} */ let boundDiagnosticProvider=null;
@@ -80,23 +79,13 @@ async function startDesk() {
         {prefix:'TeqFw_Log_',target:new URL('/pde/desk/log/',import.meta.url).href,defaultExt:'.mjs'},
         {prefix:'TeqFw_Log_Console_',target:new URL('/pde/desk/log-console/',import.meta.url).href,defaultExt:'.mjs'},
     ]});
-    const connectDeskRuntime = await container.get('Pde_Desk_Web_Browser_runtimeClient__connectDeskRuntime');
-    const setDiagnosticRelay = await container.get('Pde_Desk_Web_Browser_diagnostics__setDiagnosticRelay');
-    const createDeskCapabilities = await container.get('Pde_Desk_Web_Browser_capabilities__createDeskCapabilities');
-    const dependencies = {
-        createDashboardReader:await container.get('Pde_Desk_Web_Browser_dashboard__createDashboardReader'),
-        getAdminAvailability:await container.get('Pde_Desk_Web_Browser_adminAvailability__getAdminAvailability'),
-        mountPolicyEditorView:await container.get('Pde_Desk_Web_Browser_policyEditor__mountPolicyEditor'),
-        mountDeskDiagnostics:await container.get('Pde_Desk_Web_Browser_diagnosticsView__mountDeskDiagnostics'),
-        renderResourceSettingsMount:await container.get('Pde_Desk_Web_Browser_resourceSettingsMount__renderResourceSettingsMount'),
-        resolveOfficeContext,
-    };
-    capabilities = createDeskCapabilities({getLifecycle:() => dashboardLifecycle, getApplication:() => application,
-        ...dependencies,getAdapters:() => adapters, windowObject:window, presentation,
+    const deskComponents = await container.get('Pde_Desk_Web_Browser_deskComponents__createDeskComponents$');
+    capabilities = deskComponents.createCapabilities({getLifecycle:() => dashboardLifecycle, getApplication:() => application,
+        getAdapters:() => adapters, windowObject:window, presentation,
         getPresentation:() => applicationPresentation, settingsState:{mounted:false, mounting:false}});
     void (async()=>{
       try {
-        const provider=await container.get('TeqFw_Log_Provider$');
+        const provider=deskComponents.logProvider;
         const {default:rules}=await import('/pde/desk/log-policy.mjs');
         provider.policy.setRules(rules);
         if(lifecycle.retired){diagnosticLoggerDisabled=true;pendingDiagnosticRecords.length=0;return;}
@@ -117,7 +106,7 @@ async function startDesk() {
     try {
         if (lifecycle.retired) return;
         runtimeClient = await lifecycle.acquire(async() => {
-            const client=await connectDeskRuntime({setDiagnosticRelay,adapters,defaultExposition,synchronizeDefaultExposition,logger:diagnosticLog,onState:state=>{
+            const client=await deskComponents.connectRuntime({adapters,defaultExposition,synchronizeDefaultExposition,logger:diagnosticLog,onState:state=>{
                 dashboardLifecycle={status:state.status==='available'?'available':state.status==='initializing'?'initializing':'unavailable'};
                 applicationPresentation?.refreshDashboard?.();
             }});
@@ -148,17 +137,15 @@ async function startDesk() {
     readiness.runtimeReady();
     let resourcePresentationReady=false,resourceMountComplete=false;
     const reportPresentationReady=()=>{if(resourcePresentationReady&&resourceMountComplete)readiness.presentationReady();};
-    const officeContext=resolveOfficeContext({search:window.location.search,attachments:application.desk.snapshot().attachments});
+    const officeContext=deskComponents.resolveOfficeContext({search:window.location.search,attachments:application.desk.snapshot().attachments});
     if(standalone&&officeContext.status!=='available'){
         window.__pdeDeskFail?.(officeContext.status==='invalid'?'office-context-invalid':'office-context-unavailable');
         return;
     }
     try {
-        const createDeskRouter = await container.get('Pde_Desk_Web_Browser_router__createDeskRouter');
-        const mountPdePages = await container.get('Pde_Desk_Web_Browser_pdePages__mountPdePages');
         if (lifecycle.retired) return;
         startupStage = 'starting Desk router';
-        router = lifecycle.track(createDeskRouter({changed:(/** @type {{route:string|null}} */ change) => {
+        router = lifecycle.track(deskComponents.createDeskRouter({changed:(/** @type {{route:string|null}} */ change) => {
             const {route}=change;
             try {
                 applicationPresentation?.render({route});
@@ -172,7 +159,7 @@ async function startDesk() {
         if (typeof presentation?.mount !== 'function') throw Error('Resource application has no presentation mount');
         const mount = document.getElementById('desk-app');
         if (!mount) throw Error('Resource application mount point is missing');
-        applicationPresentation = presentation.mount({document, container:mount, capabilities, mountPdePages,
+        applicationPresentation = presentation.mount({document, container:mount, capabilities, mountPdePages:deskComponents.mountPdePages,
             route:router.state.route,officeContext,
             logger:diagnosticLogger,
             ready:() => {resourcePresentationReady=true;reportPresentationReady();}});

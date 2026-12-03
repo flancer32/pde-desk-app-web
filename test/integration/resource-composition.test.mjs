@@ -29,13 +29,13 @@ test('Desk installs bootstrap before initialization and responds as soon as Core
     const source = await fs.readFile(new URL('../../web/desk.mjs', import.meta.url), 'utf8');
     const startup = source.slice(source.indexOf('async function startDesk()'));
     assert.ok(source.indexOf('createDeskBootstrapResponder(') < source.indexOf('async function startDesk()'));
-    const runtimeIndex=startup.indexOf('connectDeskRuntime('), identityIndex=startup.indexOf('bootstrapResponder.runtimeReady(application.desk.deskId)'), mountIndex=startup.indexOf('presentation.mount(');
+    const runtimeIndex=startup.indexOf('deskComponents.connectRuntime('), identityIndex=startup.indexOf('bootstrapResponder.runtimeReady(application.desk.deskId)'), mountIndex=startup.indexOf('presentation.mount(');
     assert.ok(runtimeIndex>=0&&identityIndex>=0&&mountIndex>=0);
     assert.ok(runtimeIndex < mountIndex);
     assert.ok(identityIndex < mountIndex);
-    assert.match(startup,/container\.get\('Pde_Desk_Web_Browser_pdePages__mountPdePages'\)/,
-        'Desk resolves common pages through the browser TeqFW DI container');
-    assert.match(startup,/presentation\.mount\(\{document, container:mount, capabilities, mountPdePages,/,
+    assert.match(startup,/container\.get\('Pde_Desk_Web_Browser_deskComponents__createDeskComponents\$'\)/,
+        'Desk resolves the composed browser components through the TeqFW DI container');
+    assert.match(startup,/presentation\.mount\(\{document, container:mount, capabilities, mountPdePages:deskComponents\.mountPdePages,/,
         'the Resource presenter receives the shared mount function as a composition dependency');
     assert.match(startup,/window\.parent\s*===\s*window/,'Desk distinguishes standalone presentation from embedded execution');
     assert.doesNotMatch(startup,/bootstrapResponder\.presentationReady|bootstrapResponder\.fail/);

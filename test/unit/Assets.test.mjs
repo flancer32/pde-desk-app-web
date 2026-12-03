@@ -12,6 +12,7 @@ test('asset provider rejects unapproved Resource paths and serves approved ones'
  assert.equal(assets.get('/pde/desk/adminAvailability.mjs').type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/policyEditor.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/capabilities.mjs')?.type,'text/javascript; charset=utf-8');
+ assert.equal(assets.get('/pde/desk/deskComponents.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/dashboard.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/diagnostics.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/diagnosticsView.mjs')?.type,'text/javascript; charset=utf-8');
