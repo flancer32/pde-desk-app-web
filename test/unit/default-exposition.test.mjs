@@ -6,7 +6,8 @@ test('synchronizing attachment defaults preserves existing Consumer Policies', a
     const state = {attachments:[{office:'office',defaultExposition:['get_me']}],consumers:[
         {consumer:'nonempty',policy:['get_me']},{consumer:'empty',policy:[]},
     ]};
-    const calls = [];
+    /** @type {{office:string;codes:string[]}[]} */ const calls = [];
+    /** @type {{snapshot:()=>typeof state;setDefaultExposition:(office:string,codes:string[])=>Promise<void>}} */
     const desk = {snapshot:()=>structuredClone(state),setDefaultExposition:async(office,codes)=>{
         calls.push({office,codes}); state.attachments[0].defaultExposition=[...codes];
     }};
