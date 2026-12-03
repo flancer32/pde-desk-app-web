@@ -18,7 +18,7 @@
 .pde-policy-editor dl{display:grid;grid-template-columns:minmax(8rem,auto) 1fr;gap:.25rem 1rem}
 .pde-policy-editor dd{margin:0;overflow-wrap:anywhere}
 .pde-policy-editor ul{padding-left:1.5rem}
-.pde-policy-editor li{margin:.45rem 0}
+.pde-policy-editor li{margin:.1rem 0}
 .pde-policy-editor button{min-height:2.75rem;margin:.35rem .35rem .35rem 0;padding:.55rem .9rem;border:1px solid var(--desk-accent-border);border-radius:.35rem;background:var(--desk-control);color:var(--desk-accent);font:inherit;cursor:pointer}
 .pde-policy-editor button:disabled{cursor:not-allowed;opacity:.6}
 .pde-policy-editor button:focus-visible,.pde-policy-editor input:focus-visible,.pde-policy-editor select:focus-visible{outline:3px solid var(--desk-focus);outline-offset:3px}
