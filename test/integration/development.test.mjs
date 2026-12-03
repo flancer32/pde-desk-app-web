@@ -8,11 +8,14 @@ test('public development host starts the closed Browser app graph and restricts 
     const document=await (await import('node:fs/promises')).readFile(new URL('../../tmpl/web/document.html', import.meta.url));
     const host=await startDevelopment({document,trustedOfficeOrigins:['http://127.0.0.1:3000']});
     try {
-        const html=await fetch(host.origin);assert.equal(html.status,200);
+        const html=await fetch(host.origin,{redirect:'manual'});assert.equal(html.status,200);
+        assert.equal(html.headers.get('location'),null,'the Resource-first root does not redirect into /pde/');
         const document=await html.text();
         assert.match(document,/<main id="desk-loading"/);
         assert.match(document,/id="desk-app" hidden/);
         assert.doesNotMatch(document,/<nav|data-route-view|data-desk-route|<form|<textarea|Dashboard|Settings/);
+        for (const route of ['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'])
+            assert.equal((await fetch(host.origin+route,{redirect:'manual'})).status,200,route);
         const inlineHashes=[...document.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
             .filter(([,attributes])=>! /\bsrc\s*=/i.test(attributes))
             .map(([, ,content])=>`'sha256-${createHash('sha256').update(Buffer.from(content,'utf8')).digest('base64')}'`);

@@ -61,18 +61,18 @@ test('failed history and rendering transitions preserve the committed route and 
     router.close();
 });
 
-test('a root replacement failure leaves the URL and router without a fabricated route', () => {
-    const env = browser('/'); env.failures.replace = true;
+test('the Resource root remains outside the common PDE route namespace', () => {
+    const env = browser('/');
     const router = createDeskRouter(/** @type {any} */ (env));
     assert.deepEqual(router.start(), {route:null, revision:0});
     assert.deepEqual(env.writes, []);
     router.close();
 });
 
-test('root redirects to About and route changes leave the application document intact', () => {
+test('common route changes leave the application document intact', () => {
     const env = browser('/'), router = createDeskRouter(/** @type {any} */ (env));
-    assert.deepEqual(router.start(), {route:'/pde/about', revision:0});
-    assert.deepEqual(env.writes, [['replace','/pde/about']]);
+    assert.deepEqual(router.start(), {route:null, revision:0});
+    assert.deepEqual(env.writes, []);
     assert.equal(typeof router.navigate, 'function');
     router.close();
 });

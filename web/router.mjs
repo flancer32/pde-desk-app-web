@@ -80,10 +80,6 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         started = true;
         windowObject.addEventListener('popstate', onPopState);
         documentObject.addEventListener('click', onClick);
-        if (windowObject.location.pathname === '/') {
-            try {windowObject.history.replaceState(null, '', scopedUrl('/pde/about')); route = '/pde/about';}
-            catch {route = null;}
-        }
         publish('initial');
         return snapshot();
     }

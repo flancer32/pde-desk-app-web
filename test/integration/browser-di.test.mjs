@@ -13,6 +13,7 @@ test('production browser namespace resolves the actual Desk Web components', asy
     const openInstallation = await container.get('Pde_Desk_Web_Browser_storage__openInstallation');
     const installOfficeBridge = await container.get('Pde_Desk_Web_Browser_attachment__installOfficeBridge');
     const createDeskApplication = await container.get('Pde_Desk_Web_Browser_Application__createDeskApplication');
+    const mountPdePages = await container.get('Pde_Desk_Web_Browser_pdePages__mountPdePages');
     const application = await container.get('Pde_Desk_Web_Application$');
 
     assert.equal(typeof createDeskRouter, 'function');
@@ -21,6 +22,7 @@ test('production browser namespace resolves the actual Desk Web components', asy
     assert.equal(typeof openInstallation, 'function');
     assert.equal(typeof installOfficeBridge, 'function');
     assert.equal(typeof createDeskApplication, 'function');
+    assert.equal(typeof mountPdePages, 'function');
     assert.equal(typeof application.start, 'function');
 });
 

@@ -21,8 +21,8 @@ export interface DeskWebResourceCspSources {script:string;connect:string;}
 export interface DeskWebCsp {resourceSources(options?:DeskWebResourceCsp):DeskWebResourceCspSources;}
 export interface DeskWebPresentation {
     mount?:(input:{document:Document;container:HTMLElement;capabilities:DeskWebCapabilities;
-        route:string;ready:()=>void})=>{
-        render:(input:{route:string})=>void;
+        route:string|null;ready:()=>void})=>{
+        render:(input:{route:string|null})=>void;
         refreshDashboard?:()=>void;
         settingsReady?:()=>void;
         presentationChanged?:(event:unknown)=>void;
@@ -95,4 +95,27 @@ declare global {
     type Pde_Desk_Web_ApplicationModule = typeof import('./web/Application.mjs');
     type Pde_Desk_Web_ApplicationService = {start:(options:any)=>Promise<any>};
     type Pde_Desk_Web_ResourcePresentation = DeskWebPresentation;
+    interface Pde_Desk_Web_ResourceIdentity {
+        name:string;
+        version?:string;
+        operations?:ReadonlyArray<unknown>;
+    }
+    interface Pde_Desk_Web_PagesOptions {
+        document:Document;
+        container:HTMLElement;
+        capabilities:any;
+        resource:Pde_Desk_Web_ResourceIdentity;
+        officeContext?:any;
+        templateRoot?:HTMLElement;
+        resourceRoot?:HTMLElement;
+    }
+    interface Pde_Desk_Web_PagesChange {route?:string|null;}
+    interface Pde_Desk_Web_Pages {
+        render(change?:Pde_Desk_Web_PagesChange):void;
+        ready:Promise<unknown>;
+        refreshDashboard:()=>Promise<void>;
+        refreshConnect:()=>Promise<void>;
+        refreshSettings:()=>Promise<void>;
+        refreshDiagnostics:()=>Promise<void>;
+    }
 }
