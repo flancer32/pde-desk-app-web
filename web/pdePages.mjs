@@ -89,11 +89,17 @@ export function mountPdePages(options) {
     const attachments = node('section'); attachments.append(node('h3', 'Office relationships'));
     const trustInput = /** @type {HTMLTextAreaElement} */ (node('textarea', undefined, {'aria-label':'Public Gate key as JSON', rows:'4'}));
     const trustButton = /** @type {HTMLButtonElement} */ (node('button', 'Approve Gate key', {type:'button'}));
+    trustButton.disabled = true;
+    const trustAvailability = node('p', 'Desk initialization has not completed.', {id:'pde-gate-availability', role:'status'});
+    trustButton.setAttribute('aria-describedby', 'pde-gate-availability');
     const trustStatus = node('p', '', {role:'status'});
-    const trustSection = node('section'); trustSection.append(node('h3', 'Approve Gate key'), trustInput, trustButton, trustStatus);
+    const trustSection = node('section'); trustSection.append(node('h3', 'Approve Gate key'), trustInput, trustButton, trustAvailability, trustStatus);
     const resetButton = /** @type {HTMLButtonElement} */ (node('button', 'Reset PDE installation', {type:'button'}));
+    resetButton.disabled = true;
+    const resetAvailability = node('p', 'Desk initialization has not completed.', {id:'pde-reset-availability', role:'status'});
+    resetButton.setAttribute('aria-describedby', 'pde-reset-availability');
     const resetStatus = node('p', '', {role:'status'});
-    settings.append(installationDetails, policy, gates, attachments, trustSection, resetButton, resetStatus);
+    settings.append(installationDetails, policy, gates, attachments, trustSection, resetButton, resetAvailability, resetStatus);
 
     trustButton.addEventListener('click', async() => {
         try {
@@ -105,11 +111,13 @@ export function mountPdePages(options) {
     });
     resetButton.addEventListener('click', async() => {
         resetButton.disabled = true;
-        resetStatus.textContent = 'Resetting PDE installation…';
+        resetStatus.textContent = 'Closing this Desk installation…';
         try {
-            const result=await capabilities.resetDeskInstallation();
+            const result=await capabilities.resetDeskInstallation({onBlocked:() => {
+                resetStatus.textContent = 'PDE reset is waiting for another tab or Office window using this Desk. Close it to continue.';
+            }});
             if(result?.status==='cancelled') {
-                resetStatus.textContent='PDE installation reset cancelled.';
+                resetStatus.textContent='PDE installation reset cancelled. No data was changed.';
                 resetButton.disabled=false;
                 return;
             }
@@ -120,23 +128,73 @@ export function mountPdePages(options) {
     });
 
     const monitor = views.get('/pde/monitor');
-    const monitorStatus = status(monitor, 'Loading local diagnostics…');
-    const diagnostics = node('div'); monitor.append(diagnostics);
+    const monitorStatus = status(monitor, 'Reading the active Desk Runtime…');
+    const monitorRefresh = /** @type {HTMLButtonElement} */ (node('button', 'Refresh Monitor', {type:'button'}));
+    const monitorDetails = node('details');
+    const monitorDetailsSummary = node('summary', 'Inspect saved relationships and technical details');
+    const monitorRelationships = node('p');
+    const monitorInvocations = node('p');
+    monitorDetails.append(monitorDetailsSummary, monitorRelationships, monitorInvocations);
+    const monitorTechnical = node('details');
+    const monitorTechnicalSummary = node('summary', 'Inspect identifiers, Operation catalog and observation source');
+    const monitorTechnicalText = node('pre');
+    monitorTechnical.append(monitorTechnicalSummary, monitorTechnicalText);
+    monitorDetails.append(monitorTechnical);
+    monitor.append(monitorRefresh, monitorDetails);
+    const diagnosticsStatus = node('p', 'Loading local diagnostics…', {'data-pde-status':'', role:'status', 'aria-live':'polite'});
+    const diagnostics = node('div'); monitor.append(diagnosticsStatus, diagnostics);
     let diagnosticsView;
     /** @returns {Promise<void>} */
     const refreshDiagnostics = async() => {
         try {
             diagnosticsView ??= capabilities.mountDiagnostics({container:diagnostics, document});
             const result = await diagnosticsView.refresh();
-            monitorStatus.textContent = result.status === 'available' || result.status === 'empty'
+            diagnosticsStatus.textContent = result.status === 'available' || result.status === 'empty'
                 ? `${result.count} local diagnostic records observed.` : 'Local diagnostics are unavailable.';
-        } catch {monitorStatus.textContent = 'Local diagnostics are unavailable.';}
+        } catch {diagnosticsStatus.textContent = 'Local diagnostics are unavailable.';}
+    };
+    /** @returns {Promise<void>} */
+    const refreshMonitor = async() => {
+        let snapshot;
+        try {snapshot = await capabilities.readLocalInstallation();}
+        catch {snapshot = null;}
+        const runtimeStates = {
+            initializing:'Desk Runtime is initializing in this document.',
+            available:'Desk Runtime is available in this Runtime Owner document. This confirms local readiness only; it does not prove an active Office or Gate connection.',
+            'initialization-failed':'Desk Runtime initialization failed. Reload this page to retry; a second Runtime was not started.',
+            'another-runtime-owner':'Another document owns the Desk Runtime. This document cannot inspect that owner’s local state; return to it to review Monitor information.',
+            unavailable:'The local summary is unavailable. Refresh to try reading it again.',
+        };
+        const runtimeStatus = snapshot?.status;
+        monitorStatus.textContent = Object.hasOwn(runtimeStates, runtimeStatus)
+            ? runtimeStates[/** @type {keyof typeof runtimeStates} */ (runtimeStatus)]
+            : 'The local summary status is unavailable.';
+        monitorRelationships.textContent = 'Saved relationship details are unavailable in this document.';
+        monitorInvocations.textContent = 'Invocation history is unavailable here. Missing history does not establish that no Operation ran.';
+        monitorTechnicalText.textContent = 'Technical details are unavailable.';
+        if(snapshot?.source) monitorStatus.textContent += ` Summary source: ${snapshot.source}.`;
+        if(snapshot?.observedAt) monitorStatus.textContent += ` Local summary read at: ${snapshot.observedAt}.`;
+        if(snapshot?.status === 'available') {
+            const attachments=snapshot.attachments ?? [], trustedGates=snapshot.trustedGates ?? [];
+            monitorRelationships.textContent = `${attachments.length} Office attachment record${attachments.length===1?'':'s'} and ${trustedGates.length} Gate trust record${trustedGates.length===1?'':'s'} saved locally. Saved records do not confirm live connectivity or Consumer authorization.`;
+            monitorTechnicalText.textContent = JSON.stringify({installation:snapshot.installation, attachments,
+                trustedGates, policies:snapshot.policies, operations:snapshot.operations,
+                observations:snapshot.observations, source:snapshot.source, observedAt:snapshot.observedAt}, null, 2);
+        }
+        await refreshDiagnostics();
     };
     /** @returns {Promise<void>} */
     const refreshSettings = async() => {
         let snapshot;
         try {snapshot = await capabilities.readLocalInstallation();}
         catch {snapshot = null;}
+        const availability = capabilities.getAdminAvailability();
+        trustButton.disabled = !availability.trust.available;
+        trustAvailability.textContent = availability.trust.reason;
+        trustAvailability.hidden = availability.trust.available;
+        resetButton.disabled = !availability.policy.available;
+        resetAvailability.textContent = availability.policy.reason;
+        resetAvailability.hidden = availability.policy.available;
         gates.replaceChildren(node('h3', 'Trusted Gate identities'));
         attachments.replaceChildren(node('h3', 'Office relationships'));
         installationDetails.replaceChildren();
@@ -149,23 +207,29 @@ export function mountPdePages(options) {
                 installationDetails.append(node('dt', 'Public identity key'), node('dd', snapshot.installation.publicKey.x));
             for (const gate of snapshot.trustedGates ?? []) {
                 const row = node('p', `${gate.origin || 'Gate'} · ${gate.fingerprint || gate.id}`);
+                const key = node('details');
+                key.append(node('summary', 'Inspect Gate public key'), node('pre', JSON.stringify(gate.publicKey, null, 2) ?? 'Public key unavailable.'));
                 const remove = /** @type {HTMLButtonElement} */ (node('button', 'Remove trust', {type:'button'}));
+                remove.disabled = !availability.trust.available;
                 remove.addEventListener('click', async() => {
                     remove.disabled = true;
                     try {await capabilities.removeGateTrust({gate:gate.id}); await refreshSettings();}
                     catch {remove.disabled = false; settingsStatus.textContent = 'Gate trust removal failed or is unconfirmed.';}
                 });
-                row.append(' ', remove); gates.append(row);
+                row.append(' ', key, ' ', remove); gates.append(row);
             }
             for (const attachment of snapshot.attachments ?? []) {
                 const row = node('p', `${attachment.label || attachment.office} · ${attachment.origin || 'origin unavailable'}`);
+                const key = node('details');
+                key.append(node('summary', 'Inspect Office public key'), node('pre', JSON.stringify(attachment.publicKey, null, 2) ?? 'Public key unavailable.'));
                 const remove = /** @type {HTMLButtonElement} */ (node('button', 'Remove relationship', {type:'button'}));
+                remove.disabled = !availability.policy.available;
                 remove.addEventListener('click', async() => {
                     remove.disabled = true;
                     try {await capabilities.removeOfficeAttachment(attachment); await refreshSettings();}
                     catch {remove.disabled = false; settingsStatus.textContent = 'Office relationship removal failed or is unconfirmed.';}
                 });
-                row.append(' ', remove); attachments.append(row);
+                row.append(' ', key, ' ', remove); attachments.append(row);
             }
         }
         if (!policyMounted) {
@@ -183,7 +247,7 @@ export function mountPdePages(options) {
         if (route === '/pde/dashboard') void refreshDashboard();
         if (route === '/pde/connect') void refreshConnect();
         if (route === '/pde/settings') void refreshSettings();
-        if (route === '/pde/monitor') void refreshDiagnostics();
+        if (route === '/pde/monitor') void refreshMonitor();
     };
     /** @returns {Promise<void>} */
     async function refreshDashboard() {
@@ -224,6 +288,7 @@ export function mountPdePages(options) {
         } catch {connectRelationships.append(node('li', 'Office relationship details are unavailable from the active Desk Runtime Owner.'));}
     }
     const ready = Promise.all([refreshDashboard(), refreshConnect()]);
+    monitorRefresh.addEventListener('click', refreshMonitor);
     return Object.freeze({render, ready, refreshDashboard, refreshConnect, refreshSettings, refreshDiagnostics});
 }
 
