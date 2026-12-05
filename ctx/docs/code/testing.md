@@ -2,11 +2,13 @@
 
 - Path: `ctx/docs/code/testing.md`
 - Template Version: `20261104`
-- Changed: `20261126`
+- Changed: `20261205`
 
 Focused attachment checks exercise fresh proofs, key pins, tuple and relationship revisions. Paired Office/Desk tests cover bootstrap source, origin, request correlation and candidate UUID, automatic Add and separate no-write offline reconnect. Verify hidden execution with failed UI initialization and originating-iframe routing. Browser smoke covers standalone routes and selector; simulated browser wrappers do not establish deployed key custody or lifecycle.
 
 `test/integration/readiness.test.mjs` covers the three readiness signals and single handoff; `capabilities.test.mjs` exercises bounded capability and context restrictions. `test/unit/Assets.test.mjs` checks the closed asset inventory, including absence of Echo-specific assets. HTTP delivery and Resource composition are exercised by Echo's integration tests against installed dependencies. These focused tests do not establish browser or LIVE acceptance.
+
+`test/integration/resource-composition.test.mjs` verifies that stateless applications may omit the optional document Resource lifecycle hook, malformed hooks fail composition validation, and Desk starts a valid hook before connecting the PDE Runtime or returning from embedded execution. The Resource hook remains nonblocking for PDE readiness.
 
 `test/Runtime.mjs` is the shared Node.js DI test composition helper. `test/integration/application.test.mjs`, `browser-di.test.mjs` and `development.test.mjs` use its discovered namespace mappings to resolve installed package components, without sibling checkout paths. `test/unit/Assets.test.mjs` checks that the owner-broker client and SharedWorker are in the closed public asset inventory. Follow the [canonical TeqFW test composition convention](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/teqfw.md#testing-and-evolution). Browser runtime mappings are independently configured through served module URLs; these Node.js DI composition tests alone do not establish browser URL-resolution correctness.
 

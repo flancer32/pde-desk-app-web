@@ -70,6 +70,12 @@ function reportInitializationFailure(stage, error) {
     try {if(error instanceof Error&&['Error','TypeError','RangeError','DOMException'].includes(error.name))name=error.name;} catch {}
     try {diagnosticLog.error('Browser initialization failed',{stage:'document.runtime',outcome:'failed',errorName:name});} catch {}
 }
+/** @param {unknown} error */
+function reportResourceLifecycleFailure(error) {
+    let name='Error';
+    try {if(error instanceof Error&&['Error','TypeError','RangeError','DOMException'].includes(error.name))name=error.name;} catch {}
+    try {diagnosticLog.error('Resource document lifecycle failed',{stage:'document.resource',outcome:'failed',errorName:name});} catch {}
+}
 
 async function startDesk() {
     const standalone=window.parent===window;
@@ -101,6 +107,11 @@ async function startDesk() {
         reportInitializationFailure(startupStage, error);
         window.__pdeDeskFail?.('composition');
         return;
+    }
+    if(resourceApplication.resourceLifecycle){
+        void lifecycle.acquire(()=>resourceApplication.resourceLifecycle.start({view:standalone?'standalone':'embedded',logger:diagnosticLogger}))
+            .then(()=>diagnosticLog.info('Desk document Resource lifecycle started',{stage:'document.resource',outcome:'started',view:standalone?'standalone':'embedded'}))
+            .catch(reportResourceLifecycleFailure);
     }
     startupStage = 'connecting to Desk SharedWorker Runtime';
     try {

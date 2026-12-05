@@ -5,6 +5,8 @@ export function validateResourceComposition(application,{presentationRequired=tr
     if (application.missingResourceComposition === true)
         throw Error('Missing Resource composition: provide /own/application.mjs.');
     const {adapters, defaultExposition, presentation} = application;
+    if (application.resourceLifecycle !== undefined && typeof application.resourceLifecycle?.start !== 'function')
+        throw Error('Resource document lifecycle must provide start().');
     if (!Array.isArray(adapters) || !Array.isArray(defaultExposition) || presentationRequired&&typeof presentation?.mount !== 'function')
         throw Error(presentationRequired?'Resource composition must provide adapters, Default Exposition and presentation.mount.':
             'Resource execution composition must provide adapters and Default Exposition.');

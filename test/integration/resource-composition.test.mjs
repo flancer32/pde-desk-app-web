@@ -25,6 +25,21 @@ test('execution Resource composition does not require or mount presentation',()=
     assert.throws(()=>validateResourceComposition(executionResource,{presentationRequired:true}),/presentation\.mount/);
 });
 
+test('optional Resource document lifecycle accepts stateless applications and validates hooks',()=>{
+    assert.equal(validateResourceComposition(emptyResource,{presentationRequired:false}),true);
+    assert.equal(validateResourceComposition({...emptyResource,resourceLifecycle:{start(){return {close(){}}}}},{presentationRequired:false}),true);
+    assert.throws(()=>validateResourceComposition({...emptyResource,resourceLifecycle:{}},{presentationRequired:false}),/document lifecycle/);
+});
+
+test('Desk starts the optional Resource lifecycle before PDE Runtime connection and embedded return',async()=>{
+    const source=await fs.readFile(new URL('../../web/desk.mjs',import.meta.url),'utf8');
+    const startup=source.slice(source.indexOf('async function startDesk()'));
+    const hook=startup.indexOf('resourceLifecycle.start('),runtime=startup.indexOf('deskComponents.connectRuntime('),embeddedReturn=startup.indexOf('if(!standalone)');
+    assert.ok(hook>=0&&runtime>=0&&embeddedReturn>=0);
+    assert.ok(hook<runtime&&hook<embeddedReturn);
+    assert.match(startup,/lifecycle\.acquire\(\(\)=>resourceApplication\.resourceLifecycle\.start/);
+});
+
 test('Desk installs bootstrap before initialization and responds as soon as Core identity is available', async() => {
     const source = await fs.readFile(new URL('../../web/desk.mjs', import.meta.url), 'utf8');
     const startup = source.slice(source.indexOf('async function startDesk()'));
