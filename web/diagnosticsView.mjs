@@ -91,5 +91,5 @@ function defaultDownload(document) {
 
 /** @param {string} value @returns {string} */
 function escapeIdentifier(value) {
-    return Array.from(value,char=>/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(char)?`\\u{${char.codePointAt(0).toString(16).toUpperCase()}}`:char).join('');
+    return Array.from(value,char=>/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(char)?`\\u{${(char.codePointAt(0)??0).toString(16).toUpperCase()}}`:char).join('');
 }

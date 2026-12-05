@@ -54,6 +54,7 @@ test('Desk administration can manually remove a stale local Consumer relationshi
     const container=new Element('main');
     const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),operations,
         listPolicies:()=>records,confirmRemoval:()=>true,
+        savePolicy:async()=>({status:'cancelled'}),
         removePolicy:async context=>{removed=context;records=[];}});
     await editor.ready;
     const button=descendants(container).find(item=>item.tag==='button'&&item.textContent==='Remove local Consumer relationship');
@@ -109,7 +110,7 @@ test('Policy choices and saved Operations use readable labels with technical ide
     }
     const currentPolicy = tree.find(item => item.attributes.role === 'status');
     assert.match(text(container), /Saved: 1 of 2 allowed/);
-    assert.match(text(provenance), /Gate Account.*unavailable/);
+    assert.match(text(provenance ?? new Element('#missing-provenance')), /Gate Account.*unavailable/);
     const operationLabels = tree.filter(item => item.tag === 'label').map(text);
     assert.ok(operationLabels.some(label => /Read/.test(label)));
     assert.doesNotMatch(operationLabels.join(' '), /(?:^|\s)(?:read|send):/);

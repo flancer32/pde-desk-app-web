@@ -16,7 +16,7 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
     const log = logger?.forSource('Pde_Desk_Web_Attachment') ?? Object.freeze({info() {},error() {}});
     const bindings = new Map(), attempts = new Map();
     let closed = false, generation = 0, offlineReconnectRejectedDiagnosticCount=0;
-    /** @param {string} stage @param {string} outcome @param {Record<string,unknown>} details */
+    /** @param {string} stage @param {string} outcome @param {Record<string,unknown>} details @param {MessageEvent} [event] */
     const offlineReconnectDiagnostic=(stage,outcome,details,event)=>{
         if(outcome==='refused'){
             if(offlineReconnectRejectedDiagnosticCount>=32)return;
@@ -158,8 +158,8 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
             current.officePublicJwk&&!sameKey(current.officePublicJwk,m.publicJwk))) throw Error('Attachment changed during proof');
         if (!current && prior) throw Error('Attachment removed during proof');
         const beforeTrust=desk.snapshot(),attachmentHistory=beforeTrust.attachmentHistory?.filter((/** @type {any} */ record)=>record.office===m.office)
-            .sort((a,b)=>b.generation-a.generation)[0],gateHistory=beforeTrust.gateHistory?.filter((/** @type {any} */ record)=>record.gate===candidate.gateId && record.origin===candidate.origin)
-            .sort((a,b)=>b.generation-a.generation)[0],gateRecordKnown=beforeTrust.gates.some((/** @type {any} */ record)=>record.gate===candidate.gateId),
+            .sort((/** @type {any} */ a,/** @type {any} */ b)=>b.generation-a.generation)[0],gateHistory=beforeTrust.gateHistory?.filter((/** @type {any} */ record)=>record.gate===candidate.gateId && record.origin===candidate.origin)
+            .sort((/** @type {any} */ a,/** @type {any} */ b)=>b.generation-a.generation)[0],gateRecordKnown=beforeTrust.gates.some((/** @type {any} */ record)=>record.gate===candidate.gateId),
             gateHistoryKnown=beforeTrust.gateHistory?.some((/** @type {any} */ record)=>record.gate===candidate.gateId || record.origin===candidate.origin),gateWasTrusted=beforeTrust.gates.some((/** @type {any} */ record)=>record.gate===candidate.gateId &&
             sameKey(record.publicJwk,candidate.publicJwk)) && beforeTrust.gateOrigins?.some((/** @type {any} */ record)=>record.origin===candidate.origin &&
             record.gate===candidate.gateId);
@@ -169,11 +169,11 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
         // committed for this attachment attempt.
         const gateStateSignature = (/** @type {any} */ state) => JSON.stringify({
             gates:(state.gates??[]).filter((/** @type {any} */ record)=>record.gate===candidate.gateId)
-                .map((/** @type {any} */ record)=>({gate:record.gate,publicJwk:record.publicJwk})).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),
+                .map((/** @type {any} */ record)=>({gate:record.gate,publicJwk:record.publicJwk})).sort((/** @type {any} */ a,/** @type {any} */ b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),
             gateOrigins:(state.gateOrigins??[]).filter((/** @type {any} */ record)=>record.gate===candidate.gateId || record.origin===candidate.origin)
-                .map((/** @type {any} */ record)=>({gate:record.gate,origin:record.origin})).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),
+                .map((/** @type {any} */ record)=>({gate:record.gate,origin:record.origin})).sort((/** @type {any} */ a,/** @type {any} */ b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),
             gateHistory:(state.gateHistory??[]).filter((/** @type {any} */ record)=>record.gate===candidate.gateId || record.origin===candidate.origin)
-                .map((/** @type {any} */ record)=>({gate:record.gate,origin:record.origin,generation:record.generation,state:record.state})).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))
+                .map((/** @type {any} */ record)=>({gate:record.gate,origin:record.origin,generation:record.generation,state:record.state})).sort((/** @type {any} */ a,/** @type {any} */ b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))
         });
         const beforeGateState=gateStateSignature(beforeTrust);
         const gateIsTrusted = (/** @type {any} */ state) => (state.gates??[]).some((/** @type {any} */ record)=>record.gate===candidate.gateId &&
@@ -256,7 +256,7 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
         const refuse=()=>{for(const transferred of event.ports??[])try{transferred.close();}catch{}};
         const ownOrigin=windowObject.location?.origin;
         let parsedOwnOrigin;
-        const reportRefusal=reason=>{offlineReconnectDiagnostic('request','refused',{origin:event.origin,reason},event);refuse();};
+        /** @param {string} reason */ const reportRefusal=reason=>{offlineReconnectDiagnostic('request','refused',{origin:event.origin,reason},event);refuse();};
         try {parsedOwnOrigin=new URL(ownOrigin);} catch {reportRefusal('invalid-desk-origin');return;}
         if(closed){reportRefusal('runtime-closed');return;}
         if(event.source!==windowObject.parent){reportRefusal('wrong-parent-window');return;}

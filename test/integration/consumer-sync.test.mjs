@@ -4,7 +4,7 @@ import {createContainer, createWire} from '../Runtime.mjs';
 const container=createContainer();
 const installOfficeBridgeModule = await container.get('Pde_Desk_Web_Browser_attachment__installOfficeBridge');
 const verifyDeskTrust = await container.get('Pde_Desk_Web_Browser_gateTrust__verifyGateDeskTrustEvidence');
-const installOfficeBridge = options => installOfficeBridgeModule({...options,verifyGateDeskTrustEvidence:verifyDeskTrust});
+const installOfficeBridge = (/** @type {any} */ options) => installOfficeBridgeModule({...options,verifyGateDeskTrustEvidence:verifyDeskTrust});
 
 /** @param {()=>boolean} predicate */
 const waitFor = async predicate => {
@@ -98,7 +98,7 @@ test('authenticated host relays on-demand Discovery, Invocation and scoped delet
         const firstDiscovery = await send('discovery.request', firstConsumer, {deskId:deskIdentity.deskId});
         const discoveryResult = await signedFromDesk('discovery.result');
         assert.equal(discoveryResult.body.ok, true);
-        assert.deepEqual(discoveryResult.body.operations.map(item => item.code), ['read']);
+        assert.deepEqual((/** @type {any[]} */ (discoveryResult.body.operations)).map(item => item.code), ['read']);
         assert.equal(discoveryResult.replyTo, wire.inspect(firstDiscovery.signed).id);
         const correlatedReply = sent.find(value => value.id === firstDiscovery.id);
         assert.equal(typeof correlatedReply?.content, 'string', 'the signed result reuses the incoming transport correlation');

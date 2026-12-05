@@ -7,6 +7,7 @@ const resolveOfficeContext = await container.get('Pde_Desk_Web_Browser_officeCon
 
 const officeA='123e4567-e89b-42d3-a456-426614174000';
 const officeB='123e4567-e89b-42d3-a456-426614174001';
+/** @param {string} search */
 const reader=search=>createDashboardReader({resolveOfficeContext,getLifecycle:()=>({status:'available'}),search:()=>search,now:()=> 'now',
     getApplication:()=>({desk:{deskId:'333e4567-e89b-42d3-a456-426614174000',publicJwk:{kty:'OKP',crv:'Ed25519',x:'desk-key'},snapshot:()=>({
         attachments:[{office:officeA,desk:'echo',label:'Echo',origin:'https://echo.example',officePublicJwk:{kty:'OKP',crv:'Ed25519',x:'a'}},
@@ -22,7 +23,7 @@ test('Office URL selection filters only the local relationship and Policy projec
     assert.equal(snapshot.status,'available');
     assert.equal(snapshot.scope,'office');
     assert.equal(snapshot.office,officeB);
-    assert.deepEqual(snapshot.attachments.map(item=>item.office),[officeB]);
+    assert.deepEqual((/** @type {any[]} */ (snapshot.attachments)).map(item=>item.office),[officeB]);
     assert.deepEqual(snapshot.policies,{activeEntries:1,removedEntries:0,configuredOperationAssignments:1});
 });
 

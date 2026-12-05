@@ -1,3 +1,4 @@
+/// <reference path="./web/browser-modules.d.ts" />
 import '@flancer32/pde-desk-api';
 declare global {
     interface Window {
@@ -5,14 +6,16 @@ declare global {
         __pdeDeskFail?:(kind:string)=>void;
         __pdeDeskOwner?:(state:'verified'|'disconnected',runtimeId?:string)=>void;
     }
+    interface Pde_Desk_Web_ProductionHost {startProduction(options:{document?:Uint8Array|string;resourceCsp?:DeskWebResourceCsp;resourceRoutes?:ReadonlyArray<string>;logPolicyRules?:Record<string,string>;[key:string]:any}):Promise<any>;}
+    interface Pde_Desk_Web_DevelopmentHost {startDevelopment(options:{document?:Uint8Array|string;resourceCsp?:DeskWebResourceCsp;resourceRoutes?:ReadonlyArray<string>;logPolicyRules?:Record<string,string>;[key:string]:any}):Promise<any>;}
 }
 export interface DeskWebAssets {
     assetUrls(): Map<string,URL>;
     deliveryAssets(applicationAssets?:Map<string,URL>):Promise<Map<string,{body:Uint8Array|string;type?:string}>>;
     staticSources(sourceFactory:{create(data:object):unknown}):unknown[];
 }
-export interface DeskWebProductionHost {startProduction(options:{document:Uint8Array|string;resourceCsp?:DeskWebResourceCsp;resourceRoutes?:ReadonlyArray<string>;logPolicyRules?:Record<string,string>;[key:string]:any}):Promise<any>;}
-export interface DeskWebDevelopmentHost {startDevelopment(options:{document:Uint8Array|string;resourceCsp?:DeskWebResourceCsp;resourceRoutes?:ReadonlyArray<string>;logPolicyRules?:Record<string,string>;[key:string]:any}):Promise<any>;}
+export interface DeskWebProductionHost extends Pde_Desk_Web_ProductionHost {}
+export interface DeskWebDevelopmentHost extends Pde_Desk_Web_DevelopmentHost {}
 export interface DeskWebResourceCsp {
     wasmUnsafeEval?:boolean;
     connectWebSocketOrigins?:ReadonlyArray<string>;

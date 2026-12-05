@@ -4,7 +4,7 @@ import {deleteInstallation,openInstallation} from '../../web/storage.mjs';
 import {createWire} from '../Runtime.mjs';
 
 function indexedDbWithPersistentRecord() {
-    let record;
+    /** @type {any} */ let record;
     let failNextWrite=false;
     const database = {
         createObjectStore() {},
@@ -22,11 +22,11 @@ function indexedDbWithPersistentRecord() {
                 if(writeRequested) record=pendingRecord;
                 transaction.oncomplete?.();
             };
-            const transaction = {
+            const transaction = /** @type {any} */ ({
                 objectStore() {
                     return {
                         get() {
-                            const request = {};
+                            const request = /** @type {any} */ ({});
                             queueMicrotask(() => {
                                 request.result = record;
                                 request.onsuccess?.();
@@ -34,24 +34,24 @@ function indexedDbWithPersistentRecord() {
                             });
                             return request;
                         },
-                        add(value) {pendingRecord=value;writeRequested=true;queueMicrotask(finish);},
-                        put(value) {pendingRecord=value;writeRequested=true;queueMicrotask(finish);},
+                        add(/** @type {any} */ value) {pendingRecord=value;writeRequested=true;queueMicrotask(finish);},
+                        put(/** @type {any} */ value) {pendingRecord=value;writeRequested=true;queueMicrotask(finish);},
                     };
                 },
                 abort() {aborted=true;queueMicrotask(finish);},
-            };
+            });
             return transaction;
         },
     };
     const indexedDB={open() {
-        const request = {result:database};
+        const request = /** @type {any} */ ({result:database});
         queueMicrotask(() => {
             if (record === undefined) request.onupgradeneeded?.();
             request.onsuccess?.();
         });
         return request;
     }};
-    return {indexedDB,seed(value) {record=value;},failNextWrite() {failNextWrite=true;}};
+    return {indexedDB,seed(/** @type {any} */ value) {record=value;},failNextWrite() {failNextWrite=true;}};
 }
 
 test('new installations are marked complete and ordinary relaunch preserves v5 history', async() => {
@@ -104,16 +104,16 @@ test('failed installation state write leaves the last committed state intact', a
 });
 
 test('clean installation deletes only the PDE database and waits for blocked connections', async() => {
-    const deleted=[];
-    const indexedDB={deleteDatabase(name) {
+    /** @type {any[]} */ const deleted=[];
+    const indexedDB={deleteDatabase(/** @type {string} */ name) {
         deleted.push(name);
-        const request={};
+        const request=/** @type {any} */ ({});
         queueMicrotask(() => {request.onblocked?.(); request.onsuccess?.();});
         return request;
     }};
     let blockedCount=0;
     const blocked=()=>{blockedCount++;};
-    await deleteInstallation({indexedDB, onBlocked:blocked});
+    await deleteInstallation({indexedDB:/** @type {any} */ (indexedDB), onBlocked:blocked});
     assert.deepEqual(deleted,['pde-desk','pde-desk-v3']);
     assert.equal(blockedCount,2);
 });

@@ -3,37 +3,41 @@ import assert from 'node:assert/strict';
 import {createContainer} from '../Runtime.mjs';
 const deskComponents=await createContainer().get('Pde_Desk_Web_Browser_deskComponents__createDeskComponents$');
 
-function fixture({embedded = false, attached = false, selectedOffice = null} = {}) {
+/** @param {{embedded?:boolean;attached?:boolean;selectedOffice?:string|null}} [options] @returns {any} */
+function fixture(options = {}) {
+    const {embedded = false, attached = false, selectedOffice = null}=options;
     /** @type {any} */ const calls = {gate:[], removedGates:[], detachedOffices:[], policies:[], policyReads:0, reset:0, settings:null, confirmations:[]};
     const officeId=selectedOffice??'office-id';
     let lifecycle = {status:'available'};
     let confirmation = true;
     const windowObject = /** @type {any} */ ({parent:null, crypto:{subtle:{digest:async() => new Uint8Array(32)}},
-        indexedDB:{deleteDatabase:name => {calls.resetDatabase=name; const request={}; queueMicrotask(() => request.onsuccess()); return request;}},
-        location:{reload:() => {calls.reload=true;},search:selectedOffice?`?office=${selectedOffice}`:''}, confirm:message => {calls.confirmations.push(message); return confirmation;}});
+        indexedDB:{deleteDatabase:(/** @type {string} */ name) => {calls.resetDatabase=name; const request=/** @type {any} */ ({}); queueMicrotask(() => request.onsuccess()); return request;}},
+        location:{reload:() => {calls.reload=true;},search:selectedOffice?`?office=${selectedOffice}`:''}, confirm:(/** @type {string} */ message) => {calls.confirmations.push(message); return confirmation;}});
     windowObject.parent = embedded ? {} : windowObject;
     const desk = {deskId:'desk-id', publicJwk:{kty:'OKP', crv:'Ed25519', x:'public'},
         snapshot:() => ({attachments:attached ? [{office:officeId,desk:'route',label:'Office',relationshipRevision:1},
             {office:'other-office',desk:'other',label:'Other',relationshipRevision:2}] : [], gates:[{gate:'gate-id',publicJwk:{kty:'OKP',crv:'Ed25519',x:'gate-public'}}], gateOrigins:[], consumers:[]}),
-        trustGate:async key => {calls.gate.push(key); return 'gate-id';},
-        removeGate:async gate=>{calls.removedGates.push(gate);},
-        detach:async office=>{calls.detachedOffices.push(office);},
+        trustGate:async (/** @type {any} */ key) => {calls.gate.push(key); return 'gate-id';},
+        removeGate:async (/** @type {any} */ gate)=>{calls.removedGates.push(gate);},
+        detach:async (/** @type {any} */ office)=>{calls.detachedOffices.push(office);},
         listConsumerPolicies:() => {calls.policyReads++; return [{context:{deskId:'desk-id',gate:'gate-id',account:'account-id',
             consumer:'consumer-id',office:'office-id',desk:'desk'},officeLabel:'Office',
         gateOAuthStatus:'unknown',policy:['call']}];},
-        updateConsumerPolicy:async(context, expected, codes) => {calls.policies.push({context,expected,codes});}};
+        updateConsumerPolicy:async (/** @type {any} */ context,/** @type {any} */ expected,/** @type {any} */ codes) => {calls.policies.push({context,expected,codes});}};
     const state = {mounted:false, mounting:false};
     const policyContext = {deskId:'desk-id',gate:'gate-id',account:'account-id',consumer:'consumer-id',office:'office-id',desk:'desk'};
-    const presentation = {settings:input => {calls.settings = input; input.container.append(input.document.createElement('form'));}};
+    const presentation = {settings:(/** @type {any} */ input) => {calls.settings = input; input.container.append(input.document.createElement('form'));}};
     const application = {desk:{...desk,readDiagnostics:async()=>({status:'available',scope:'effective-sharedworker-partition',retentionMs:259200000,
-        maxRecords:500,records:[]})}, async resetDeskInstallation({onBlocked}) {
+        maxRecords:500,records:[]})}, async resetDeskInstallation(/** @type {{onBlocked?:()=>void}} */ options) {
+        const {onBlocked}=options;
         calls.closed=true;calls.resetDatabase='pde-desk';onBlocked?.();
     }};
     const capabilities = deskComponents.createCapabilities({getLifecycle:() => lifecycle, getApplication:() => application,
         getAdapters:() => [{operations:[{code:'call', definition:{document:{description:'Call', inputSchema:{type:'object'}}}}]}],
         windowObject,
         presentation, getPresentation:() => ({settingsReady() {calls.settingsReady = true;}}), settingsState:state});
-    return {capabilities,calls,windowObject,policyContext,setConfirmation:value => {confirmation = value;},setLifecycle:value => {lifecycle = value;}};
+    return {capabilities,calls,windowObject,policyContext,setConfirmation:(/** @type {boolean} */ value) => {confirmation = value;},
+        setLifecycle:(/** @type {any} */ value) => {lifecycle = value;}};
 }
 
 test('Resource receives only the bounded infrastructure capability surface', async() => {
@@ -76,17 +80,24 @@ test('Resource receives only the bounded infrastructure capability surface', asy
     assert.equal(calls.closed, true);
     assert.equal(calls.reload, true);
     assert.match(calls.confirmations.at(-1), /Telegram account settings and session are stored separately/);
-    const container = {children:[], replaceChildren(...children) {this.children = children;}, append(child) {this.children.push(child);}};
-    const document = {createElement:tag => ({tag})};
+    /** @type {any[]} */ const children=[];
+    /** @type {(...items:any[])=>void} */ const replaceChildren=(...childrenToReplace)=>{container.children=childrenToReplace;};
+    const container = {children,replaceChildren,append:(/** @type {any} */ child) => {children.push(child);}};
+    const document = {createElement:(/** @type {string} */ tag) => ({tag})};
     assert.equal(capabilities.mountResourceSettings({container, document}), 'mounted');
-    assert.deepEqual(calls.settings.operations.map(item => item.code), ['call']);
+    assert.deepEqual(calls.settings.operations.map((/** @type {any} */ item) => item.code), ['call']);
     assert.deepEqual(Object.keys(calls.settings).sort(), ['container','document','operations','observations'].sort());
 });
 
 test('diagnostic capability is standalone-only and turns a failed read into unavailable without affecting Desk state',async()=>{
     const {capabilities,setLifecycle}=fixture();
     assert.equal((await capabilities.readLocalDiagnostics()).status,'available');
-    /** @type {any} */ const element=()=>({children:[],setAttribute(){},append(...children){this.children.push(...children);},replaceChildren(...children){this.children=[...children];},addEventListener(){}});
+    /** @type {any} */ const element=()=>{
+        /** @type {any[]} */ const children=[];
+        /** @type {(...items:any[])=>void} */ const append=(...items)=>{children.push(...items);};
+        /** @type {(...items:any[])=>void} */ const replaceChildren=(...items)=>{children.splice(0,children.length,...items);};
+        return {children,setAttribute(){},append,replaceChildren,addEventListener(){}};
+    };
     const container=element();
     const mounted=capabilities.mountDiagnostics(/** @type {any} */ ({container,document:{createElement:element}}));
     await mounted.ready;

@@ -31,7 +31,7 @@ test('duplicate and malformed Office selectors are rejected explicitly',()=>{
 });
 
 test('the URL selector never creates a local attachment or authority record',()=>{
-    const empty=[];
+    /** @type {any[]} */ const empty=[];
     const result=resolveOfficeContext({search:`?office=${officeA}`,attachments:empty});
     assert.equal(result.status,'unavailable');
     assert.deepEqual(empty,[]);

@@ -11,8 +11,8 @@ async function fixture() {
     const gate=await wire.createIdentity(),attempt=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url'),
         nonce=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url'),now=Date.now(),
         identity={id:gate.id,publicJwk:{kty:'OKP',crv:'Ed25519',x:gate.publicJwk.x}},
-        proof={purpose:'desk-trust-v1',challengeId:crypto.randomUUID(),origin,gate:gate.id,account,officeId,deskId,attempt,nonce,
-            issuedAt:now,expiresAt:now+30000,publicJwk:identity.publicJwk};
+        proof=/** @type {any} */ ({purpose:'desk-trust-v1',challengeId:crypto.randomUUID(),origin,gate:gate.id,account,officeId,deskId,attempt,nonce,
+            issuedAt:now,expiresAt:now+30000,publicJwk:identity.publicJwk});
     const transcript=['pde.gate.desk-trust.v1',proof.challengeId,origin,proof.gate,account,officeId,deskId,attempt,nonce,
         proof.issuedAt,proof.expiresAt];
     proof.signature=Buffer.from(await crypto.subtle.sign('Ed25519',gate.privateKey,new TextEncoder().encode(JSON.stringify(transcript)))).toString('base64url');

@@ -10,10 +10,12 @@ export function createDeskComponents({createDeskCapabilities,createDashboardRead
     mountPolicyEditorView,mountDeskDiagnostics,renderResourceSettingsMount,resolveOfficeContext,
     connectDeskRuntime,setDiagnosticRelay,mountPdePages,createDeskRouter,logProvider}) {
     return Object.freeze({
+        /** @param {any} options */
         createCapabilities(options) {
             return createDeskCapabilities({createDashboardReader,getAdminAvailability,mountPolicyEditorView,
                 mountDeskDiagnostics,renderResourceSettingsMount,resolveOfficeContext,...options});
         },
+        /** @param {any} options */
         connectRuntime(options) {
             return connectDeskRuntime({setDiagnosticRelay,...options});
         },

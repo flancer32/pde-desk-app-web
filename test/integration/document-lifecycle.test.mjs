@@ -69,7 +69,7 @@ test('Desk readiness responder uses the supplied TeqFW logger and has no console
         failingWindow.parent=failingParent;
         /** @type {any[]} */ const failureRecords=[];
         const failingResponder=createDeskReadinessResponder({windowObject:failingWindow,trustedOfficeOrigins:['https://office.example'],
-            logger:{info:(_message, data)=>failureRecords.push(data)}});
+            logger:{info:(/** @type {any} */ _message,/** @type {any} */ data)=>failureRecords.push(data)}});
         failingWindow.dispatch('message',{source:failingParent,origin:'https://office.example',ports:[],data:{
             type:'pde.desk.readiness.request',v:1,request:Buffer.alloc(32,9).toString('base64url')}});
         failingResponder.runtimeReady();

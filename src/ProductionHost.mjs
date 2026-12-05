@@ -8,7 +8,7 @@
  * @param {any} deps.staticHandler
  * @param {any} deps.sourceFactory
  * @param {any} deps.csp
- * @returns {object} */
+ * @returns {Pde_Desk_Web_ProductionHost} */
 export default function ProductionHost({http,createHash,assetProvider,pipeline,staticHandler,sourceFactory,csp}) {
 /** @param {any} options @returns {Promise<any>} */
 async function startProduction(options = {}) {

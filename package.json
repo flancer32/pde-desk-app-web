@@ -48,12 +48,8 @@
     "@teqfw/web": "latest"
   },
   "devDependencies": {
-    "@flancer32/teq-tmpl": "^0.6.1",
-    "@teqfw/di": "latest",
     "@types/node": "latest",
     "acorn": "^8.14.0",
-    "mustache": "^4.2.0",
-    "nunjucks": "^3.2.4",
     "typescript": ">=5.9.3 <6.0.0"
   },
   "engines": {

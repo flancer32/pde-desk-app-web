@@ -3,24 +3,27 @@ import assert from 'node:assert/strict';
 import {createDeskRouter} from '../../web/router.mjs';
 
 function browser(pathname = '/',search='') {
-    const windowListeners = new Map(), documentListeners = new Map(), writes = [], failures = {push:false, replace:false};
+    const windowListeners = new Map(), documentListeners = new Map();
+    /** @type {any[]} */ const writes=[];
+    const failures = {push:false, replace:false};
     const location = {pathname, origin:'https://desk.example', search, hash:''};
     const history = {
-        pushState(_state, _title, path) {if (failures.push) throw Error('push failed'); writes.push(['push', path]); location.pathname = path;},
-        replaceState(_state, _title, path) {if (failures.replace) throw Error('replace failed'); writes.push(['replace', path]); location.pathname = path;},
+        pushState(/** @type {any} */ _state,/** @type {any} */ _title,/** @type {string} */ path) {if (failures.push) throw Error('push failed'); writes.push(['push', path]); location.pathname = path;},
+        replaceState(/** @type {any} */ _state,/** @type {any} */ _title,/** @type {string} */ path) {if (failures.replace) throw Error('replace failed'); writes.push(['replace', path]); location.pathname = path;},
     };
     return {writes, failures, location, windowObject:{location, history,
-        addEventListener:(name, callback) => windowListeners.set(name, callback),
-        removeEventListener:name => windowListeners.delete(name),
+        addEventListener:(/** @type {string} */ name,/** @type {any} */ callback) => windowListeners.set(name, callback),
+        removeEventListener:(/** @type {string} */ name) => windowListeners.delete(name),
         pop() {windowListeners.get('popstate')?.({});}},
-        documentObject:{addEventListener:(name, callback) => documentListeners.set(name, callback),
-            removeEventListener:name => documentListeners.delete(name),
-            click(event) {documentListeners.get('click')?.(event);}}};
+        documentObject:{addEventListener:(/** @type {string} */ name,/** @type {any} */ callback) => documentListeners.set(name, callback),
+            removeEventListener:(/** @type {string} */ name) => documentListeners.delete(name),
+            click(/** @type {any} */ event) {documentListeners.get('click')?.(event);}}};
 }
 
 test('standard routes share one History state for direct entry and local changes', async () => {
-    const env = browser('/pde/connect'), observations = [];
-    const router = createDeskRouter(/** @type {any} */ ({...env, changed:event => observations.push(event)}));
+    const env = browser('/pde/connect');
+    /** @type {any[]} */ const observations=[];
+    const router = createDeskRouter(/** @type {any} */ ({...env, changed:(/** @type {any} */ event) => observations.push(event)}));
     assert.deepEqual(router.start(), {route:'/pde/connect', revision:0});
     assert.deepEqual(await router.navigate('/pde/monitor'),
         {status:'applied', code:'ok', route:'/pde/monitor', revision:1});
@@ -37,9 +40,10 @@ test('standard routes share one History state for direct entry and local changes
 });
 
 test('failed history and rendering transitions preserve the committed route and revision', async () => {
-    const env = browser('/pde/connect'), rendered = [];
+    const env = browser('/pde/connect');
+    /** @type {any[]} */ const rendered=[];
     let failRender = false;
-    const router = createDeskRouter(/** @type {any} */ ({...env, changed:event => {
+    const router = createDeskRouter(/** @type {any} */ ({...env, changed:(/** @type {any} */ event) => {
         rendered.push(event.route);
         if (failRender && event.route === '/pde/dashboard') throw Error('render failed');
     }}));

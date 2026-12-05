@@ -6,7 +6,7 @@
  */
 
 /** Connect one document view to the origin and partition scoped PDE SharedWorker. */
-/** @param {{adapters:any[];defaultExposition?:string[];synchronizeDefaultExposition?:boolean;SharedWorkerCtor?:typeof SharedWorker;onState?:(state:any)=>void;logger?:any}} options */
+/** @param {{setDiagnosticRelay:(send:((event:MessageEvent)=>void)|null)=>void;adapters:any[];defaultExposition?:string[];synchronizeDefaultExposition?:boolean;SharedWorkerCtor?:typeof SharedWorker;onState?:(state:any)=>void;logger?:any}} options */
 export async function connectDeskRuntime({setDiagnosticRelay,adapters, defaultExposition = [], synchronizeDefaultExposition = false, SharedWorkerCtor = globalThis.SharedWorker, onState = () => {},logger}) {
     if (typeof SharedWorkerCtor !== 'function') throw Error('Desk SharedWorker is unavailable');
     const worker = new SharedWorkerCtor(new URL('./runtime-worker.mjs', import.meta.url),

@@ -14,6 +14,7 @@ import {createContainer} from './Runtime.mjs';
 
 const projectRoot=fileURLToPath(new URL('../',import.meta.url));
 const workspace=path.resolve(projectRoot,'..');
+/** @param {any} server */
 const listen=async(server)=>{server.listen({port:0,host:'127.0.0.1'});await new Promise(resolve=>server.once('listening',resolve));return server.address().port;};
 
 test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed invocation',{timeout:35000},async t=>{
@@ -25,7 +26,9 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         '-days','1','-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1'],{stdio:'ignore'});
     const tls={key:await readFile(keyFile),cert:await readFile(certFile)};
     const officeServer=createHttpsServer(tls),officePort=await listen(officeServer),officeOrigin=`https://127.0.0.1:${officePort}`;
-    let desk,deskProxy,chrome;
+    /** @type {any} */ let desk;
+    /** @type {any} */ let deskProxy;
+    /** @type {any} */ let chrome;
     t.after(async()=>{if(chrome&&chrome.exitCode===null&&chrome.signalCode===null)await new Promise(resolve=>{chrome.once('close',resolve);chrome.kill('SIGTERM');});
         officeServer.closeAllConnections();if(officeServer.listening)await new Promise(resolve=>officeServer.close(resolve));
         if(deskProxy){deskProxy.closeAllConnections();if(deskProxy.listening)await new Promise(resolve=>deskProxy.close(resolve));}
@@ -33,8 +36,9 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
     const deskPortServer=createHttpServer();const deskPort=await listen(deskPortServer);await new Promise(resolve=>deskPortServer.close(resolve));
     const deskHttpsPortServer=createHttpServer();const deskHttpsPort=await listen(deskHttpsPortServer);await new Promise(resolve=>deskHttpsPortServer.close(resolve));
     const deskOrigin=`https://127.0.0.1:${deskHttpsPort}`;
-    const roots={'@flancer32/pde-desk-app-web':`${projectRoot}`,'@flancer32/pde-desk-core':`${workspace}/pde-desk-core`,
+    /** @type {Record<string,string>} */ const roots={'@flancer32/pde-desk-app-web':`${projectRoot}`,'@flancer32/pde-desk-core':`${workspace}/pde-desk-core`,
         '@flancer32/pde-wire':`${workspace}/pde-wire`};
+    /** @param {string} name @param {string} [from] */
     const resolvePackage=(name,from)=>roots[name]?path.join(roots[name],'package.json'):findPackageJSON(name,from);
     const provider=Assets({readFile,path,fileURLToPath,findPackageJSON:resolvePackage});
     const container=createContainer();container.enableTestMode();container.register('Pde_Desk_Web_Assets$',provider);
@@ -52,11 +56,10 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
     ]));
     const echoApplication=assets.get('/own/application.mjs');
     const echoSource=echoApplication?.body.toString();
-    const mountSignature='export const presentation = {mount({document, container, capabilities, route:initialRoute, ready}) {';
+    const mountSignature='export const presentation = {mount:mountPresentation, settings';
     if(typeof echoSource!=='string'||!echoSource.includes(mountSignature))throw Error('Echo Resource mount hook was not found');
     assets.set('/own/application.mjs',{...echoApplication,body:Buffer.from(echoSource.replace(mountSignature,
-        'export const presentation = {mount(options) { if(window.parent!==window)throw Error("Embedded Resource presentation must not mount"); '+
-        'const {document,container,capabilities,route:initialRoute,ready}=options;'))});
+        'export const presentation = {mount(options) { if(window.parent!==window)throw Error("Embedded Resource presentation must not mount"); }, settings'))});
     let document=(await readFile(`${projectRoot}/tmpl/web/document.html`,'utf8')).replace(
         'window.__pdeDeskReady = view => {',
         `window.confirm=()=>true;if(localStorage.getItem('pde-desk-echo:textCase')===null)localStorage.setItem('pde-desk-echo:textCase','upper');`+
@@ -107,7 +110,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
     desk=await host.startDevelopment({host:'127.0.0.1',port:deskPort,assets,document:Buffer.from(document),trustedOfficeOrigins:[officeOrigin]});
     deskProxy=createHttpsServer(tls,(req,res)=>{
         const upstream=httpRequest({host:'127.0.0.1',port:deskPort,path:req.url,method:req.method,headers:{...req.headers,host:`127.0.0.1:${deskPort}`}},reply=>{
-            res.writeHead(reply.statusCode??502,reply.headers);reply.pipe(res);
+            res.writeHead(reply.statusCode??502,reply.headers??{});reply.pipe(res);
         });
         upstream.on('error',()=>{if(!res.headersSent)res.writeHead(502);res.end();});req.pipe(upstream);
     });

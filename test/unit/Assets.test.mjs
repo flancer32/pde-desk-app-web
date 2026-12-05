@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import Assets from '../../src/Assets.mjs';
 test('asset provider rejects unapproved Resource paths and serves approved ones', async()=>{
- const provider=Assets({readFile:async()=>Buffer.from('ok'),path,fileURLToPath,findPackageJSON:()=>'/package/package.json'});
+ /** @type {any} */ const provider=Assets(/** @type {any} */ ({readFile:async()=>Buffer.from('ok'),path,fileURLToPath,findPackageJSON:()=>'/package/package.json'}));
  await assert.rejects(provider.deliveryAssets(new Map([['/secret',new URL('file:///secret')]])),/Unsupported Resource asset/);
  const assets=await provider.deliveryAssets(new Map([['/own/resource/Test.mjs',new URL('file:///test')]]));
  assert.equal(assets.get('/own/resource/Test.mjs').body.toString(),'ok');
@@ -46,8 +46,8 @@ test('asset provider rejects unapproved Resource paths and serves approved ones'
 });
 
 test('Desk static source inventory contains assets only, without an HTML document source', async()=>{
- const provider=Assets({readFile:async()=>Buffer.from('ok'),path,fileURLToPath,findPackageJSON:()=>'/package/package.json'});
- const sourceFactory={create:options=>options};
- const standard=provider.staticSources(sourceFactory);
+ /** @type {any} */ const provider=Assets(/** @type {any} */ ({readFile:async()=>Buffer.from('ok'),path,fileURLToPath,findPackageJSON:()=>'/package/package.json'}));
+ const sourceFactory={create:(/** @type {any} */ options)=>options};
+ const standard=/** @type {any[]} */ (provider.staticSources(sourceFactory));
  assert.deepEqual(standard.map(source=>source.prefix),['/pde/desk/src/','/pde/desk/core/src/','/pde/desk/wire/src/','/pde/desk/log/','/pde/desk/di/']);
 });

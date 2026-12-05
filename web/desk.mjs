@@ -16,11 +16,14 @@ function writeDiagnostic(source,level,message,data) {
 }
 /** @param {string} source */
 function createDeferredSourceLogger(source) {
-    return Object.freeze({info:(message,data)=>writeDiagnostic(source,'info',message,data),
+    /** @type {{info:(message:string,data?:any)=>void;warn:(message:string,data?:any)=>void;error:(message:string,data?:any)=>void}} */
+    const logger={info:(message,data)=>writeDiagnostic(source,'info',message,data),
         warn:(message,data)=>writeDiagnostic(source,'warn',message,data),
-        error:(message,data)=>writeDiagnostic(source,'error',message,data)});
+        error:(message,data)=>writeDiagnostic(source,'error',message,data)};
+    return Object.freeze(logger);
 }
 const sourceLoggers=new Map();
+/** @type {{forSource:(source:string)=>{info:(message:string,data?:any)=>void;warn:(message:string,data?:any)=>void;error:(message:string,data?:any)=>void}}} */
 const diagnosticLogger=Object.freeze({forSource(source) {
     if(!sourceLoggers.has(source))sourceLoggers.set(source,createDeferredSourceLogger(source));
     return sourceLoggers.get(source);
@@ -117,7 +120,7 @@ async function startDesk() {
     try {
         if (lifecycle.retired) return;
         runtimeClient = await lifecycle.acquire(async() => {
-            const client=await deskComponents.connectRuntime({adapters,defaultExposition,synchronizeDefaultExposition,logger:diagnosticLog,onState:state=>{
+            const client=await deskComponents.connectRuntime({adapters,defaultExposition,synchronizeDefaultExposition,logger:diagnosticLog,onState:(/** @type {{status:string}} */ state)=>{
                 dashboardLifecycle={status:state.status==='available'?'available':state.status==='initializing'?'initializing':'unavailable'};
                 applicationPresentation?.refreshDashboard?.();
             }});

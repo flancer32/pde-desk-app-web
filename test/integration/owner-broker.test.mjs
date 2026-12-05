@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {connectOwnerBroker} from '../../web/owner-broker.mjs';
 
+/** @param {Record<string,any>} messages */
 function brokerWith(messages) {
     /** @type {any} */ let worker;
     class SharedWorkerMock {
@@ -9,16 +10,16 @@ function brokerWith(messages) {
         constructor(_url, _options) {
             worker = this;
             this.port = {
-                onmessage:null,
+                onmessage:/** @type {any} */ (null),
                 start() {}, close() {},
-                postMessage(message) {
+                postMessage(/** @type {any} */ message) {
                     const response = messages[message.type];
                     if (response) queueMicrotask(() => this.onmessage?.({data:{...response, requestId:message.requestId}}));
                 },
             };
         }
     }
-    const broker = connectOwnerBroker({SharedWorkerCtor:/** @type {any} */ (SharedWorkerMock)});
+    const broker = /** @type {any} */ (connectOwnerBroker({SharedWorkerCtor:/** @type {any} */ (SharedWorkerMock)}));
     return {broker, get worker() {return worker;}};
 }
 
@@ -26,7 +27,7 @@ test('duplicate Desk discovers and verifies the existing Runtime Owner, then rep
     const runtimeId = 'runtime-owner-123';
     const {broker, worker} = brokerWith({discover:{type:'owner',runtimeId}, ping:{type:'pong',runtimeId}});
     /** @type {any[]} */ const states = [];
-    broker.onState(message => states.push(message));
+    broker.onState((/** @type {any} */ message) => states.push(message));
 
     const discovered = await broker.discover();
     assert.equal(discovered.runtimeId, runtimeId);

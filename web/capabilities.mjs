@@ -149,10 +149,12 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
                 if(selection.status!=='available')throw Error('The selected Office context is unavailable');
                 return selection.scope==='office'?policies.filter((/** @type {any} */ policy)=>policy.context.office===selection.office):policies;
             },
+            /** @param {{context:any;expected:string[];codes:string[]}} input */
             savePolicy:async ({context, expected, codes}) => {
                 return saveLocalPolicy({context, expectedPolicy:expected, operationCodes:codes});
             },
             confirmRemoval:()=>windowObject.confirm('Remove the selected local Consumer relationship from this Desk? Gate may still retain its authority.'),
+            /** @param {any} context */
             removePolicy:async context=>{
                 const application=requireRuntimeOwner();
                 if(context?.deskId!==application.desk.deskId) throw Error('The selected Consumer belongs to another Desk');

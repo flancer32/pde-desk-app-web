@@ -63,10 +63,11 @@ test('host DI composes the safe local diagnostics Writer for TeqFW Log',async()=
 test('Desk bootstrap application events flow through TeqFW Log into the closed local collection',async()=>{
     const container=createContainer(),provider=await container.get('TeqFw_Log_Provider$');
     provider.policy.setRules({'*':'info'});
-    const listeners=new Map(),sent=[];
-    const parent={postMessage(data,origin){sent.push({data,origin});}};
-    const windowObject={parent,addEventListener(name,listener){listeners.set(name,listener);},
-        removeEventListener(name){listeners.delete(name);}};
+    const listeners=new Map();
+    /** @type {any[]} */ const sent=[];
+    const parent={postMessage(/** @type {any} */ data,/** @type {string} */ origin){sent.push({data,origin});}};
+    const windowObject={parent,addEventListener(/** @type {string} */ name,/** @type {any} */ listener){listeners.set(name,listener);},
+        removeEventListener(/** @type {string} */ name){listeners.delete(name);}};
     const responder=createDeskBootstrapResponder({windowObject,trustedOfficeOrigins:['https://office.example'],
         logger:provider.forSource('Pde_Desk_Web_Document')});
     listeners.get('message')?.({source:parent,origin:'https://office.example',ports:[],data:{

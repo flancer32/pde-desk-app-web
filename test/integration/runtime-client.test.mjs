@@ -8,11 +8,11 @@ const connectDeskRuntime = deskComponents.connectRuntime;
 const snapshot={status:'available',source:'runtime-owner-local-snapshot',installation:{id:'desk-id'}};
 
 function workerMock() {
-    const messages=[];
+    /** @type {any[]} */ const messages=[];
     class SharedWorkerMock {
         addEventListener() {}
         constructor() {
-            this.port={onmessage:null,onmessageerror:null,start(){},close(){},postMessage(message,transfer=[]){
+            this.port={onmessage:/** @type {any} */ (null),onmessageerror:/** @type {any} */ (null),start(){},close(){},postMessage(/** @type {any} */ message,/** @type {any[]} */ transfer=[]){
                 messages.push({message,transfer});
                 queueMicrotask(()=>this.onmessage?.({data:message.type==='connect'?{type:'connected',state:snapshot}:
                     {type:'response',requestId:message.requestId,value:snapshot}}));
@@ -20,7 +20,7 @@ function workerMock() {
             worker=this;
         }
     }
-    let worker;
+    /** @type {any} */ let worker;
     return {SharedWorkerMock,messages,get worker(){return worker;}};
 }
 
@@ -82,28 +82,28 @@ test('Telegram TeqFW Log records relay through the Desk SharedWorker closed coll
 });
 
 test('Runtime connection reports its own document parent relationship',async()=>{
-    const prior=globalThis.window;
+    const prior=(/** @type {any} */ (globalThis)).window;
     try {
         const standaloneWindow={};standaloneWindow.parent=standaloneWindow;
-        globalThis.window=/** @type {any} */ (standaloneWindow);
+        (/** @type {any} */ (globalThis)).window=standaloneWindow;
         const standaloneMock=workerMock();
         const standaloneClient=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (standaloneMock.SharedWorkerMock)});
         assert.equal(standaloneMock.messages[0].message.standalone,true);
         standaloneClient.close();
 
-        globalThis.window=/** @type {any} */ ({parent:{}});
+        (/** @type {any} */ (globalThis)).window={parent:{}};
         const embeddedMock=workerMock();
         const embeddedClient=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (embeddedMock.SharedWorkerMock)});
         assert.equal(embeddedMock.messages[0].message.standalone,false);
         embeddedClient.close();
     } finally {
-        if(prior===undefined)delete globalThis.window;else globalThis.window=prior;
+        if(prior===undefined)delete (/** @type {any} */ (globalThis)).window;else (/** @type {any} */ (globalThis)).window=prior;
     }
 });
 
 test('Office messages cross only the exact trusted parent boundary and allowed message shapes',async()=>{
     const mock=workerMock(),client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
-    const parent={},channelPort={close(){this.closed=true;}},data={type:'pde.attach',office:'office',desk:'echo',deskId:'desk',
+    const parent={},channelPort=/** @type {any} */ ({close(){this.closed=true;}}),data={type:'pde.attach',office:'office',desk:'echo',deskId:'desk',
         label:'Echo',communication:'communication',nonceOffice:'nonce',publicJwk:{kty:'OKP',crv:'Ed25519',x:'public'}};
     assert.equal(client.forwardOfficeMessage({source:{},origin:'https://office.test',data,ports:[channelPort]},parent,['https://office.test']),false);
     assert.equal(client.forwardOfficeMessage({source:parent,origin:'https://attacker.test',data,ports:[channelPort]},parent,['https://office.test']),false);
@@ -129,7 +129,8 @@ test('Office messages cross only the exact trusted parent boundary and allowed m
 });
 
 test('Desk document logging records safe reconnect relay and worker refusal stages',async()=>{
-    const logs=[],logger={info:(message,data)=>logs.push({message,data})};
+    /** @type {any[]} */ const logs=[];
+    const logger={info:(/** @type {string} */ message,/** @type {any} */ data)=>logs.push({message,data})};
     const mock=workerMock(),client=await connectDeskRuntime({adapters:[],logger,SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)}),parent={},port={close(){}};
     const reconnect={type:'pde.reconnect',v:1,office:'office',desk:'echo',deskId:'desk',communication:'communication',nonceOffice:'nonce',
         publicJwk:{kty:'OKP',crv:'Ed25519',x:'public'}};
@@ -147,9 +148,10 @@ test('Desk document logging records safe reconnect relay and worker refusal stag
 
 
 test('attachment approval displays the Worker-computed fingerprint',async()=>{
-    const mock=workerMock(),prompts=[];
+    const mock=workerMock();
+    /** @type {string[]} */ const prompts=[];
     const prior=globalThis.window;
-    globalThis.window={confirm(message){prompts.push(message);return true;}};
+    (/** @type {any} */ (globalThis)).window={confirm:(/** @type {string} */ message)=>{prompts.push(message);return true;}};
     try {
         const client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
         mock.worker.port.onmessage({data:{type:'attachment-approval',requestId:'approval-1',office:'office-id',desk:'echo',
@@ -161,16 +163,16 @@ test('attachment approval displays the Worker-computed fingerprint',async()=>{
         assert.equal(mock.messages.at(-1).message.approved,true);
         client.close();
     } finally {
-        if(prior===undefined)delete globalThis.window;else globalThis.window=prior;
+        if(prior===undefined)delete (/** @type {any} */ (globalThis)).window;else (/** @type {any} */ (globalThis)).window=prior;
     }
 });
 
 
 test('Desk Runtime rejects obsolete trust view hello messages',async()=>{
-    const mock=workerMock(),prior=globalThis.location,priorWindow=globalThis.window,frameWindow={},parent={frames:[frameWindow]},
+    const mock=workerMock(),prior=(/** @type {any} */ (globalThis)).location,priorWindow=(/** @type {any} */ (globalThis)).window,frameWindow={},parent={frames:[frameWindow]},
         launch='A'.repeat(43),popup={opener:parent,__pdeDeskTrustLaunchContext:{token:launch,officeOrigin:'https://office.test',frameIndex:0}},channelPort={close(){}};
-    globalThis.location={origin:'https://desk.test'};
-    globalThis.window=frameWindow;
+    (/** @type {any} */ (globalThis)).location={origin:'https://desk.test'};
+    (/** @type {any} */ (globalThis)).window=frameWindow;
     try {
         const client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
         const hello={type:'pde.desk.view.hello',v:1,launch,nonce:'B'.repeat(43)};
@@ -185,7 +187,7 @@ test('Desk Runtime rejects obsolete trust view hello messages',async()=>{
         assert.equal(client.forwardOfficeMessage({source:popup,origin:'https://other.test',data:hello,ports:[channelPort]},parent,trustedOrigins),false);
         client.close();
     } finally {
-        if(prior===undefined)delete globalThis.location;else globalThis.location=prior;
-        if(priorWindow===undefined)delete globalThis.window;else globalThis.window=priorWindow;
+        if(prior===undefined)delete (/** @type {any} */ (globalThis)).location;else (/** @type {any} */ (globalThis)).location=prior;
+        if(priorWindow===undefined)delete (/** @type {any} */ (globalThis)).window;else (/** @type {any} */ (globalThis)).window=priorWindow;
     }
 });

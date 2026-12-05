@@ -7,12 +7,14 @@ import {fileURLToPath} from 'node:url';
 import {parse} from 'acorn';
 import Assets from '../../src/Assets.mjs';
 
-const provider = Assets({readFile,path,fileURLToPath,findPackageJSON});
+/** @type {any} */ const provider = Assets({readFile,path,fileURLToPath,findPackageJSON});
 const hostModules=new Set(['/pde/desk/log-policy.mjs','/pde/desk/desk-config.mjs']);
 
+/** @param {string} source @param {string} filename @returns {string[]} */
 function localDependencies(source, filename) {
     const tree = parse(source, {ecmaVersion:'latest',sourceType:'module'});
-    const dependencies = [];
+    /** @type {string[]} */ const dependencies = [];
+    /** @param {any} node */
     function visit(node) {
         if (!node || typeof node !== 'object') return;
         if (node.type === 'ImportDeclaration' || node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') {
@@ -44,7 +46,8 @@ test('every local browser module URL in the shared import graph is delivered', a
     // Walk all explicitly published browser modules so a newly added shared entry point is covered too.
     const pending = [...roots,...[...assets.keys()].filter(url => url.endsWith('.mjs') && !url.startsWith('/web/'))];
     const visited = new Set();
-    const staticSources = provider.staticSources({create:options=>options});
+    const staticSources = /** @type {any[]} */ (provider.staticSources({create:(/** @type {any} */ options)=>options}));
+    /** @param {string} url */
     async function hasStaticDelivery(url) {
         for (const source of staticSources) {
             if (!url.startsWith(source.prefix)) continue;
@@ -75,7 +78,7 @@ test('every local browser module URL in the shared import graph is delivered', a
 
     const document = await readFile(new URL('../../tmpl/web/document.html',import.meta.url),'utf8');
     assert.doesNotMatch(document,/<script\b[^>]*type=["']importmap["']/i,'shared Desk HTML does not need an import map for DI');
-    const desk = assets.get('/pde/desk/desk.mjs').body.toString('utf8');
+    const desk = /** @type {any} */ (assets.get('/pde/desk/desk.mjs')).body.toString('utf8');
     assert.match(desk,/import Container from ['"]\/pde\/desk\/di\/esm\.js['"]/,'Desk imports browser DI from its public HTTP module URL');
     assert.ok(assets.has('/pde/desk/di/esm.js'),'the browser DI module remains explicitly delivered');
 });

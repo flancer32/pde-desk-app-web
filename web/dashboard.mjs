@@ -6,7 +6,8 @@
  */
 
 /** Create the bounded, read-only Dashboard view of the current Runtime Owner. */
-/** @param {{getLifecycle:()=>{status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable'};
+/** @param {{resolveOfficeContext:(input:{search:string;attachments:any[]})=>any;
+ * getLifecycle:()=>{status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable'};
  * getApplication:()=>any;getAdapters:()=>any[];search?:()=>string;now?:()=>string}} deps */
 export function createDashboardReader({resolveOfficeContext, getLifecycle, getApplication, getAdapters,
     search=()=>globalThis.location?.search??'', now = () => new Date().toISOString()}) {

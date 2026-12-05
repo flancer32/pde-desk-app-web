@@ -2,7 +2,7 @@
 /** @namespace Pde_Desk_Web_Browser_policyEditor @description Mounts the owner-local Consumer Policy editor. */
 
 /** Mount the replaceable, owner-local Consumer Policy editor. */
-/** @param {{container:HTMLElement;document:Document;operations:readonly {code:string;description:string}[];
+/** @param {{container:HTMLElement;document:Document;operations:readonly {code:string;description:string;label?:string;group?:string;effect?:string}[];
  * operationNotes?:Record<string,string>;listPolicies:()=>any[];confirmRemoval?:(context:any)=>boolean;removePolicy?:(context:any)=>Promise<void>;
  * savePolicy:(input:{context:any;expected:string[];codes:string[]})=>Promise<{status:'saved';operationCodes:readonly string[]}|{status:'cancelled'}>}} options
  * @returns {{ready:Promise<{available:boolean;selected:any}>;refresh:(options?:{selectFirst?:boolean;preserveStaged?:boolean})=>Promise<{available:boolean;selected:any}>}} */
@@ -103,7 +103,8 @@ export function mountPolicyEditor({container, document, operations, operationNot
         return a.length === b.length && a.every((code, index) => code === b[index]);
     };
     /** @type {Map<string,HTMLInputElement>} */ const checkboxes = new Map();
-    const labelFor = operation => operation.label || operation.code.replaceAll('_', ' ').replace(/\b\w/gu, letter => letter.toUpperCase());
+    /** @param {{code:string;label?:string}} operation */
+    const labelFor = operation => operation.label || operation.code.replaceAll('_', ' ').replace(/\b\w/gu, (/** @type {string} */ letter) => letter.toUpperCase());
     for (const operation of operations) {
         const item = document.createElement('li');
         const label = document.createElement('label');
