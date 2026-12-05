@@ -1,27 +1,12 @@
 {
   "name": "@flancer32/pde-desk-app-web",
   "version": "0.1.0",
-  "private": true,
   "description": "Reusable browser Desk runtime, presentation and application composition.",
-  "type": "module",
-  "license": "Apache-2.0",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/flancer32/pde-desk-app-web.git"
-  },
   "homepage": "https://github.com/flancer32/pde-desk-app-web",
   "bugs": {
     "url": "https://github.com/flancer32/pde-desk-app-web/issues"
   },
-  "engines": {
-    "node": ">=24.0.0"
-  },
-  "types": "types.d.ts",
-  "exports": {
-    ".": {
-      "types": "./types.d.ts"
-    }
-  },
+  "license": "Apache-2.0",
   "files": [
     "src/",
     "tmpl/",
@@ -31,27 +16,50 @@
     "README.md",
     "CHANGELOG.md"
   ],
+  "exports": {
+    ".": {
+      "types": "./types.d.ts"
+    }
+  },
+  "types": "types.d.ts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/flancer32/pde-desk-app-web.git"
+  },
   "scripts": {
+    "check:context": "adsm-ctx validate",
+    "check:esm": "teqfw-esm-validator src --profile type-regular",
+    "check:imports": "node scripts/check-imports.mjs",
+    "check:platform": "teqfw-platform .",
+    "pack:check": "npm pack --dry-run --ignore-scripts",
     "test": "npm run check:esm && npm run check:imports && node --test test/unit/*.test.mjs test/integration/*.test.mjs",
     "test:browser:attachment": "node --test test/SharedWorkerAttachmentBrowser.smoke.mjs",
     "typecheck": "tsc -p jsconfig.json --noEmit",
-    "check:context": "adsm-ctx validate",
-    "check:platform": "teqfw-platform .",
-    "check:esm": "teqfw-esm-validator src --profile type-regular",
-    "pack:check": "npm pack --dry-run --ignore-scripts",
-    "verify:fast": "node --test test/integration/attachment.test.mjs",
-    "check:imports": "node scripts/check-imports.mjs"
+    "verify:fast": "node --test test/integration/attachment.test.mjs"
+  },
+  "dependencies": {
+    "@flancer32/pde-desk-api": "github:flancer32/pde-desk-api",
+    "@flancer32/pde-desk-core": "github:flancer32/pde-desk-core",
+    "@flancer32/pde-wire": "github:flancer32/pde-wire",
+    "@teqfw/cfg": "latest",
+    "@teqfw/cli": "latest",
+    "@teqfw/di": "latest",
+    "@teqfw/log": "latest",
+    "@teqfw/web": "latest"
   },
   "devDependencies": {
+    "@flancer32/teq-tmpl": "^0.6.1",
     "@teqfw/di": "latest",
     "@types/node": "latest",
-    "typescript": "latest",
     "acorn": "^8.14.0",
-    "@flancer32/skill-teqfw-esm-validator": "^0.15.2",
-    "@flancer32/teq-tmpl": "^0.6.1",
     "mustache": "^4.2.0",
-    "nunjucks": "^3.2.4"
+    "nunjucks": "^3.2.4",
+    "typescript": "latest"
   },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true,
   "teqfw": {
     "fw": {
       "di": {
@@ -75,14 +83,5 @@
       }
     }
   },
-  "dependencies": {
-    "@flancer32/pde-desk-api": "github:flancer32/pde-desk-api",
-    "@flancer32/pde-desk-core": "github:flancer32/pde-desk-core",
-    "@flancer32/pde-wire": "github:flancer32/pde-wire",
-    "@teqfw/di": "latest",
-    "@teqfw/web": "latest",
-    "@teqfw/cli": "latest",
-    "@teqfw/cfg": "latest",
-    "@teqfw/log": "latest"
-  }
+  "type": "module"
 }
