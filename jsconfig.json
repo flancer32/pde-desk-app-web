@@ -13,13 +13,18 @@
     ]
   },
   "include": [
-    "src",
-    "test",
+    "node_modules/@flancer32/**/*.mjs",
+    "node_modules/@flancer32/**/types.d.ts",
+    "node_modules/@teqfw/**/*.mjs",
+    "node_modules/@teqfw/**/types.d.ts",
+    "src/**/*.mjs",
+    "test/**/*.mjs",
     "types.d.ts",
-    "web"
+    "web/**/*.mjs"
   ],
   "exclude": [
     "ctx",
-    "node_modules"
+    "node_modules",
+    "node_modules/**/*.js"
   ]
 }
