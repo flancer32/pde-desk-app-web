@@ -7,7 +7,8 @@
 {% block document_head %}{% endblock %}
 {% set resourceLabel = resourceLabel|default('Resource') %}
 {% set resourceEntryPoint = resourceEntryPoint|default('/') %}
-</head><body {% if pageContext == 'pde' %}data-desk-context="pde"{% endif %}><header class="desk-header"><a class="desk-brand" href="/">{% block brand_mark %}{% endblock %}<span>{% block brand_label %}Desk{% endblock %}</span></a>
+{% set deskName = deskName|default(resourceLabel|default('Desk')) %}
+</head><body {% if pageContext == 'pde' %}data-desk-context="pde"{% endif %}><header class="desk-header"><a class="desk-brand" href="/">{% block brand_mark %}{% endblock %}<span>{{ deskName }}</span></a>
 <details class="desk-menu"><summary>Menu</summary><nav aria-label="Desk pages">
 <div class="desk-nav-primary" role="group" aria-label="Main pages"><span class="desk-nav-heading">Pages</span>
 <a href="/" {% if currentRoute == '/' %}aria-current="page"{% endif %}>Home</a>
@@ -22,4 +23,4 @@
 <nav class="desk-primary-nav" aria-label="Primary"><a href="/" {% if currentRoute == '/' %}aria-current="page"{% endif %}>Home</a>
 <a href="{{ resourceEntryPoint }}" data-resource-entry {% if currentRoute == resourceEntryPoint %}aria-current="page"{% endif %}>{{ resourceLabel }}</a>
 <a href="/pde/dashboard" data-desk-route="/pde/dashboard">PDE</a><a href="/help" {% if currentRoute == '/help' %}aria-current="page"{% endif %}>Help</a></nav>
-{% block document_body %}{% endblock %}<footer class="desk-footer">{% block footer_links %}<a href="/help" {% if currentRoute == '/help' %}aria-current="page"{% endif %}>Help</a>{% endblock %}</footer></body></html>
+{% block document_body %}{% endblock %}<footer class="desk-footer">{% block footer_links %}{% endblock %}</footer></body></html>

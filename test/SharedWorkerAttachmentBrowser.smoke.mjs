@@ -125,10 +125,10 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
     </script>`;
     let resourceDocument=layoutTemplate
         .replace('{% block document_body %}{% endblock %}',templateBlock(resourceTemplate,'document_body'))
-        .replace('{% block brand_label %}Desk{% endblock %}',templateBlock(echoTemplate,'brand_label'))
         .replace('{% block document_title %}PDE Desk{% endblock %}',templateBlock(echoTemplate,'document_title'))
         .replace('{% block document_head %}{% endblock %}',templateBlock(echoTemplate,'document_head'))
         .replace('{% block context_links %}{% endblock %}',templateBlock(echoTemplate,'context_links'))
+        .replace(/{{\s*deskName\s*}}/g,'Echo')
         .replace(/{{\s*resourceEntryPoint\s*}}/g,'/echo').replace(/{{\s*resourceLabel\s*}}/g,'Echo')
         .replace(/{%[\s\S]*?%}/g,'');
     resourceDocument=resourceDocument
