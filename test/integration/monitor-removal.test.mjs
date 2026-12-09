@@ -46,6 +46,8 @@ test('Desk bootstrap delegates application composition through bounded capabilit
     assert.match(resourcePage,/resource-entry\.mjs/);
     assert.doesNotMatch(resourcePage,/desk-entry\.mjs|runtimeClient|SharedWorker/);
     assert.match(sharedLayout,/block context_links/);
+    assert.match(sharedLayout, /<summary\s+aria-label="Menu"\s*>\s*<svg\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<path\s+d="M4 6h16M4 12h16M4 18h16"\s*\/>\s*<\/svg>\s*<\/summary>/,
+        'the navigation control has a visible hamburger icon and an accessible name');
     assert.doesNotMatch(sharedLayout,/Echo|echo-preview|echo-settings/,'shared shell has no Resource-specific labels or links');
     assert.doesNotMatch(publicPage,/Echo|echo-/,'public base is Resource-neutral');
     assert.match(helpPage,/Desk help/);
