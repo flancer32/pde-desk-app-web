@@ -5,7 +5,7 @@ import {createReadinessGate} from './readiness.mjs';
 import {validateResourceComposition} from './resource-composition.mjs';
 import {createDocumentLifecycle} from './document-lifecycle.mjs';
 import config from './desk-config.mjs';
-const {adapters, defaultExposition, synchronizeDefaultExposition = false, presentation} = resourceApplication;
+const {adapters, defaultExposition, synchronizeDefaultExposition = false} = resourceApplication;
 /** @type {any} */ let boundDiagnosticProvider=null;
 /** @type {boolean} */ let diagnosticLoggerDisabled=false;
 /** @type {{source:string;level:'info'|'warn'|'error';message:string;data:any}[]} */ const pendingDiagnosticRecords=[];
@@ -40,7 +40,10 @@ const bootstrapResponder=createDeskBootstrapResponder({windowObject:window,trust
 let dashboardLifecycle = {status:'initializing'};
 const lifecycle = createDocumentLifecycle(window, {
     onRetire:() => {dashboardLifecycle = {status:'initialization-failed'};bootstrapResponder.close();},
-    onBfcacheRestore:() => window.__pdeDeskFail?.('lifecycle'),
+    onBfcacheRestore:() => {
+        if (window.parent === window) window.location.reload();
+        else window.__pdeDeskFail?.('lifecycle');
+    },
 });
 /** @type {any} */ let runtimeClient;
 function remoteApplication() {
@@ -90,8 +93,7 @@ async function startDesk() {
     ]});
     const deskComponents = await container.get('Pde_Desk_Web_Browser_deskComponents__createDeskComponents$');
     capabilities = deskComponents.createCapabilities({getLifecycle:() => dashboardLifecycle, getApplication:() => application,
-        getAdapters:() => adapters, windowObject:window, presentation,
-        getPresentation:() => applicationPresentation, settingsState:{mounted:false, mounting:false}});
+        getAdapters:() => adapters, windowObject:window});
     void (async()=>{
       try {
         const provider=deskComponents.logProvider;
@@ -105,13 +107,13 @@ async function startDesk() {
     })();
     startupStage = 'validating Resource composition';
     try {
-        validateResourceComposition(resourceApplication,{presentationRequired:standalone});
+    validateResourceComposition(resourceApplication,{presentationRequired:false});
     } catch (error) {
         reportInitializationFailure(startupStage, error);
         window.__pdeDeskFail?.('composition');
         return;
     }
-    if(resourceApplication.resourceLifecycle){
+    if(!standalone&&resourceApplication.resourceLifecycle){
         void lifecycle.acquire(()=>resourceApplication.resourceLifecycle.start({view:standalone?'standalone':'embedded',logger:diagnosticLogger}))
             .then(()=>diagnosticLog.info('Desk document Resource lifecycle started',{stage:'document.resource',outcome:'started',view:standalone?'standalone':'embedded'}))
             .catch(reportResourceLifecycleFailure);
@@ -149,8 +151,6 @@ async function startDesk() {
         window.__pdeDeskReady?.('desk');
     });
     readiness.runtimeReady();
-    let resourcePresentationReady=false,resourceMountComplete=false;
-    const reportPresentationReady=()=>{if(resourcePresentationReady&&resourceMountComplete)readiness.presentationReady();};
     const officeContext=deskComponents.resolveOfficeContext({search:window.location.search,attachments:application.desk.snapshot().attachments});
     if(standalone&&officeContext.status!=='available'){
         window.__pdeDeskFail?.(officeContext.status==='invalid'?'office-context-invalid':'office-context-unavailable');
@@ -160,38 +160,35 @@ async function startDesk() {
         if (lifecycle.retired) return;
         startupStage = 'starting Desk router';
         router = lifecycle.track(deskComponents.createDeskRouter({changed:(/** @type {{route:string|null}} */ change) => {
-            const {route}=change;
+                const {route}=change;
             try {
                 applicationPresentation?.render({route});
             } catch (error) {
-                reportInitializationFailure('rendering Resource route', error);
+                reportInitializationFailure('rendering PDE route', error);
                 if (deskReady) window.__pdeDeskFail?.('presentation-late');
                 throw error;
             }
         }}));
         router.start();
-        if (typeof presentation?.mount !== 'function') throw Error('Resource application has no presentation mount');
         const mount = document.getElementById('desk-app');
         if (!mount) throw Error('Resource application mount point is missing');
         const pageTemplate = /** @type {HTMLTemplateElement|null} */ (document.querySelector('#pde-pages-template'));
         const templateRoot = pageTemplate?.content.children.length === 1 ? pageTemplate.content.firstElementChild : null;
         if (!templateRoot) throw Error('Rendered common PDE page template is missing its single root element');
-        const mountPdePages = (/** @type {any} */ options) => deskComponents.mountPdePages({...options,templateRoot:templateRoot.cloneNode(true)});
-        applicationPresentation = presentation.mount({document, container:mount, capabilities, mountPdePages,
-            route:router.state.route,officeContext,
-            logger:diagnosticLogger,
-            ready:() => {resourcePresentationReady=true;reportPresentationReady();}});
+        applicationPresentation = deskComponents.mountPdePages({document, container:mount, capabilities,
+            resource:{name:resourceApplication.resourceName || 'Resource', version:resourceApplication.resourceVersion,
+                entrypoint:resourceApplication.resourceEntryPoint || '/', operations:adapters.flatMap((/** @type {any} */ adapter)=>adapter.operations)},
+            route:router.state.route,officeContext,templateRoot:templateRoot.cloneNode(true)});
         if (typeof applicationPresentation?.render !== 'function')
-            throw Error('Resource presentation mount must return a route renderer');
-        applicationPresentation.refreshDashboard?.();
+            throw Error('Common PDE page mount must return a route renderer');
+        applicationPresentation.render({route:router.state.route});
+        readiness.presentationReady();
         readiness.mountComplete();
-        resourceMountComplete=true;
-        reportPresentationReady();
     } catch (error) {
         if (lifecycle.retired) return;
-        startupStage = 'starting Resource presentation';
+        startupStage = 'starting PDE presentation';
         reportInitializationFailure(startupStage, error);
-        throw Object.assign(Error('Resource presentation initialization failed'), {deskFailure:'presentation'});
+        throw Object.assign(Error('PDE page presentation initialization failed'), {deskFailure:'presentation'});
     }
 }
 

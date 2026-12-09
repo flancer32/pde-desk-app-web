@@ -6,8 +6,8 @@ declare global {
         __pdeDeskFail?:(kind:string)=>void;
         __pdeDeskOwner?:(state:'verified'|'disconnected',runtimeId?:string)=>void;
     }
-    interface Pde_Desk_Web_ProductionHost {startProduction(options:{document?:Uint8Array|string;resourceCsp?:DeskWebResourceCsp;resourceRoutes?:ReadonlyArray<string>;logPolicyRules?:Record<string,string>;[key:string]:any}):Promise<any>;}
-    interface Pde_Desk_Web_DevelopmentHost {startDevelopment(options:{document?:Uint8Array|string;resourceCsp?:DeskWebResourceCsp;resourceRoutes?:ReadonlyArray<string>;logPolicyRules?:Record<string,string>;[key:string]:any}):Promise<any>;}
+    interface Pde_Desk_Web_ProductionHost {startProduction(options:{documents:Map<string,Uint8Array>;resourceCsp?:DeskWebResourceCsp;resourceRoutes?:ReadonlyArray<string>;logPolicyRules?:Record<string,string>;[key:string]:any}):Promise<any>;}
+    interface Pde_Desk_Web_DevelopmentHost {startDevelopment(options:{documents:Map<string,Uint8Array>;resourceCsp?:DeskWebResourceCsp;resourceRoutes?:ReadonlyArray<string>;logPolicyRules?:Record<string,string>;[key:string]:any}):Promise<any>;}
 }
 export interface DeskWebAssets {
     assetUrls(): Map<string,URL>;
@@ -23,17 +23,10 @@ export interface DeskWebResourceCsp {
 export interface DeskWebResourceCspSources {script:string;connect:string;}
 export interface DeskWebCsp {resourceSources(options?:DeskWebResourceCsp):DeskWebResourceCspSources;}
 export interface DeskWebPresentation {
-    mount?:(input:{document:Document;container:HTMLElement;capabilities:DeskWebCapabilities;
-        mountPdePages:Pde_Desk_Web_MountPdePages;
-        route:string|null;ready:()=>void})=>{
-        render:(input:{route:string|null})=>void;
-        refreshDashboard?:()=>void;
-        settingsReady?:()=>void;
-        presentationChanged?:(event:unknown)=>void;
-    };
     settings?:(input:{container:HTMLElement;document:Document;operations:unknown[];observations:unknown;
     })=>void;
 }
+export interface DeskWebResourcePresentation {mount:(input:{document:Document;container:HTMLElement})=>void|Promise<void>;}
 export interface DeskWebCapabilities {
     readLocalInstallation():DeskWebDashboardReadModel;
     readLocalDiagnostics():Promise<DeskWebDiagnosticsReadModel>;
@@ -48,7 +41,6 @@ export interface DeskWebCapabilities {
     mountPolicyEditor(input:{container:HTMLElement;document:Document;operationNotes?:Record<string,string>}):{
         ready:Promise<void>;refresh:()=>Promise<void>;
     };
-    mountResourceSettings(input:{container:HTMLElement;document:Document}):'mounted'|'failed'|'skipped';
     getAdminAvailability():{
         trust:{available:boolean;reason:string};policy:{available:boolean;reason:string};
     };
@@ -98,10 +90,11 @@ declare global {
     type Pde_Desk_Web_DeskModule = typeof import('@flancer32/pde-desk-core');
     type Pde_Desk_Web_ApplicationModule = typeof import('./web/Application.mjs');
     type Pde_Desk_Web_ApplicationService = {start:(options:any)=>Promise<any>};
-    type Pde_Desk_Web_ResourcePresentation = DeskWebPresentation;
+    type Pde_Desk_Web_ResourcePresentation = DeskWebResourcePresentation;
     interface Pde_Desk_Web_ResourceIdentity {
         name:string;
         version?:string;
+        entrypoint?:string;
         operations?:ReadonlyArray<unknown>;
     }
     interface Pde_Desk_Web_PagesOptions {
@@ -111,7 +104,6 @@ declare global {
         resource:Pde_Desk_Web_ResourceIdentity;
         officeContext?:any;
         templateRoot?:HTMLElement;
-        resourceRoot?:HTMLElement;
     }
     interface Pde_Desk_Web_MountPdePages {
         (options:Pde_Desk_Web_PagesOptions):Pde_Desk_Web_Pages;

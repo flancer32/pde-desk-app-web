@@ -1,31 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
 import {createContainer} from '../Runtime.mjs';
 const container = createContainer();
 const {startDevelopment} = await container.get('Pde_Desk_Web_DevelopmentHost$');
 test('public development host starts the closed Browser app graph and restricts delivery',async()=>{
-    const document=await (await import('node:fs/promises')).readFile(new URL('../../tmpl/web/document.html', import.meta.url));
-    const host=await startDevelopment({document,trustedOfficeOrigins:['http://127.0.0.1:3000'],resourceRoutes:['/echo']});
+    const documents = new Map(/** @type {Array<[string,Uint8Array]>} */ ([
+        ['/',Buffer.from('<main>Public page</main>')],['/help',Buffer.from('<main>Help page</main>')],['/echo',Buffer.from('<main>Resource page</main>')],
+        ...['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'].map(route=>[route,Buffer.from('<main>PDE page<script>window.pdeReady=true;</script></main>')]),
+    ]));
+    const host=await startDevelopment({documents,trustedOfficeOrigins:['http://127.0.0.1:3000'],resourceRoutes:['/echo']});
     try {
         const html=await fetch(host.origin,{redirect:'manual'});assert.equal(html.status,200);
-        assert.equal(html.headers.get('location'),null,'the Resource-first root does not redirect into /pde/');
-        const document=await html.text();
-        assert.match(document,/<main id="desk-loading"/);
-        assert.match(document,/id="desk-app" hidden/);
-        assert.doesNotMatch(document,/<nav|data-route-view|data-desk-route|<form|<textarea|Dashboard|Settings/);
+        assert.equal(html.headers.get('location'),null,'public root content is delivered directly');
+        assert.equal(await html.text(),'<main>Public page</main>');
+        assert.doesNotMatch(html.headers.get('content-security-policy') ?? '',/sha256-/,'public content has no inline runtime bootstrap');
+        assert.match(await (await fetch(host.origin+'/help')).text(),/Help page/,'help is a separately served static document');
         for (const route of ['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'])
-            assert.equal((await fetch(host.origin+route,{redirect:'manual'})).status,200,route);
+            assert.match(await (await fetch(host.origin+route,{redirect:'manual'})).text(),/PDE page/,route);
         const resourceEntry=await fetch(host.origin+'/echo',{redirect:'manual'});
         assert.equal(resourceEntry.status,200,'configured Resource entry');
-        assert.equal(await resourceEntry.text(),document,'Resource entry and standard routes serve the same Desk document');
+        assert.equal(await resourceEntry.text(),'<main>Resource page</main>','Resource entry has its own document');
         assert.equal((await fetch(host.origin+'/unconfigured',{redirect:'manual'})).status,404,'unconfigured paths do not fall through to Desk HTML');
-        const inlineHashes=[...document.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
-            .filter(([,attributes])=>! /\bsrc\s*=/i.test(attributes))
-            .map(([, ,content])=>`'sha256-${createHash('sha256').update(Buffer.from(content,'utf8')).digest('base64')}'`);
-        assert.ok(inlineHashes.length,'the loading bootstrap is inline');
-        const policy=html.headers.get('content-security-policy') ?? '';
-        assert.equal(policy,`default-src 'none'; script-src 'self' ${inlineHashes.join(' ')}; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; frame-ancestors http://127.0.0.1:3000; base-uri 'none'; form-action 'none'`);
+        const pdeHtml=await fetch(host.origin+'/pde/about');
+        assert.match(pdeHtml.headers.get('content-security-policy') ?? '',/sha256-/,'PDE inline bootstrap is allowed by its route-specific policy');
+        const pdeDocument=await pdeHtml.text();
+        assert.match(pdeDocument,/PDE page/);
+        const resourceCsp=resourceEntry.headers.get('content-security-policy') ?? '';
+        assert.doesNotMatch(resourceCsp,/sha256-/,'Resource document policy does not inherit the PDE inline bootstrap');
+        const policy=pdeHtml.headers.get('content-security-policy') ?? '';
         assert.doesNotMatch(policy,/wasm-unsafe-eval|web\.telegram\.org/);
         const config=await fetch(host.origin+'/pde/desk/desk-config.mjs');assert.match(await config.text(),/http:\/\/127.0.0.1:3000/);
         for (const path of ['/pde/desk/src/Application.mjs','/pde/desk/wire/src/Wire.mjs','/pde/desk/core/src/Desk.mjs',
@@ -41,4 +43,11 @@ test('public development host starts the closed Browser app graph and restricts 
         assert.equal((await fetch(host.origin,{method:'POST'})).status,403);
     } finally {await host.close();}
     await assert.rejects(startDevelopment({host:'0.0.0.0'}));
+    await assert.rejects(startDevelopment({resourceRoutes:['/echo'],documents:new Map(/** @type {Array<[string,Uint8Array]>} */ ([
+        ['/',Buffer.from('root')],['/help',Buffer.from('help')],['/echo',Buffer.from('resource')],
+        ...['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'].map(route=>[route,Buffer.from('PDE')]),
+        ['/pde/desk/desk-config.mjs',Buffer.from('shadow')],
+    ]))}),/Rendered documents/,'document routes cannot shadow Desk assets');
+    await assert.rejects(startDevelopment({resourceRoutes:['/echo'],document:Buffer.from('legacy')}),/Rendered documents/,
+        'a single fallback document cannot stand in for explicit route documents');
 });

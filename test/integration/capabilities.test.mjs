@@ -24,9 +24,7 @@ function fixture(options = {}) {
             consumer:'consumer-id',office:'office-id',desk:'desk'},officeLabel:'Office',
         gateOAuthStatus:'unknown',policy:['call']}];},
         updateConsumerPolicy:async (/** @type {any} */ context,/** @type {any} */ expected,/** @type {any} */ codes) => {calls.policies.push({context,expected,codes});}};
-    const state = {mounted:false, mounting:false};
     const policyContext = {deskId:'desk-id',gate:'gate-id',account:'account-id',consumer:'consumer-id',office:'office-id',desk:'desk'};
-    const presentation = {settings:(/** @type {any} */ input) => {calls.settings = input; input.container.append(input.document.createElement('form'));}};
     const application = {desk:{...desk,readDiagnostics:async()=>({status:'available',scope:'effective-sharedworker-partition',retentionMs:259200000,
         maxRecords:500,records:[]})}, async resetDeskInstallation(/** @type {{onBlocked?:()=>void}} */ options) {
         const {onBlocked}=options;
@@ -34,15 +32,14 @@ function fixture(options = {}) {
     }};
     const capabilities = deskComponents.createCapabilities({getLifecycle:() => lifecycle, getApplication:() => application,
         getAdapters:() => [{operations:[{code:'call', definition:{document:{description:'Call', inputSchema:{type:'object'}}}}]}],
-        windowObject,
-        presentation, getPresentation:() => ({settingsReady() {calls.settingsReady = true;}}), settingsState:state});
+        windowObject});
     return {capabilities,calls,windowObject,policyContext,setConfirmation:(/** @type {boolean} */ value) => {confirmation = value;},
         setLifecycle:(/** @type {any} */ value) => {lifecycle = value;}};
 }
 
 test('Resource receives only the bounded infrastructure capability surface', async() => {
     const {capabilities,calls,policyContext,setConfirmation} = fixture();
-    assert.deepEqual(Object.keys(capabilities).sort(), ['approveGateKey','getAdminAvailability','mountResourceSettings','removeGateTrust','removeOfficeAttachment',
+    assert.deepEqual(Object.keys(capabilities).sort(), ['approveGateKey','getAdminAvailability','removeGateTrust','removeOfficeAttachment',
         'mountDiagnostics','mountPolicyEditor','readLocalDiagnostics','readLocalInstallation','requestOfficeAttachmentApproval','resetDeskInstallation','saveLocalPolicy'].sort());
     const model = capabilities.readLocalInstallation();
     assert.equal(model.status, 'available');
@@ -80,13 +77,6 @@ test('Resource receives only the bounded infrastructure capability surface', asy
     assert.equal(calls.closed, true);
     assert.equal(calls.reload, true);
     assert.match(calls.confirmations.at(-1), /Telegram account settings and session are stored separately/);
-    /** @type {any[]} */ const children=[];
-    /** @type {(...items:any[])=>void} */ const replaceChildren=(...childrenToReplace)=>{container.children=childrenToReplace;};
-    const container = {children,replaceChildren,append:(/** @type {any} */ child) => {children.push(child);}};
-    const document = {createElement:(/** @type {string} */ tag) => ({tag})};
-    assert.equal(capabilities.mountResourceSettings({container, document}), 'mounted');
-    assert.deepEqual(calls.settings.operations.map((/** @type {any} */ item) => item.code), ['call']);
-    assert.deepEqual(Object.keys(calls.settings).sort(), ['container','document','operations','observations'].sort());
 });
 
 test('diagnostic capability is standalone-only and turns a failed read into unavailable without affecting Desk state',async()=>{

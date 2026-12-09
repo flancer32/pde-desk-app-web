@@ -5,6 +5,6 @@ test('production host refuses an insecure public origin before loading assets',a
  let touched=false;
  const host=ProductionHost({http:{},createHash(){},assetProvider:{deliveryAssets(){touched=true;}},pipeline:{},staticHandler:{},sourceFactory:{},
   csp:{resourceSources(){return {script:'',connect:''};}}});
- await assert.rejects(host.startProduction({publicOrigin:'http://desk.example'}),/HTTPS/);
+ await assert.rejects(host.startProduction({publicOrigin:'http://desk.example',documents:new Map(/** @type {Array<[string,Uint8Array]>} */ ([]))}),/HTTPS/);
  assert.equal(touched,false);
 });

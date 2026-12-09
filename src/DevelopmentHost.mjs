@@ -13,7 +13,7 @@ export default function DevelopmentHost({http,createHash,assetProvider,pipeline,
 /** @param {any} options @returns {Promise<any>} */
 async function startDevelopment(options = {}) {
     const {host = '127.0.0.1', port = 0, applicationAssets = new Map(), trustedOfficeOrigins = [], resourceCsp = {},resourceRoutes = [],logPolicyRules={'*':'info'}, assets: suppliedAssets,
-        document: suppliedDocument, cmsOwnsStaticHandler = false} = options;
+        documents: suppliedDocuments, cmsOwnsStaticHandler = false} = options;
     if (!['127.0.0.1','127.0.0.2','::1'].includes(host) || !Number.isInteger(port) || port < 0 || port > 65535)
         throw Error('Development delivery requires loopback host and a valid port');
     if (!Array.isArray(trustedOfficeOrigins) || trustedOfficeOrigins.length > 16 || trustedOfficeOrigins.some(value => {
@@ -26,18 +26,27 @@ async function startDevelopment(options = {}) {
     const dynamic = new Map(assets);
     dynamic.set('/pde/desk/desk-config.mjs',{body:'export default '+JSON.stringify({trustedOfficeOrigins}),type:'text/javascript; charset=utf-8'});
     dynamic.set('/pde/desk/log-policy.mjs',{body:'export default '+JSON.stringify(logPolicyRules),type:'text/javascript; charset=utf-8'});
+    const standardDocuments = ['/', '/help', '/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'];
     if (!Array.isArray(resourceRoutes) || resourceRoutes.length > 32 || new Set(resourceRoutes).size !== resourceRoutes.length ||
         resourceRoutes.some(route => typeof route !== 'string' || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(route) ||
             route === '/pde' || route.startsWith('/pde/') || route === '/own' || route.startsWith('/own/') ||
-            route.startsWith('/.well-known/') || dynamic.has(route))) throw Error('Expected explicit Resource document routes outside reserved Desk namespaces');
-    const documentRoutes = new Set(['/', '/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor', ...resourceRoutes]);
-    const html = Buffer.from(suppliedDocument ?? []);
-    if (!html.length) throw Error('Rendered Desk document is required');
-    const markup = html.toString('utf8');
-    const scripts = [...markup.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
-        .filter(([, attributes]) => !/\bsrc\s*=/i.test(attributes)).map(([, , content]) => content);
-    const hashes = [...new Set(scripts.map(content => createHash('sha256').update(Buffer.from(content, 'utf8')).digest('base64')))]
-        .map(hash => `'sha256-${hash}'`).join(' ');
+            route.startsWith('/.well-known/') || standardDocuments.includes(route) || dynamic.has(route))) throw Error('Expected explicit Resource document routes outside reserved Desk namespaces');
+    const defaultRoutes = [...standardDocuments, ...resourceRoutes];
+    const documents = suppliedDocuments instanceof Map ? new Map(suppliedDocuments) : null;
+    if (!documents || defaultRoutes.some(route => !documents.has(route)) || [...documents].some(([route, body]) =>
+        typeof route !== 'string' || !/^\/(?:[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)?$/.test(route) ||
+        route === '/pde' || route === '/own' || route.startsWith('/own/') || route.startsWith('/.well-known/') ||
+        route.startsWith('/pde/') && !defaultRoutes.includes(route) || dynamic.has(route) || !(body instanceof Uint8Array) || !body.byteLength))
+        throw Error('Rendered documents must cover the explicit Resource and standard PDE routes');
+    const documentAssets = new Map([...documents].map(([route, body]) => {
+        const html = Buffer.from(body);
+        const markup = html.toString('utf8');
+        const scripts = [...markup.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+            .filter(([, attributes]) => !/\bsrc\s*=/i.test(attributes)).map(([, , content]) => content);
+        const hashes = [...new Set(scripts.map(content => createHash('sha256').update(Buffer.from(content, 'utf8')).digest('base64')))]
+            .map(hash => `'sha256-${hash}'`).join(' ');
+        return [route, {html, hashes}];
+    }));
     await staticHandler.init({sources:assetProvider.staticSources(sourceFactory)});
     pipeline.addHandler({
         getRegistrationInfo:() => ({name:'Pde_Desk_Web_DevelopmentHost',stage:'PROCESS',before:['Fl32_Cms_Back_Web_Handler_StaticRoute','Fl32_Cms_Back_Web_Handler_Template','TeqFw_Web_Back_Handler_Static']}),
@@ -46,14 +55,15 @@ async function startDevelopment(options = {}) {
             const {request,response}=context;
             response.setHeader('Cache-Control','no-store');
             response.setHeader('X-Content-Type-Options','nosniff');
-            response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' ${resourceSources.script ? resourceSources.script+' ' : ''}${hashes}; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'${resourceSources.connect ? ' '+resourceSources.connect : ''}; frame-ancestors ${trustedOfficeOrigins.join(' ') || "'none'"}; base-uri 'none'; form-action 'none'`);
+            const path = (request.url ?? '').split('?')[0];
+            const documentAsset = documentAssets.get(path);
+            response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' ${resourceSources.script ? resourceSources.script+' ' : ''}${documentAsset?.hashes ?? ''}; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'${resourceSources.connect ? ' '+resourceSources.connect : ''}; frame-ancestors ${trustedOfficeOrigins.join(' ') || "'none'"}; base-uri 'none'; form-action 'none'`);
             if ('http://'+request.headers.host !== origin || !['GET','HEAD'].includes(request.method)) {
                 response.writeHead(403);response.end();context.completed=true;return;
             }
-            const path = (request.url ?? '').split('?')[0];
-            if (documentRoutes.has(path)) {
-                response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':html.length});
-                response.end(request.method === 'HEAD' ? undefined : html);context.completed=true;return;
+            if (documentAsset) {
+                response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':documentAsset.html.length});
+                response.end(request.method === 'HEAD' ? undefined : documentAsset.html);context.completed=true;return;
             }
             if (dynamic.has(path)) {
                 const asset = dynamic.get(path);

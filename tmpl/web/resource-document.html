@@ -1,0 +1,7 @@
+{% extends "layout.html" %}
+{% block document_title %}Resource{% endblock %}
+{% block document_body %}<div id="resource-loading" class="desk-loading" aria-labelledby="resource-loading-title">
+<h1 id="resource-loading-title">Opening Resource</h1><p role="status" aria-live="polite">Starting this Resource…</p>
+<p id="resource-loading-failure" role="alert" tabindex="-1" hidden></p>
+<noscript><p>This interactive Resource page requires JavaScript. Public information remains available on the home page.</p></noscript>
+</div><main id="resource-app" hidden></main><script type="module" src="/pde/desk/resource-entry.mjs"></script>{% endblock %}

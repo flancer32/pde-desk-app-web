@@ -17,7 +17,7 @@ const ROUTES = Object.freeze([
 /** @param {Pde_Desk_Web_PagesOptions} options
  * @returns {Pde_Desk_Web_Pages} */
 export function mountPdePages(options) {
-    const {document, container, capabilities, resource, officeContext = {scope:'standalone'}, templateRoot, resourceRoot} = options;
+    const {document, container, capabilities, resource, officeContext = {scope:'standalone'}, templateRoot} = options;
     if (!document?.createElement || !container?.replaceChildren || !capabilities || typeof resource?.name !== 'string' || !templateRoot)
         throw Error('Invalid common PDE page dependencies');
     for (const name of ['readLocalInstallation', 'mountPolicyEditor', 'mountDiagnostics'])
@@ -32,7 +32,8 @@ export function mountPdePages(options) {
         return element;
     };
     const root = templateRoot;
-    let nav = root.querySelector('nav[aria-label="PDE Desk"]');
+    const shell = typeof document.querySelectorAll === 'function' ? document : root;
+    const nav = document.querySelector?.('nav[aria-label="Desk pages"]') ?? root.querySelector('nav[aria-label="Desk pages"]');
     let main = root.querySelector('main');
     const views = new Map();
     if (!nav || !main) throw Error('Adapted common PDE template is missing its navigation or main region');
@@ -41,7 +42,9 @@ export function mountPdePages(options) {
         if (!section) throw Error(`Adapted common PDE template is missing ${route}`);
         views.set(route, section);
     }
-    container.replaceChildren(root, ...(resourceRoot ? [resourceRoot] : []));
+    for (const link of shell.querySelectorAll('[data-resource-entry]')) link.setAttribute('href', resource.entrypoint || '/');
+    document.body?.setAttribute('data-desk-context', 'pde');
+    container.replaceChildren(root);
 
     /** @param {HTMLElement} section @param {string} [text] @returns {HTMLElement} */
     const status = (section, text = '') => {
@@ -55,8 +58,7 @@ export function mountPdePages(options) {
     about.append(node('p', `${resource.name} is a Resource application hosted by this Desk.`));
     if (resource.version) about.append(node('p', `Resource version: ${resource.version}`));
     const aboutLinks = node('p');
-    for (const route of ['/pde/dashboard', '/']) {
-        const label = route === '/' ? `Open ${resource.name}` : 'Open Dashboard';
+    for (const [route, label] of [['/pde/dashboard', 'Open Overview'], [resource.entrypoint || '/', `Open ${resource.name}`]]) {
         aboutLinks.append(node('a', label, {href:route}));
         aboutLinks.append(document.createTextNode(' '));
     }
@@ -65,9 +67,13 @@ export function mountPdePages(options) {
     const dashboard = views.get('/pde/dashboard');
     const dashboardStatus = status(dashboard, 'Reading the active Desk Runtime…');
     const dashboardDetails = node('dl');
+    const dashboardIdentity = node('details');
+    const dashboardIdentitySummary = node('summary', 'Inspect installation identifiers and observation source');
+    const dashboardIdentityValues = node('dl');
+    dashboardIdentity.append(dashboardIdentitySummary, dashboardIdentityValues);
     const operationsHeading = node('h3', 'Local Operation Catalog');
     const operationsList = node('ul');
-    dashboard.append(dashboardDetails, operationsHeading, operationsList);
+    dashboard.append(dashboardDetails, dashboardIdentity, operationsHeading, operationsList);
 
     const connect = views.get('/pde/connect');
     const address = node('p', `Desk address: ${document.defaultView?.location?.origin ?? ''}/`);
@@ -83,6 +89,8 @@ export function mountPdePages(options) {
     const settings = views.get('/pde/settings');
     const settingsStatus = status(settings, 'Desk administration is loading.');
     const installationDetails = node('dl');
+    const installationDisclosure = node('details');
+    installationDisclosure.append(node('summary', 'Inspect installation identity and technical details'), installationDetails);
     const policy = node('div', undefined, {class:'pde-settings-policy'});
     let policyMounted = false;
     const gates = node('section'); gates.append(node('h3', 'Trusted Gate identities'));
@@ -99,7 +107,7 @@ export function mountPdePages(options) {
     const resetAvailability = node('p', 'Desk initialization has not completed.', {id:'pde-reset-availability', role:'status'});
     resetButton.setAttribute('aria-describedby', 'pde-reset-availability');
     const resetStatus = node('p', '', {role:'status'});
-    settings.append(installationDetails, policy, gates, attachments, trustSection, resetButton, resetAvailability, resetStatus);
+    settings.append(installationDisclosure, policy, gates, attachments, trustSection, resetButton, resetAvailability, resetStatus);
 
     trustButton.addEventListener('click', async() => {
         try {
@@ -206,7 +214,7 @@ export function mountPdePages(options) {
             if (snapshot.installation?.publicKey?.x)
                 installationDetails.append(node('dt', 'Public identity key'), node('dd', snapshot.installation.publicKey.x));
             for (const gate of snapshot.trustedGates ?? []) {
-                const row = node('p', `${gate.origin || 'Gate'} · ${gate.fingerprint || gate.id}`);
+                const row = node('p', `${gate.origin || 'Trusted Gate'} · ${gate.fingerprint || 'identity details available'}`);
                 const key = node('details');
                 key.append(node('summary', 'Inspect Gate public key'), node('pre', JSON.stringify(gate.publicKey, null, 2) ?? 'Public key unavailable.'));
                 const remove = /** @type {HTMLButtonElement} */ (node('button', 'Remove trust', {type:'button'}));
@@ -219,7 +227,7 @@ export function mountPdePages(options) {
                 row.append(' ', key, ' ', remove); gates.append(row);
             }
             for (const attachment of snapshot.attachments ?? []) {
-                const row = node('p', `${attachment.label || attachment.office} · ${attachment.origin || 'origin unavailable'}`);
+                const row = node('p', `${attachment.label || attachment.origin || 'Office relationship'}`);
                 const key = node('details');
                 key.append(node('summary', 'Inspect Office public key'), node('pre', JSON.stringify(attachment.publicKey, null, 2) ?? 'Public key unavailable.'));
                 const remove = /** @type {HTMLButtonElement} */ (node('button', 'Remove relationship', {type:'button'}));
@@ -243,7 +251,13 @@ export function mountPdePages(options) {
     const render = (change = {}) => {
         const {route} = change;
         for (const [path, section] of views) section.hidden = path !== route;
-        if (resourceRoot) resourceRoot.hidden = route !== null;
+        for (const link of shell.querySelectorAll('[data-desk-route]')) {
+            const target = link.getAttribute('data-desk-route');
+            if (target === route) link.setAttribute('aria-current', 'page');
+            else if (target === '/pde/dashboard' && typeof route === 'string' && route.startsWith('/pde/'))
+                link.setAttribute('aria-current', 'location');
+            else link.removeAttribute('aria-current');
+        }
         if (route === '/pde/dashboard') void refreshDashboard();
         if (route === '/pde/connect') void refreshConnect();
         if (route === '/pde/settings') void refreshSettings();
@@ -253,24 +267,27 @@ export function mountPdePages(options) {
     async function refreshDashboard() {
         dashboardStatus.textContent = 'Reading the active Desk Runtime…';
         dashboardDetails.replaceChildren();
+        dashboardIdentityValues.replaceChildren();
         try {
             const snapshot = await capabilities.readLocalInstallation();
             if (snapshot?.status !== 'available') throw Error('unavailable');
             for (const [label, value] of [
-                ['Desk installation', snapshot.installation?.id || 'unavailable'],
                 ['Office relationships', String(snapshot.attachments?.length ?? 0)],
                 ['Trusted Gate identities', String(snapshot.trustedGates?.length ?? 0)],
                 ['Operations', String(snapshot.operations?.length ?? resource.operations?.length ?? 0)],
             ]) {
                 dashboardDetails.append(node('dt', label), node('dd', value));
             }
+            dashboardIdentityValues.append(node('dt', 'Desk installation ID'), node('dd', snapshot.installation?.id || 'unavailable'),
+                node('dt', 'Observed at'), node('dd', snapshot.observedAt || 'unknown'),
+                node('dt', 'Observation source'), node('dd', snapshot.source || 'unknown'));
             operationsList.replaceChildren();
             for (const operation of snapshot.operations ?? []) {
                 operationsList.append(node('li', `${operation.code}: ${operation.description}`));
             }
             operationsHeading.hidden = operationsList.children.length === 0;
-            dashboardStatus.textContent = `Local Desk state observed at ${snapshot.observedAt || 'an unknown time'}.`;
-        } catch {operationsList.replaceChildren(); operationsHeading.hidden = true; dashboardStatus.textContent = 'Desk installation state is unavailable.';}
+            dashboardStatus.textContent = 'Local installation state is available. Saved relationships do not prove live connectivity or authorization.';
+        } catch {operationsList.replaceChildren(); dashboardIdentityValues.replaceChildren(); operationsHeading.hidden = true; dashboardStatus.textContent = 'Desk installation state is unavailable.';}
     }
     /** @returns {Promise<void>} */
     async function refreshConnect() {
@@ -282,7 +299,7 @@ export function mountPdePages(options) {
                 connectRelationships.append(node('li', 'No Office relationships are recorded in this Desk installation.'));
             } else {
                 for (const attachment of snapshot.attachments) {
-                    connectRelationships.append(node('li', `${attachment.label || attachment.office} · ${attachment.origin || 'origin unavailable'}`));
+                    connectRelationships.append(node('li', `${attachment.label || attachment.origin || 'Office relationship'}`));
                 }
             }
         } catch {connectRelationships.append(node('li', 'Office relationship details are unavailable from the active Desk Runtime Owner.'));}

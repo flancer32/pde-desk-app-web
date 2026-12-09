@@ -31,29 +31,33 @@ test('optional Resource document lifecycle accepts stateless applications and va
     assert.throws(()=>validateResourceComposition({...emptyResource,resourceLifecycle:{}},{presentationRequired:false}),/document lifecycle/);
 });
 
-test('Desk starts the optional Resource lifecycle before PDE Runtime connection and embedded return',async()=>{
+test('embedded Desk documents start the optional Resource lifecycle independently of standalone Resource pages',async()=>{
     const source=await fs.readFile(new URL('../../web/desk.mjs',import.meta.url),'utf8');
     const startup=source.slice(source.indexOf('async function startDesk()'));
     const hook=startup.indexOf('resourceLifecycle.start('),runtime=startup.indexOf('deskComponents.connectRuntime('),embeddedReturn=startup.indexOf('if(!standalone)');
     assert.ok(hook>=0&&runtime>=0&&embeddedReturn>=0);
     assert.ok(hook<runtime&&hook<embeddedReturn);
-    assert.match(startup,/lifecycle\.acquire\(\(\)=>resourceApplication\.resourceLifecycle\.start/);
+    assert.match(startup,/if\(!standalone&&resourceApplication\.resourceLifecycle\)/);
+    const resourceEntry=await fs.readFile(new URL('../../web/resource-entry.mjs',import.meta.url),'utf8');
+    assert.match(resourceEntry,/import\('\/own\/application\.mjs'\)/);
+    assert.doesNotMatch(resourceEntry,/desk-entry|connectRuntime|SharedWorker|readLocalInstallation/,
+        'Resource pages do not load or connect to PDE Runtime');
 });
 
 test('Desk installs bootstrap before initialization and responds as soon as Core identity is available', async() => {
     const source = await fs.readFile(new URL('../../web/desk.mjs', import.meta.url), 'utf8');
     const startup = source.slice(source.indexOf('async function startDesk()'));
     assert.ok(source.indexOf('createDeskBootstrapResponder(') < source.indexOf('async function startDesk()'));
-    const runtimeIndex=startup.indexOf('deskComponents.connectRuntime('), identityIndex=startup.indexOf('bootstrapResponder.runtimeReady(application.desk.deskId)'), mountIndex=startup.indexOf('presentation.mount(');
+    const runtimeIndex=startup.indexOf('deskComponents.connectRuntime('), identityIndex=startup.indexOf('bootstrapResponder.runtimeReady(application.desk.deskId)'), mountIndex=startup.indexOf('deskComponents.mountPdePages(');
     assert.ok(runtimeIndex>=0&&identityIndex>=0&&mountIndex>=0);
     assert.ok(runtimeIndex < mountIndex);
     assert.ok(identityIndex < mountIndex);
     assert.match(startup,/container\.get\('Pde_Desk_Web_Browser_deskComponents__createDeskComponents\$'\)/,
         'Desk resolves the composed browser components through the TeqFW DI container');
-    assert.match(startup,/const mountPdePages = .*deskComponents\.mountPdePages\(\{\.\.\.options,templateRoot:templateRoot\.cloneNode\(true\)\}\)/,
-        'the common page template root is injected through the TeqFW-composed presenter');
-    assert.match(startup,/presentation\.mount\(\{document, container:mount, capabilities, mountPdePages,/,
-        'the Resource presenter receives the shared mount function as a composition dependency');
+    assert.match(startup,/templateRoot:templateRoot\.cloneNode\(true\)/,
+        'the shared PDE page template is supplied to the common presenter');
+    assert.doesNotMatch(startup,/presentation\.mount\(/,
+        'the PDE shell does not mount the Resource UI');
     assert.match(startup,/window\.parent\s*===\s*window/,'Desk distinguishes standalone presentation from embedded execution');
     assert.doesNotMatch(startup,/bootstrapResponder\.presentationReady|bootstrapResponder\.fail/);
     assert.doesNotMatch(source, /announceAvailability|pde\.desk\.available/);

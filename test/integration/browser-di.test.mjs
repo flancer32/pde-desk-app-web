@@ -20,7 +20,6 @@ test('production browser namespace resolves the actual Desk Web components', asy
     const getAdminAvailability = await container.get('Pde_Desk_Web_Browser_adminAvailability__getAdminAvailability');
     const mountPolicyEditor = await container.get('Pde_Desk_Web_Browser_policyEditor__mountPolicyEditor');
     const mountDeskDiagnostics = await container.get('Pde_Desk_Web_Browser_diagnosticsView__mountDeskDiagnostics');
-    const renderResourceSettingsMount = await container.get('Pde_Desk_Web_Browser_resourceSettingsMount__renderResourceSettingsMount');
     const resolveOfficeContext = await container.get('Pde_Desk_Web_Browser_officeContext__resolveOfficeContext');
     const application = await container.get('Pde_Desk_Web_Application$');
     const deskComponents = await container.get('Pde_Desk_Web_Browser_deskComponents__createDeskComponents$');
@@ -38,7 +37,6 @@ test('production browser namespace resolves the actual Desk Web components', asy
     assert.equal(typeof getAdminAvailability, 'function');
     assert.equal(typeof mountPolicyEditor, 'function');
     assert.equal(typeof mountDeskDiagnostics, 'function');
-    assert.equal(typeof renderResourceSettingsMount, 'function');
     assert.equal(typeof resolveOfficeContext, 'function');
     assert.equal(typeof application.start, 'function');
     assert.equal(typeof deskComponents.createCapabilities, 'function');

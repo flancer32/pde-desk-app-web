@@ -90,10 +90,11 @@ test('Desk readiness responder uses the supplied TeqFW logger and has no console
 
 async function installDocumentScreen(/** @type {any} */ windowObject) {
     const html = await readFile(new URL('../../tmpl/web/document.html', import.meta.url), 'utf8');
-    const source = html.match(/<script>\s*([\s\S]*?)<\/script>/)?.[1];
+    const source = [...html.matchAll(/<script>\s*([\s\S]*?)<\/script>/g)]
+        .map(match=>match[1]).find(script=>script.includes("import('/pde/desk/desk-entry.mjs')"));
     assert.ok(source, 'shared document screen script exists');
     /** @type {Map<string,any>} */ const elements = new Map();
-    for (const id of ['desk-loading','desk-loading-status','desk-loading-failure','desk-app','desk-owner-view',
+    for (const id of ['desk-loading','desk-loading-status','desk-loading-failure','desk-app','desk-owner-view','desk-owner-status',
         'desk-presentation-failure']) {
         elements.set(id, {hidden:id !== 'desk-loading', textContent:'', focused:false, focus() {this.focused=true;}});
     }
@@ -103,10 +104,12 @@ async function installDocumentScreen(/** @type {any} */ windowObject) {
     return elements;
 }
 
-test('BFCache restoration retires a ready Desk and reveals its focused lifecycle failure', async() => {
+test('BFCache restoration retires the document client then reloads the same Desk URL', async() => {
     const windowObject = fakeWindow();
+    let reloads = 0;
+    windowObject.location = {reload() {reloads++;}};
     const elements = await installDocumentScreen(windowObject);
-    const lifecycle = createDocumentLifecycle(windowObject, {onBfcacheRestore:() => windowObject.__pdeDeskFail('lifecycle')});
+    const lifecycle = createDocumentLifecycle(windowObject, {onBfcacheRestore:() => windowObject.location.reload()});
     windowObject.__pdeDeskReady('desk');
     elements.get('desk-owner-view').hidden = false;
     elements.get('desk-presentation-failure').hidden = false;
@@ -116,17 +119,11 @@ test('BFCache restoration retires a ready Desk and reveals its focused lifecycle
     windowObject.dispatch('pageshow', {persisted:true});
 
     assert.equal(lifecycle.retired, true);
-    assert.equal(elements.get('desk-app').hidden, true);
-    assert.equal(elements.get('desk-owner-view').hidden, true);
-    assert.equal(elements.get('desk-presentation-failure').hidden, true);
-    assert.equal(elements.get('desk-loading').hidden, false);
-    assert.equal(elements.get('desk-loading-failure').hidden, false);
-    assert.match(elements.get('desk-loading-failure').textContent, /Reload this page to start a new Runtime/);
-    assert.equal(elements.get('desk-loading-failure').focused, true);
+    assert.equal(reloads, 1);
+    assert.equal(elements.get('desk-app').hidden, false);
     windowObject.__pdeDeskReady('desk');
     windowObject.__pdeDeskOwner('verified', 'runtime-owner-123');
-    assert.equal(elements.get('desk-app').hidden, true, 'late signals cannot reveal a retired Runtime');
-    assert.equal(elements.get('desk-loading').hidden, false);
+    assert.equal(elements.get('desk-app').hidden, false, 'the current view remains until the browser completes reload');
 });
 
 test('pagehide during pending Runtime acquisition closes the late Runtime and suppresses readiness', async() => {

@@ -6,15 +6,14 @@
  */
 
 /**
- * Build the bounded capabilities a Resource presentation may use.
+ * Build the bounded capabilities used by standard PDE pages.
  * @param {{createDashboardReader:Function;getAdminAvailability:Function;mountPolicyEditorView:Function;
- * mountDeskDiagnostics:Function;renderResourceSettingsMount:Function;resolveOfficeContext:Function;
+ * mountDeskDiagnostics:Function;resolveOfficeContext:Function;
  * getLifecycle:()=>any;getApplication:()=>any;getAdapters:()=>any[];
- * windowObject:Window;presentation:any;getPresentation:()=>any;settingsState:{mounted:boolean;mounting:boolean}}} deps
+ * windowObject:Window}} deps
  */
 export function createDeskCapabilities({createDashboardReader, getAdminAvailability, mountPolicyEditorView,
-    mountDeskDiagnostics, renderResourceSettingsMount, resolveOfficeContext, getLifecycle, getApplication, getAdapters,
-    windowObject, presentation, getPresentation, settingsState}) {
+    mountDeskDiagnostics, resolveOfficeContext, getLifecycle, getApplication, getAdapters, windowObject}) {
     const readLocal = createDashboardReader({resolveOfficeContext,getLifecycle, getApplication, getAdapters});
 
     /** Request the Person's approval for a validated Office attachment candidate. @param {any} request */
@@ -164,20 +163,6 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
         });
     };
 
-    /** Mount only the Resource's declared settings integration. @param {{container:HTMLElement;document:Document}} input */
-    const mountResourceSettings = ({container, document}) => renderResourceSettingsMount({
-        state:settingsState,
-        container,
-        document,
-        settings:presentation?.settings,
-        input:{
-            operations:getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) =>
-                ({code:operation.code, definition:operation.definition}))),
-            observations:{source:'unavailable', observedAt:'', window:'', certainty:'unavailable', entries:[]},
-        },
-        settingsReady:() => getPresentation()?.settingsReady?.(),
-    });
-
     const adminAvailability = () => getAdminAvailability({
         lifecycle:getLifecycle().status,
         actionsReady:true,
@@ -195,7 +180,6 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
         saveLocalPolicy,
         resetDeskInstallation,
         mountPolicyEditor,
-        mountResourceSettings,
         getAdminAvailability:adminAvailability,
     });
 }

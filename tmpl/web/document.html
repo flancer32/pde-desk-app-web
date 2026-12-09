@@ -1,20 +1,17 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block document_title %}PDE Desk{% endblock %}</title><link rel="stylesheet" href="/pde/desk/desk.css">
-<link rel="manifest" href="/own/manifest.webmanifest">
-{% block document_head %}{% endblock %}
-</head>
-<body><main id="desk-loading" aria-labelledby="desk-loading-title">
-<h1 id="desk-loading-title">Preparing this Desk</h1>
-<p id="desk-loading-status" role="status" aria-live="polite">Initializing browser components and the local application…</p>
+{% extends "layout.html" %}
+{% block document_head %}<script>if(window.parent!==window)document.documentElement.classList.add('desk-office-frame');</script>{% endblock %}
+{% block document_body %}
+<div id="desk-loading" aria-labelledby="desk-loading-title">
+<h1 id="desk-loading-title">Preparing PDE</h1>
+<p id="desk-loading-status" role="status" aria-live="polite">Connecting to this Desk installation…</p>
 <p id="desk-loading-failure" role="alert" tabindex="-1" hidden></p>
-<noscript><p>JavaScript is required to initialize this Desk. Enable JavaScript and reload the page.</p></noscript>
-</main><main id="desk-app" hidden></main>
+<noscript><p>PDE administration requires JavaScript. Public and Resource pages remain available without it.</p></noscript>
+</div><div id="desk-app" hidden></div>
 <p id="desk-presentation-failure" role="alert" tabindex="-1" hidden></p>
-<main id="desk-owner-view" hidden aria-labelledby="desk-owner-title"><h1 id="desk-owner-title">Desk Runtime Owner</h1>
+<div id="desk-owner-view" hidden aria-labelledby="desk-owner-title"><h1 id="desk-owner-title">Desk Runtime Owner</h1>
 <p id="desk-owner-status" role="status" aria-live="polite">Checking the existing Desk Runtime Owner…</p>
 <p>This is a limited view. It cannot access or change the owner’s installation, channels, or in-flight work.</p>
-</main>
+</div>
 <template id="pde-pages-template">{% include "pages.html" %}</template>
 <script>
 (() => {
@@ -24,18 +21,18 @@
     let complete = false;
     let retired = false;
     const messages = {
-        module: 'Desk browser components could not be loaded. Check the connection and reload the page.',
-        composition: 'This application does not provide a valid Resource composition. Check that its Resource module exports adapters, Operation definitions and Default Exposition, then reload.',
+        module: 'PDE browser components could not be loaded. Check the connection and reload the page.',
+        composition: 'This Resource does not provide a valid PDE composition. Contact the application maintainer.',
         'office-context-invalid': 'The Office selector in this Desk URL is malformed or repeated. Remove the selector or open the Desk again with one canonical Office UUID.',
         'office-context-unavailable': 'The selected Office is not available in this Desk installation. Open the Desk without the selector to inspect saved relationships.',
-        lifecycle: 'This page was restored from the browser back-forward cache after its Desk Runtime closed. Reload this page to start a new Runtime before using Desk features.',
-        runtime: 'The local Desk Runtime could not start. Its partial initialization was cleaned up; persistent installation data was preserved. Check whether another Desk tab is already open, then reload when ready.',
+        lifecycle: 'This page was restored from the browser back-forward cache after its PDE Runtime closed. Reload this page before using PDE features.',
+        runtime: 'The local PDE Runtime could not start. Existing installation data was preserved. Check whether another Desk tab is already open, then reload when ready.',
         owner: 'This Desk Runtime is already owned by another tab or Office. No second Runtime was started. Return to the existing owner.',
-        'owner-unavailable': 'A Desk Runtime ownership conflict was detected, but the existing owner could not be verified. No second Runtime was started. Check the other Desk tab or Office, then reload this page after resolving the conflict.',
+        'owner-unavailable': 'A Desk Runtime ownership conflict was detected, but the existing owner could not be verified. No second Runtime was started. Check the other Desk tab or Office, then reload after resolving the conflict.',
         'owner-not-found': 'A Desk Runtime ownership conflict was detected, but no owner is registered with the SharedWorker broker. No second Runtime was started. Check the other Desk tab or Office before retrying.',
-        presentation: 'The Resource presentation could not start. The local Desk Runtime is still running in this tab; keep it open while work may be in progress and contact the application maintainer.'
+        presentation: 'The PDE page could not start. The local Runtime is still running in this tab; keep it open while work may be in progress.'
     };
-    window.__pdeDeskReady = view => {
+    window.__pdeDeskReady = () => {
         if (complete || retired) return;
         const target = document.getElementById('desk-app');
         if (!target) return window.__pdeDeskFail('presentation');
@@ -71,7 +68,7 @@
         if (retired && kind !== 'lifecycle') return;
         if (complete && kind === 'presentation-late') {
             const error = document.getElementById('desk-presentation-failure');
-            error.textContent = 'This Desk view could not be displayed. The Desk Runtime, channels, and in-flight work remain active. Navigate to another route or reload when safe.';
+            error.textContent = 'This PDE view could not be displayed. The Runtime and in-flight work remain active.';
             error.hidden = false;
             error.focus?.();
             return;
@@ -105,4 +102,5 @@
     });
     import('/pde/desk/desk-entry.mjs').catch(() => window.__pdeDeskFail('module'));
 })();
-</script></body></html>
+</script>
+{% endblock %}

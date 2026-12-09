@@ -37,9 +37,11 @@ test('a Desk can mount and switch all five common pages alongside its Resource e
         append(...items) {this.children.push(...items);}
         replaceChildren(...items) {this.children = [...items];}
         setAttribute(name, value) {this.attributes[name] = value;}
+        getAttribute(name) {return this.attributes[name] ?? null;}
+        removeAttribute(name) {delete this.attributes[name];}
         querySelector(selector) {
             const matches=item=>selector==='[data-pde-status]' ? 'data-pde-status' in item.attributes :
-                selector==='nav[aria-label="PDE Desk"]' ? item.tagName==='nav'&&item.attributes['aria-label']==='PDE Desk' :
+                selector==='nav[aria-label="Desk pages"]' ? item.tagName==='nav'&&item.attributes['aria-label']==='Desk pages' :
                     selector==='main' ? item.tagName==='main' :
                         selector.startsWith('[data-pde-page=') ? item.attributes['data-pde-page']===selector.slice(16,-2) : false;
             const pending=[...this.children];
@@ -47,22 +49,42 @@ test('a Desk can mount and switch all five common pages alongside its Resource e
                 if(matches(item))return item;pending.unshift(...item.children);}
             return null;
         }
+        querySelectorAll(selector) {
+            const matches=item=>selector==='[data-resource-entry]' ? 'data-resource-entry' in item.attributes :
+                selector==='[data-desk-route]' ? 'data-desk-route' in item.attributes : false;
+            const found=[],pending=[...this.children];
+            while(pending.length) {const item=pending.shift();if(!(item instanceof Element))continue;
+                if(matches(item))found.push(item);pending.unshift(...item.children);}
+            return found;
+        }
         addEventListener(name, callback) {this.listeners.set(name, callback);}
     }
-    const document = {createElement:tag => new Element(tag), createTextNode:text => ({textContent:text}),
-        defaultView:{location:{origin:'https://desk.example'}}};
-    const container = new Element();
-    const resourceRoot = new Element();
-    const templateRoot = new Element('div');templateRoot.setAttribute('data-template-source','host-adaptation');
-    const heading = new Element('header');heading.append(new Element('h1'));
-    const nav = new Element('nav');nav.setAttribute('aria-label','PDE Desk');
-    const main = new Element('main');
+    const shell = new Element('body');
+    const sharedHeader = new Element('header');
+    const menu = new Element('details');
+    const nav = new Element('nav');nav.setAttribute('aria-label','Desk pages');
+    const primary = new Element('nav');primary.setAttribute('aria-label','Primary');
+    const footer = new Element('footer');
+    const homeLink = new Element('a');homeLink.setAttribute('href','/');
+    const resourceLink = new Element('a');resourceLink.setAttribute('data-resource-entry','');
+    const primaryPdeLink = new Element('a');primaryPdeLink.setAttribute('href','/pde/dashboard');
+    primaryPdeLink.setAttribute('data-desk-route','/pde/dashboard');
+    primary.append(homeLink,resourceLink,primaryPdeLink);
     const routes=['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'];
     for (const route of routes) {
-        const link=new Element('a');link.setAttribute('href',route);nav.append(link);
+        const link=new Element('a');link.setAttribute('href',route);link.setAttribute('data-desk-route',route);nav.append(link);
+    }
+    menu.append(nav);sharedHeader.append(menu);shell.append(sharedHeader,primary,footer);
+    const document = {createElement:tag => new Element(tag), createTextNode:text => ({textContent:text}),
+        querySelector:selector => shell.querySelector(selector), querySelectorAll:selector => shell.querySelectorAll(selector),
+        defaultView:{location:{origin:'https://desk.example'}}};
+    const container = new Element();
+    const templateRoot = new Element('div');templateRoot.setAttribute('data-template-source','host-adaptation');
+    const main = new Element('main');
+    for (const route of routes) {
         const section=new Element('section');section.setAttribute('data-pde-page',route);section.hidden=true;main.append(section);
     }
-    templateRoot.append(heading,nav,main);
+    templateRoot.append(main);
     let resetConfirmations=0, resetWrites=0, resetBlockedStatus='';
     const snapshot={status:'available',observedAt:'2026-12-03T00:00:00Z',source:'runtime-owner-local-snapshot',
         installation:{id:'desk',publicKey:{kty:'OKP',crv:'Ed25519',x:'desk-public-key'}},
@@ -81,21 +103,21 @@ test('a Desk can mount and switch all five common pages alongside its Resource e
         },
         removeGateTrust:async() => {}, removeOfficeAttachment:async() => {},
     };
-    const pages = mountPdePages({document,container,capabilities,resource:{name:'Example Resource'},resourceRoot,templateRoot});
+    const pages = mountPdePages({document,container,capabilities,resource:{name:'Example Resource',entrypoint:'/example'},templateRoot});
     await pages.ready;
     const root = container.children[0];
-    const renderedNav=root.querySelector('nav[aria-label="PDE Desk"]'),renderedMain=root.querySelector('main');
+    const renderedNav=shell.querySelector('nav[aria-label="Desk pages"]'),renderedMain=root.querySelector('main');
     assert.equal(root.attributes['data-template-source'],'host-adaptation','the supplied host template root is mounted');
     assert.deepEqual(renderedNav.children.map(link => link.attributes.href),
         ['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor']);
+    assert.equal(resourceLink.attributes.href,'/example','the common shell uses the host Resource entrypoint');
     for (const route of ['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor']) {
         pages.render({route});
-        assert.equal(resourceRoot.hidden, true);
         assert.deepEqual(renderedMain.children.map(section => section.hidden),routes.map(path => path !== route));
+        assert.equal(primaryPdeLink.attributes['aria-current'],route==='/pde/dashboard'?'page':'location');
     }
     pages.render({route:null});
-    assert.ok(renderedMain.children.every(section => section.hidden), 'Resource entry is outside the PDE page views');
-    assert.equal(resourceRoot.hidden, false, 'the Resource entry is shown at its root route');
+    assert.ok(renderedMain.children.every(section => section.hidden), 'Resource UI is not mounted inside PDE routes');
     const settings=renderedMain.children[3];
     const resetButton=settings.children.find(item=>item.textContent==='Reset PDE installation');
     pages.render({route:'/pde/settings'});

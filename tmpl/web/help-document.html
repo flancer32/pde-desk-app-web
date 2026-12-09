@@ -1,0 +1,7 @@
+{% extends "layout.html" %}
+{% block document_title %}Help{% endblock %}
+{% block context_links %}<span class="desk-nav-heading">Useful links</span><a href="/">Home</a><a href="{{ resourceEntryPoint|default('/') }}">{{ resourceLabel|default('Resource') }}</a>{% endblock %}
+{% block document_body %}<main class="desk-public"><h1>Desk help</h1>
+<p>Home introduces this Desk, and Resource opens its application. A local preview on a Resource page is separate from saved Resource settings.</p>
+<p>Open PDE to review the local Desk overview, connect an Office, manage Access &amp; settings, and inspect Activity.</p>
+<p>Desk Runtime actions stay under the PDE pages. Reading this help page does not start the PDE Runtime.</p></main>{% endblock %}

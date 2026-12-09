@@ -7,13 +7,13 @@
 
 /** @param {any} deps */
 export function createDeskComponents({createDeskCapabilities,createDashboardReader,getAdminAvailability,
-    mountPolicyEditorView,mountDeskDiagnostics,renderResourceSettingsMount,resolveOfficeContext,
+    mountPolicyEditorView,mountDeskDiagnostics,resolveOfficeContext,
     connectDeskRuntime,setDiagnosticRelay,mountPdePages,createDeskRouter,logProvider}) {
     return Object.freeze({
         /** @param {any} options */
         createCapabilities(options) {
             return createDeskCapabilities({createDashboardReader,getAdminAvailability,mountPolicyEditorView,
-                mountDeskDiagnostics,renderResourceSettingsMount,resolveOfficeContext,...options});
+                mountDeskDiagnostics,resolveOfficeContext,...options});
         },
         /** @param {any} options */
         connectRuntime(options) {
@@ -32,7 +32,6 @@ export const __deps__ = Object.freeze({createDeskComponents:Object.freeze({
     getAdminAvailability:'Pde_Desk_Web_Browser_adminAvailability__getAdminAvailability',
     mountPolicyEditorView:'Pde_Desk_Web_Browser_policyEditor__mountPolicyEditor',
     mountDeskDiagnostics:'Pde_Desk_Web_Browser_diagnosticsView__mountDeskDiagnostics',
-    renderResourceSettingsMount:'Pde_Desk_Web_Browser_resourceSettingsMount__renderResourceSettingsMount',
     resolveOfficeContext:'Pde_Desk_Web_Browser_officeContext__resolveOfficeContext',
     connectDeskRuntime:'Pde_Desk_Web_Browser_runtimeClient__connectDeskRuntime',
     setDiagnosticRelay:'Pde_Desk_Web_Browser_diagnostics__setDiagnosticRelay',
