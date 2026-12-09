@@ -19,7 +19,7 @@ test('shared PDE document contains runtime infrastructure and no Resource UI', a
     assert.match(html, /desk-presentation-failure" role="alert"/);
     assert.match(pages, /data-pde-page/);
     assert.doesNotMatch(html, /<form|<textarea|<output/);
-    assert.match(css, /\.desk-primary-nav/);
+    assert.match(css, /\.desk-menu nav\{[^}]*overflow-y:auto/);
     assert.match(css, /@media \(max-width:36rem\)/);
     assert.ok(html.indexOf('id="desk-presentation-failure"') > html.indexOf('id="desk-app"'),
         'the late-presentation alert is outside the Resource mount');
@@ -46,6 +46,8 @@ test('Desk bootstrap delegates application composition through bounded capabilit
     assert.match(resourcePage,/resource-entry\.mjs/);
     assert.doesNotMatch(resourcePage,/desk-entry\.mjs|runtimeClient|SharedWorker/);
     assert.match(sharedLayout,/block context_links/);
+    assert.doesNotMatch(sharedLayout, /desk-primary-nav/, 'fixed bottom navigation is absent');
+    assert.match(sharedLayout, /desk-footer/, 'informational footer remains');
     assert.match(sharedLayout, /<summary\s+aria-label="Menu"\s*>\s*<svg\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<path\s+d="M4 6h16M4 12h16M4 18h16"\s*\/>\s*<\/svg>\s*<\/summary>/,
         'the navigation control has a visible hamburger icon and an accessible name');
     assert.doesNotMatch(sharedLayout,/Echo|echo-preview|echo-settings/,'shared shell has no Resource-specific labels or links');

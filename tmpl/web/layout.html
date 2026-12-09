@@ -20,7 +20,4 @@
 <a href="/pde/settings" data-desk-route="/pde/settings">Access &amp; settings</a><a href="/pde/monitor" data-desk-route="/pde/monitor">Activity</a></div>
 <div class="desk-nav-context" role="group" aria-label="Current page links">{% block context_links %}{% endblock %}</div>
 </nav></details></header>
-<nav class="desk-primary-nav" aria-label="Primary"><a href="/" {% if currentRoute == '/' %}aria-current="page"{% endif %}>Home</a>
-<a href="{{ resourceEntryPoint }}" data-resource-entry {% if currentRoute == resourceEntryPoint %}aria-current="page"{% endif %}>{{ resourceLabel }}</a>
-<a href="/pde/dashboard" data-desk-route="/pde/dashboard">PDE</a><a href="/help" {% if currentRoute == '/help' %}aria-current="page"{% endif %}>Help</a></nav>
 {% block document_body %}{% endblock %}<footer class="desk-footer">{% block footer_links %}{% endblock %}</footer></body></html>
