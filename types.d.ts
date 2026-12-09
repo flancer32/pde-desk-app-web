@@ -38,7 +38,9 @@ export interface DeskWebCapabilities {
     approveGateKey(input:{publicJwk:JsonWebKey}):Promise<{status:'approved';gate:string}|{status:'cancelled'}>;
     saveLocalPolicy(input:{context:DeskWebPolicyContext;expectedPolicy:string[];operationCodes:string[]}):Promise<
         {status:'saved';operationCodes:readonly string[]}>;
-    mountPolicyEditor(input:{container:HTMLElement;document:Document;operationNotes?:Record<string,string>}):{
+    mountPolicyEditor(input:{container:HTMLElement;document:Document;operationNotes?:Record<string,string>;operationLabels?:Record<string,string>;
+        operationGroups?:Record<string,string>;operationEffects?:Record<string,string>;scopeDescription?:string;
+        effectsDescription?:string;reviewWarning?:string}):{
         ready:Promise<void>;refresh:()=>Promise<void>;
     };
     getAdminAvailability():{
@@ -96,6 +98,9 @@ declare global {
         version?:string;
         entrypoint?:string;
         operations?:ReadonlyArray<unknown>;
+        policyPresentation?:{operationLabels?:Record<string,string>;operationGroups?:Record<string,string>;
+            operationEffects?:Record<string,string>;operationNotes?:Record<string,string>;scopeDescription?:string;
+            effectsDescription?:string;reviewWarning?:string};
     }
     interface Pde_Desk_Web_PagesOptions {
         document:Document;

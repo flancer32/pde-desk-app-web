@@ -1,24 +1,25 @@
 // @ts-check
+import {createDocumentLifecycle} from './document-lifecycle.mjs';
 
 /** Load the Resource presentation without starting or connecting to PDE Runtime. */
 try {
+    const lifecycle = createDocumentLifecycle(window,{onBfcacheRestore:() => window.location.reload()});
     const application = await import('/own/application.mjs');
     const presentation = application.resourcePresentation;
     const container = document.getElementById('resource-app');
     const loading = /** @type {HTMLElement|null} */ (document.getElementById('resource-loading'));
     const failure = /** @type {HTMLElement|null} */ (document.getElementById('resource-loading-failure'));
     if (!container || !loading || typeof presentation?.mount !== 'function') throw Error('Resource presentation is unavailable');
-    const lifecycle = application.resourceLifecycle;
-    let closed = false;
-    if (lifecycle && typeof lifecycle.start === 'function') {
-        const handle = await lifecycle.start({view:'standalone'});
-        if (handle && typeof handle.close === 'function') window.addEventListener('pagehide', () => {
-            if (!closed) {closed = true; handle.close();}
-        }, {once:true});
+    const resourceLifecycle = application.resourceLifecycle;
+    if (resourceLifecycle && typeof resourceLifecycle.start === 'function')
+        await lifecycle.acquire(() => resourceLifecycle.start({view:'standalone'}));
+    if (!lifecycle.retired) {
+        await lifecycle.acquire(() => presentation.mount({document, container}));
+        if (!lifecycle.retired) {
+            container.hidden = false;
+            loading.hidden = true;
+        }
     }
-    await presentation.mount({document, container});
-    container.hidden = false;
-    loading.hidden = true;
 } catch (error) {
     const loading = /** @type {HTMLElement|null} */ (document.getElementById('resource-loading'));
     const failure = /** @type {HTMLElement|null} */ (document.getElementById('resource-loading-failure'));

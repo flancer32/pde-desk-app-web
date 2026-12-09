@@ -241,7 +241,7 @@ export function mountPdePages(options) {
             }
         }
         if (!policyMounted) {
-            try {capabilities.mountPolicyEditor({container:policy, document}); policyMounted = true;}
+            try {capabilities.mountPolicyEditor({container:policy, document, ...(resource.policyPresentation ?? {})}); policyMounted = true;}
             catch {policy.replaceChildren(node('p', 'Consumer Policy administration is unavailable.'));}
         }
     };

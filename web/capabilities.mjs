@@ -117,7 +117,7 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
     /** Delete this standalone Desk installation after closing its owner. Resource storage is not touched. */
     const resetDeskInstallation = async ({onBlocked = () => {}} = {}) => {
         const application = requireStandaloneOwner();
-        if (!windowObject.confirm('Reset PDE data for this Desk? This removes its identity, Office relationships, Gate trust, Consumer Access and Policies. Telegram account settings and session are stored separately and will remain.'))
+        if (!windowObject.confirm('Reset PDE data for this Desk? This removes its identity, Office relationships, Gate trust, Consumer Access and Policies. Resource data is not part of this Desk reset.'))
             return Object.freeze({status:'cancelled'});
         if (typeof application.resetDeskInstallation !== 'function') throw Error('Desk installation reset is unavailable');
 
@@ -128,8 +128,10 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
 
     /** Mount Desk Web's replaceable Policy editor inside a Resource-owned Settings view.
      * @param {{container:HTMLElement;document:Document;operationNotes?:Record<string,string>;operationLabels?:Record<string,string>;
-     * operationGroups?:Record<string,string>;operationEffects?:Record<string,string>}} input */
-    const mountPolicyEditor = ({container, document, operationNotes = {}, operationLabels = {}, operationGroups = {}, operationEffects = {}}) => {
+     * operationGroups?:Record<string,string>;operationEffects?:Record<string,string>;scopeDescription?:string;
+     * effectsDescription?:string;reviewWarning?:string}} input */
+    const mountPolicyEditor = ({container, document, operationNotes = {}, operationLabels = {}, operationGroups = {}, operationEffects = {},
+        scopeDescription, effectsDescription, reviewWarning}) => {
         requireRuntimeOwner();
         const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
             code:operation.code,
@@ -138,7 +140,7 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
             effect:operationEffects[operation.code],
             description:operation.definition.document.description,
         })));
-        return mountPolicyEditorView({container, document, operations, operationNotes,
+        return mountPolicyEditorView({container, document, operations, operationNotes, scopeDescription, effectsDescription, reviewWarning,
             listPolicies:() => {
                 const application = requireRuntimeOwner();
                 const policies = application.desk.listConsumerPolicies();

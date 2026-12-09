@@ -177,7 +177,8 @@ async function startDesk() {
         if (!templateRoot) throw Error('Rendered common PDE page template is missing its single root element');
         applicationPresentation = deskComponents.mountPdePages({document, container:mount, capabilities,
             resource:{name:resourceApplication.resourceName || 'Resource', version:resourceApplication.resourceVersion,
-                entrypoint:resourceApplication.resourceEntryPoint || '/', operations:adapters.flatMap((/** @type {any} */ adapter)=>adapter.operations)},
+                entrypoint:resourceApplication.resourceEntryPoint || '/', operations:adapters.flatMap((/** @type {any} */ adapter)=>adapter.operations),
+                policyPresentation:resourceApplication.policyPresentation},
             route:router.state.route,officeContext,templateRoot:templateRoot.cloneNode(true)});
         if (typeof applicationPresentation?.render !== 'function')
             throw Error('Common PDE page mount must return a route renderer');

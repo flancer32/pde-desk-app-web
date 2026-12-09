@@ -93,9 +93,10 @@ test('a Desk can mount and switch all five common pages alongside its Resource e
         policies:{activeEntries:1,removedEntries:0,configuredOperationAssignments:1},operations:[],
         observations:{sessions:'unavailable',consumers:'unavailable',invocations:'unavailable'}};
     let adminAvailability={trust:{available:true,reason:''},policy:{available:true,reason:''}};
+    let policyPresentationArguments;
     const capabilities = {
         readLocalInstallation:async() => snapshot,
-        mountPolicyEditor:() => ({ready:Promise.resolve()}),
+        mountPolicyEditor:input => {policyPresentationArguments=input;return {ready:Promise.resolve()};},
         mountDiagnostics:() => ({ready:Promise.resolve({status:'available',count:2}),refresh:async() => ({status:'available',count:2})}),
         getAdminAvailability:() => adminAvailability,
         approveGateKey:async() => ({status:'cancelled'}), resetDeskInstallation:async() => {
@@ -103,7 +104,8 @@ test('a Desk can mount and switch all five common pages alongside its Resource e
         },
         removeGateTrust:async() => {}, removeOfficeAttachment:async() => {},
     };
-    const pages = mountPdePages({document,container,capabilities,resource:{name:'Example Resource',entrypoint:'/example'},templateRoot});
+    const policyPresentation={operationLabels:{read:'Read'},operationGroups:{read:'Read'},operationEffects:{read:'No changes'},operationNotes:{read:'Resource note.'}};
+    const pages = mountPdePages({document,container,capabilities,resource:{name:'Example Resource',entrypoint:'/example',policyPresentation},templateRoot});
     await pages.ready;
     const root = container.children[0];
     const renderedNav=shell.querySelector('nav[aria-label="Desk pages"]'),renderedMain=root.querySelector('main');
@@ -122,6 +124,8 @@ test('a Desk can mount and switch all five common pages alongside its Resource e
     const resetButton=settings.children.find(item=>item.textContent==='Reset PDE installation');
     pages.render({route:'/pde/settings'});
     await pages.refreshSettings();
+    assert.deepEqual(Object.fromEntries(Object.entries(policyPresentationArguments).filter(([key])=>key.startsWith('operation'))),policyPresentation,
+        'Resource-supplied Operation metadata reaches the shared Policy editor');
     const findText = (element, text, tag) => {
         const pending=[element];
         while(pending.length) {const item=pending.shift();if(!(item instanceof Element))continue;

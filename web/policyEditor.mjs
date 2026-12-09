@@ -3,10 +3,15 @@
 
 /** Mount the replaceable, owner-local Consumer Policy editor. */
 /** @param {{container:HTMLElement;document:Document;operations:readonly {code:string;description:string;label?:string;group?:string;effect?:string}[];
- * operationNotes?:Record<string,string>;listPolicies:()=>any[];confirmRemoval?:(context:any)=>boolean;removePolicy?:(context:any)=>Promise<void>;
+ * operationNotes?:Record<string,string>;scopeDescription?:string;effectsDescription?:string;reviewWarning?:string;
+ * listPolicies:()=>any[];confirmRemoval?:(context:any)=>boolean;removePolicy?:(context:any)=>Promise<void>;
  * savePolicy:(input:{context:any;expected:string[];codes:string[]})=>Promise<{status:'saved';operationCodes:readonly string[]}|{status:'cancelled'}>}} options
  * @returns {{ready:Promise<{available:boolean;selected:any}>;refresh:(options?:{selectFirst?:boolean;preserveStaged?:boolean})=>Promise<{available:boolean;selected:any}>}} */
-export function mountPolicyEditor({container, document, operations, operationNotes = {}, listPolicies, confirmRemoval, removePolicy, savePolicy}) {
+export function mountPolicyEditor({container, document, operations, operationNotes = {},
+    scopeDescription = 'This Policy controls which Operations the selected Consumer relationship can use.',
+    effectsDescription = 'Operation descriptions and listed effects help explain what access allows.',
+    reviewWarning = 'Review the listed changes and effects before saving this Consumer Policy.',
+    listPolicies, confirmRemoval, removePolicy, savePolicy}) {
     container.replaceChildren();
     const root = document.createElement('section');
     root.setAttribute('aria-label', 'Consumer Access Policy editor');
@@ -29,9 +34,9 @@ export function mountPolicyEditor({container, document, operations, operationNot
     const technicalOperations = document.createElement('ul');
     technicalDetails.append(technicalSummary, technicalProvenance, technicalOperations);
     const scope = document.createElement('p');
-    scope.textContent = 'Access applies across chats available to this Telegram account; there is no per-chat restriction.';
+    scope.textContent = scopeDescription;
     const effects = document.createElement('p');
-    effects.textContent = 'Write actions can send, edit or forward messages and mark history as read.';
+    effects.textContent = effectsDescription;
     const readHeading = document.createElement('h3'); readHeading.textContent = 'Read';
     const writeHeading = document.createElement('h3'); writeHeading.textContent = 'Write';
     const readList = document.createElement('ul');
@@ -52,10 +57,10 @@ export function mountPolicyEditor({container, document, operations, operationNot
     const reviewPanel=document.createElement('section'); reviewPanel.className='pde-policy-review'; reviewPanel.hidden=true;
     const reviewHeading=document.createElement('h3'); reviewHeading.textContent='Review changes';
     const reviewList=document.createElement('ul');
-    const reviewWarning=document.createElement('p'); reviewWarning.textContent='Review account-wide access and write effects before saving.';
+    const reviewWarningElement=document.createElement('p'); reviewWarningElement.textContent=reviewWarning;
     const save=document.createElement('button'); save.type='button'; save.textContent='Save changes';
     const cancel=document.createElement('button'); cancel.type='button'; cancel.textContent='Cancel';
-    reviewPanel.append(reviewHeading,reviewList,reviewWarning,save,cancel);
+    reviewPanel.append(reviewHeading,reviewList,reviewWarningElement,save,cancel);
     const administration=document.createElement('details'); administration.className='pde-policy-administration';
     const administrationSummary=document.createElement('summary'); administrationSummary.textContent='Consumer administration'; administration.append(administrationSummary,remove);
     form.append(consumerLabel, provenance, scope, effects, technicalDetails, readHeading, readList, writeHeading, writeList, buttons, saved, reviewPanel, administration);

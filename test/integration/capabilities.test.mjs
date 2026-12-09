@@ -76,7 +76,8 @@ test('Resource receives only the bounded infrastructure capability surface', asy
     assert.equal(calls.resetDatabase, 'pde-desk');
     assert.equal(calls.closed, true);
     assert.equal(calls.reload, true);
-    assert.match(calls.confirmations.at(-1), /Telegram account settings and session are stored separately/);
+    assert.match(calls.confirmations.at(-1), /Resource data is not part of this Desk reset/);
+    assert.doesNotMatch(calls.confirmations.at(-1), /Telegram/);
 });
 
 test('diagnostic capability is standalone-only and turns a failed read into unavailable without affecting Desk state',async()=>{

@@ -48,22 +48,29 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         ['/own/resource.mjs',new URL(`file://${echo}/web/resource.mjs`)],
         ['/own/definition.mjs',new URL(`file://${echo}/web/definition.mjs`)],
         ['/own/resource/Echo.mjs',new URL(`file://${echo}/src/Echo.mjs`)],
+        ['/own/resource/Settings.mjs',new URL(`file://${echo}/src/Settings.mjs`)],
         ['/own/resource/Adapter.mjs',new URL(`file://${echo}/src/Adapter.mjs`)],
         ['/own/application.css',new URL(`file://${echo}/web/application.css`)],
         ['/own/application-mark.png',new URL(`file://${echo}/web/application-mark.png`)],
         ['/own/application-icon-192.png',new URL(`file://${echo}/web/application-icon-192.png`)],
         ['/own/manifest.webmanifest',new URL(`file://${echo}/web/manifest.webmanifest`)],
     ]));
-    const echoApplication=assets.get('/own/application.mjs');
-    const echoSource=echoApplication?.body.toString();
-    const mountSignature='export const presentation = {mount:mountPresentation, settings';
-    if(typeof echoSource!=='string'||!echoSource.includes(mountSignature))throw Error('Echo Resource mount hook was not found');
-    assets.set('/own/application.mjs',{...echoApplication,body:Buffer.from(echoSource.replace(mountSignature,
-        'export const presentation = {mount(options) { if(window.parent!==window)throw Error("Embedded Resource presentation must not mount"); }, settings'))});
-    let document=(await readFile(`${projectRoot}/tmpl/web/document.html`,'utf8')).replace(
-        'window.__pdeDeskReady = view => {',
+    /** @param {string} source @param {string} name */
+    const templateBlock=(source,name)=>source.match(new RegExp(`{%\\s*block ${name}\\s*%}([\\s\\S]*?){%\\s*endblock\\s*%}`))?.[1]??'';
+    const layoutTemplate=await readFile(`${projectRoot}/tmpl/web/layout.html`,'utf8');
+    const deskTemplate=await readFile(`${projectRoot}/tmpl/web/document.html`,'utf8');
+    const pagesTemplate=await readFile(`${projectRoot}/tmpl/web/pages.html`,'utf8');
+    let document=layoutTemplate
+        .replace('{% block document_head %}{% endblock %}',templateBlock(deskTemplate,'document_head'))
+        .replace('{% block document_body %}{% endblock %}',templateBlock(deskTemplate,'document_body').replace('{% include "pages.html" %}',pagesTemplate))
+        .replace(/{{\s*resourceEntryPoint\s*}}/g,'/echo').replace(/{{\s*resourceLabel\s*}}/g,'Echo')
+        .replace(/{%[\s\S]*?%}/g,'')
+        .replace(
+        'window.__pdeDeskReady = () => {',
         `window.confirm=()=>true;if(localStorage.getItem('pde-desk-echo:textCase')===null)localStorage.setItem('pde-desk-echo:textCase','upper');`+
         `window.__workerSmokeErrors=[];const error=console.error.bind(console);console.error=(...args)=>{window.__workerSmokeErrors.push(args.map(String).join(' '));error(...args);};`+
+        `window.addEventListener('error',event=>window.__workerSmokeErrors.push(String(event.message||event.error||'browser error')));`+
+        `window.addEventListener('unhandledrejection',event=>window.__workerSmokeErrors.push(String(event.reason||'unhandled rejection')));`+
         `const NativeSharedWorker=window.SharedWorker;window.SharedWorker=function(...args){`+
         `const worker=new NativeSharedWorker(...args),port=new Proxy(worker.port,{get(target,key){const value=Reflect.get(target,key,target);`+
         `return key==='onmessage'&&typeof value==='function'?value.bind(target):typeof value==='function'?value.bind(target):value;},`+
@@ -74,14 +81,19 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         `return value?.call(target,event);};else target[key]=value;return true;}});worker.port.addEventListener('message',event=>{if(event.data?.type==='reset')(window.opener||window.parent).postMessage({type:'worker-smoke-reset-complete'},'${officeOrigin}');});window.__workerSmokeWorker=worker;return {port,addEventListener:worker.addEventListener.bind(worker)};};window.__workerSmokeFailNextEndpoint=false;window.__pdeDeskReady = view => {`)
         .replace('window.__pdeDeskFail = kind => {',
             `window.__pdeDeskFail = kind => {(window.opener||window.parent).postMessage({type:'worker-smoke-fail',kind,errors:window.__workerSmokeErrors},'${officeOrigin}');`);
+    const resourceTemplate=await readFile(`${projectRoot}/tmpl/web/resource-document.html`,'utf8');
+    const echoTemplate=await readFile(`${echo}/tmpl/adapt/@flancer32/pde-desk-app-web/web/resource.html`,'utf8');
     const trustHook=`<script>
       const officeWindow=()=>window.opener||window.parent;
       const sendResourceEvent=(type,data)=>officeWindow().postMessage({type,...data},'${officeOrigin}');
       window.addEventListener('message',async event=>{
         if(event.origin!=='${officeOrigin}'||event.source!==officeWindow())return;
         if(event.data?.type==='worker-smoke-ui-probe'){
+          if(document.querySelector('#resource-app'))for(let i=0;i<200&&!document.querySelector('.echo-resource');i++)await new Promise(resolve=>setTimeout(resolve,25));
           sendResourceEvent('worker-smoke-ui-state',{deskAppHidden:document.querySelector('#desk-app')?.hidden===true,
-            trustViewAbsent:document.querySelector('#desk-trust-view')===null});return;
+            trustViewAbsent:document.querySelector('#desk-trust-view')===null,
+            resourceMounted:document.querySelector('.echo-resource')!==null,
+            resourceAppVisible:document.querySelector('#resource-app')?.hidden===false});return;
         }
         if(event.data?.type==='worker-smoke-fail-next-endpoint'){window.__workerSmokeFailNextEndpoint=true;return;}
         if(event.data?.type==='worker-smoke-reset'){
@@ -104,10 +116,28 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
       });
       window.addEventListener('storage',event=>{if(event.key==='pde-desk-echo:textCase'||event.key===null)
         setTimeout(()=>sendResourceEvent('worker-smoke-storage-observed',{value:localStorage.getItem('pde-desk-echo:textCase'),selected:document.querySelector('#echo-text-case')?.value}),0);});
+      window.addEventListener('load',async()=>{
+        if(!document.querySelector('#resource-app'))return;
+        for(let i=0;i<200&&!document.querySelector('.echo-resource');i++)await new Promise(resolve=>setTimeout(resolve,25));
+        sendResourceEvent('worker-smoke-ui-state',{resourceMounted:document.querySelector('.echo-resource')!==null,
+          resourceAppVisible:document.querySelector('#resource-app')?.hidden===false});
+      },{once:true});
     </script>`;
+    let resourceDocument=layoutTemplate
+        .replace('{% block document_body %}{% endblock %}',templateBlock(resourceTemplate,'document_body'))
+        .replace('{% block brand_label %}Desk{% endblock %}',templateBlock(echoTemplate,'brand_label'))
+        .replace('{% block document_title %}PDE Desk{% endblock %}',templateBlock(echoTemplate,'document_title'))
+        .replace('{% block document_head %}{% endblock %}',templateBlock(echoTemplate,'document_head'))
+        .replace('{% block context_links %}{% endblock %}',templateBlock(echoTemplate,'context_links'))
+        .replace(/{{\s*resourceEntryPoint\s*}}/g,'/echo').replace(/{{\s*resourceLabel\s*}}/g,'Echo')
+        .replace(/{%[\s\S]*?%}/g,'');
+    resourceDocument=resourceDocument
+        .replace('<script type="module" src="/pde/desk/resource-entry.mjs">',
+            `<script>if(localStorage.getItem('pde-desk-echo:textCase')===null)localStorage.setItem('pde-desk-echo:textCase','upper');</script><script type="module" src="/pde/desk/resource-entry.mjs">`)
+        .replace('</body>',trustHook+'</body>');
     document=document.replace('</body>',trustHook+'</body>');
     const host=await container.get('Pde_Desk_Web_DevelopmentHost$');
-    const routeDocuments=new Map(/** @type {Array<[string,Uint8Array]>} */ ([['/',Buffer.from(document)],['/help',Buffer.from('<main>Help</main>')],['/echo',Buffer.from(document)],
+    const routeDocuments=new Map(/** @type {Array<[string,Uint8Array]>} */ ([['/',Buffer.from(document)],['/help',Buffer.from('<main>Help</main>')],['/echo',Buffer.from(resourceDocument)],
       ...['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'].map(route=>[route,Buffer.from(document)])]));
     desk=await host.startDevelopment({host:'127.0.0.1',port:deskPort,assets,documents:routeDocuments,resourceRoutes:['/echo'],trustedOfficeOrigins:[officeOrigin]});
     deskProxy=createHttpsServer(tls,(req,res)=>{
@@ -122,17 +152,17 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         ['/Office.mjs',`${workspace}/pde-office-core/src/Office.mjs`],
         ['/Browser.mjs',`${workspace}/pde-office-app-web/src/Browser.mjs`],
     ]);
-    const page=`<!doctype html><meta charset="utf-8"><iframe id="desk-a" title="Desk A"></iframe><iframe id="desk-b" title="Desk B"></iframe><pre id="result">starting</pre><script type="module">
-      const result=document.querySelector('#result'),frames=[document.querySelector('#desk-a'),document.querySelector('#desk-b')],endpointEvents=[];
+    const page=`<!doctype html><meta charset="utf-8"><iframe id="desk-a" title="Desk A"></iframe><iframe id="desk-b" title="Desk B"></iframe><iframe id="echo-resource" title="Echo Resource"></iframe><pre id="result">starting</pre><script type="module">
+      const result=document.querySelector('#result'),frames=[document.querySelector('#desk-a'),document.querySelector('#desk-b')],resourceFrame=document.querySelector('#echo-resource'),endpointEvents=[];
       window.addEventListener('message',event=>{if(event.origin==='${deskOrigin}'&&event.data?.type==='worker-smoke-endpoint')endpointEvents.push({index:frames.findIndex(frame=>frame.contentWindow===event.source),...event.data});});
       const report=async value=>{result.textContent=value;await fetch('/result',{method:'POST',headers:{'content-type':'text/plain'},body:value});};
       let progress='runtime startup';try{
         const waiting=new Map(frames.map((frame,index)=>[frame.contentWindow,{frame,index,resolve:null}]));
-        const readyPromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Desk identity not reported by the SharedWorker client')),15000);for(const item of waiting.values())item.resolve=value=>{clearTimeout(timer);item.deskId=value; if([...waiting.values()].every(entry=>entry.deskId))resolve([...waiting.values()].map(entry=>entry.deskId));};window.addEventListener('message',event=>{if(event.origin!=='${deskOrigin}')return;const item=waiting.get(event.source);if(!item)return;if(event.data?.type==='worker-smoke-ready'){item.resolve(event.data.deskId);}if(event.data?.type==='worker-smoke-fail'){clearTimeout(timer);reject(Error('Desk startup failed: '+event.data.kind+'; '+JSON.stringify(event.data.errors)));}});});
+        const readyPromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Desk identity not reported by the SharedWorker client')),15000);for(const item of waiting.values())item.resolve=value=>{clearTimeout(timer);item.deskId=value; if([...waiting.values()].every(entry=>entry.deskId))resolve([...waiting.values()].map(entry=>entry.deskId));};window.addEventListener('message',event=>{if(event.origin!=='${deskOrigin}')return;const item=waiting.get(event.source);if(!item)return;if(event.data?.type==='worker-smoke-ready'){item.resolve(event.data.deskId);}if(event.data?.type==='worker-smoke-fail'){clearTimeout(timer);reject(Error('Desk startup failed: '+JSON.stringify(event.data)));}});});
         const [{createWire},{createOffice},{default:Browser}]=await Promise.all([import('/Wire.mjs'),import('/Office.mjs'),import('/Browser.mjs')]);
         const wire=createWire({crypto}),officeFactory=createOffice({wire});
         const browser=Browser({createOffice:officeFactory,persistence:{},logger:{}});
-        frames.forEach(frame=>{frame.hidden=true;frame.style.display='none';frame.src='${deskOrigin}/pde/settings';});
+        frames.forEach((frame,index)=>{frame.hidden=true;frame.style.display='none';frame.src='${deskOrigin}'+(index===0?'/pde/connect':'/pde/monitor');});
         const deskIds=await readyPromise;
         const bootstrappedIds=await Promise.all(frames.map(frame=>browser.requestDeskBootstrap({frame,windowObject:window,origin:'${deskOrigin}'})));
         if(JSON.stringify(bootstrappedIds)!==JSON.stringify(deskIds))throw Error('Office bootstrap did not match the Desk SharedWorker identities');
@@ -175,15 +205,24 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
           const signed=await office.receive(await wire.sign(request,gateIdentity),delivery),deskKey=office.snapshot().desks.find(item=>item.desk==='echo').publicJwk;
           return wire.correlate(await wire.verify(signed,deskKey),request).body;
         };
+        const initialCalls=await Promise.all([invoke(0),invoke(1)]);
+        if(initialCalls.some(body=>body.outcome!=='success'||body.result?.text!=='MIXED'))throw Error('Hidden Echo operation failed before a standalone Desk tab opened: '+JSON.stringify(initialCalls));
+        resourceFrame.hidden=true;resourceFrame.src='${deskOrigin}/echo';
+        const resourceState=await new Promise((resolve,reject)=>{
+          const timer=setTimeout(()=>reject(Error('Rendered Echo Resource did not mount')),5000);
+          const listener=event=>{if(event.source!==resourceFrame.contentWindow||event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-ui-state')return;
+            clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data);};window.addEventListener('message',listener);
+          resourceFrame.addEventListener('load',()=>resourceFrame.contentWindow.postMessage({type:'worker-smoke-ui-probe'},'${deskOrigin}'),{once:true});
+        });
+        if(!resourceState.resourceMounted||!resourceState.resourceAppVisible||resourceState.deskAppHidden)
+          throw Error('The /echo route did not serve and mount the standalone Resource document: '+JSON.stringify(resourceState));
         const standalone=window.open('about:blank','worker-smoke-standalone');if(!standalone)throw Error('Standalone Desk tab was blocked');
         const standaloneReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Standalone view did not connect to SharedWorker')),10000);window.addEventListener('message',event=>{if(event.source!==standalone||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-ready'){clearTimeout(timer);resolve(event.data.deskId);}if(event.data?.type==='worker-smoke-fail'){clearTimeout(timer);reject(Error('Standalone Desk failed: '+event.data.kind));}});});
         standalone.location.href='${deskOrigin}/pde/settings?worker-smoke=standalone';
         const standaloneDeskId=await standaloneReady;if(standaloneDeskId!==deskIds[0])throw Error('Standalone Desk reached a different SharedWorker installation');
-        const caseStatePromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Standalone Echo state was not rendered')),5000);window.addEventListener('message',event=>{if(event.source!==standalone||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-case-state'){clearTimeout(timer);resolve(event.data);}});});
-        standalone.postMessage({type:'worker-smoke-read-case'},'${deskOrigin}');
+        const caseStatePromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo Resource state was not rendered')),5000);window.addEventListener('message',event=>{if(event.source!==resourceFrame.contentWindow||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-case-state'){clearTimeout(timer);resolve(event.data);}});});
+        resourceFrame.contentWindow.postMessage({type:'worker-smoke-read-case'},'${deskOrigin}');
         const initial=await caseStatePromise;if(initial.value!=='upper'||initial.selected!=='upper')throw Error('Existing Echo upper setting did not survive Runtime startup: '+JSON.stringify(initial));
-        const initialCalls=await Promise.all([invoke(0),invoke(1)]);
-        if(initialCalls.some(body=>body.outcome!=='success'||body.result?.text!=='MIXED'))throw Error('Echo upper Invocation failed: '+JSON.stringify(initialCalls));
         frames[0].contentWindow.postMessage({type:'worker-smoke-fail-next-endpoint'},'${deskOrigin}');
         const beforeFailure=endpointEvents.length,failedEndpoint=await invoke(0);
         if(failedEndpoint.outcome!=='unknown')throw Error('Lost endpoint result was not reported as unknown: '+JSON.stringify(failedEndpoint));
@@ -192,9 +231,9 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         const survivingRoute=await invoke(1),survivingCalls=endpointEvents.filter(item=>item.invocationId===survivingRoute.invocation);
         if(survivingRoute.outcome!=='success'||survivingCalls.length!==1||survivingCalls[0].index!==1)throw Error('Independent Office binding did not route to its own endpoint: '+JSON.stringify({survivingRoute,survivingCalls}));
         const saveCase=async value=>{
-          const savedPromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Standalone Echo save was not observed')),5000);window.addEventListener('message',event=>{if(event.source!==standalone||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-case-saved'){clearTimeout(timer);resolve(event.data);}if(event.data?.type==='worker-smoke-resource-failure'){clearTimeout(timer);reject(Error(event.data.reason));}});});
+          const savedPromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo Resource save was not observed')),5000);window.addEventListener('message',event=>{if(event.source!==resourceFrame.contentWindow||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-case-saved'){clearTimeout(timer);resolve(event.data);}if(event.data?.type==='worker-smoke-resource-failure'){clearTimeout(timer);reject(Error(event.data.reason));}});});
           const storagePromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Embedded Echo setting did not refresh from storage')),5000);window.addEventListener('message',event=>{if(event.source!==frames[0].contentWindow||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-storage-observed'){clearTimeout(timer);resolve(event.data);}});});
-          standalone.postMessage({type:'worker-smoke-set-case',value},'${deskOrigin}');
+          resourceFrame.contentWindow.postMessage({type:'worker-smoke-set-case',value},'${deskOrigin}');
           const [saved,stored]=await Promise.all([savedPromise,storagePromise]);
           if(saved.value!==value||saved.selected!==value||stored.value!==value||stored.selected!==undefined)
             throw Error('Standalone Settings and hidden execution state diverged: '+JSON.stringify({saved,stored}));
@@ -205,23 +244,28 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         const asIs=await invoke(0);if(asIs.outcome!=='success'||asIs.result?.text!=='MiXeD')throw Error('Invocation did not use saved as-is setting: '+JSON.stringify(asIs));
         standalone.close();frames[1].remove();
         const readyAfterRestart=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Desk did not restart after its last client reloaded')),10000);const listener=event=>{if(event.source!==frames[0].contentWindow||event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-ready')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);};window.addEventListener('message',listener);});
-        frames[0].src='${deskOrigin}/pde/settings?restart='+Date.now();
+        frames[0].src='${deskOrigin}/pde/connect?restart='+Date.now();
         const restartedDeskId=await readyAfterRestart;if(restartedDeskId!==deskIds[0])throw Error('Desk identity changed after last-view restart: '+restartedDeskId);
         channels[0]=await browser.attachFrame({office:offices[0],identity:officeIdentities[0],frame:frames[0],origin:'${deskOrigin}',desk:'echo',deskId:restartedDeskId,label:'Worker smoke 0',wire,offlineReconnect:true,approvalTimeoutMs:7000});
         const afterClose=await invoke(0);if(afterClose.outcome!=='success'||afterClose.result?.text!=='MiXeD')throw Error('Echo execution failed after standalone/peer close and Desk restart: '+JSON.stringify(afterClose));
-        const echo2Origin='https://localhost:${deskHttpsPort}', waitReady=view=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo origin did not connect to SharedWorker')),10000);const listener=event=>{if(event.source!==view||event.origin!==echo2Origin||event.data?.type!=='worker-smoke-ready')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);};window.addEventListener('message',listener);}),
-          readCase=(view,origin)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo settings state was not rendered')),5000);const listener=event=>{if(event.source!==view||event.origin!==origin||event.data?.type!=='worker-smoke-case-state')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data);};window.addEventListener('message',listener);view.postMessage({type:'worker-smoke-read-case'},origin);});
+        const echo2Origin='https://localhost:${deskHttpsPort}', waitReady=(view,origin)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo origin did not connect to SharedWorker')),10000);const listener=event=>{if(event.source!==view||event.origin!==origin||event.data?.type!=='worker-smoke-ready')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);};window.addEventListener('message',listener);}),
+          waitResource=(view,origin)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo Resource did not mount at '+origin)),5000);const listener=event=>{if(event.source!==view||event.origin!==origin||event.data?.type!=='worker-smoke-ui-state')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data);};window.addEventListener('message',listener);}),
+          readCase=(view,origin)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo settings state was not rendered at '+origin)),5000);const listener=event=>{if(event.source!==view||event.origin!==origin||event.data?.type!=='worker-smoke-case-state')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data);};window.addEventListener('message',listener);view.postMessage({type:'worker-smoke-read-case'},origin);});
         const echo2=window.open('about:blank','worker-smoke-echo2');if(!echo2)throw Error('Echo2 popup was blocked');
-        const echo2Ready=waitReady(echo2);echo2.location.href=echo2Origin+'/pde/settings?worker-smoke=echo2';
+        const echo2Ready=waitReady(echo2,echo2Origin);echo2.location.href=echo2Origin+'/pde/connect?worker-smoke=echo2';
         const echo2DeskId=await echo2Ready;if(echo2DeskId===deskIds[0])throw Error('Separate Echo2 origin reused the Echo Desk identity');
+        const echo2Resource=waitResource(echo2,echo2Origin);echo2.location.href=echo2Origin+'/echo';
+        const echo2ResourceState=await echo2Resource;if(!echo2ResourceState.resourceMounted||!echo2ResourceState.resourceAppVisible)throw Error('Echo2 did not mount its Resource page');
         const echo2Initial=await readCase(echo2,echo2Origin);if(echo2Initial.value!=='upper'||echo2Initial.selected!=='upper')throw Error('Echo2 did not have independent initial settings: '+JSON.stringify(echo2Initial));
         const echo2Saved=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo2 settings save was not observed')),5000);const listener=event=>{if(event.source!==echo2||event.origin!==echo2Origin||event.data?.type!=='worker-smoke-case-saved')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data);};window.addEventListener('message',listener);});
         echo2.postMessage({type:'worker-smoke-set-case',value:'lower'},echo2Origin);const echo2Save=await echo2Saved;
         if(echo2Save.value!=='lower'||echo2Save.selected!=='lower')throw Error('Echo2 did not commit its independent lower setting: '+JSON.stringify(echo2Save));
         const echo=window.open('about:blank','worker-smoke-echo');if(!echo)throw Error('Echo popup was blocked');
-        const echoReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo popup did not connect to its SharedWorker')),10000);const listener=event=>{if(event.source!==echo||event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-ready')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);};window.addEventListener('message',listener);});
-        echo.location.href='${deskOrigin}/pde/settings?worker-smoke=echo';const echoDeskId=await echoReady;
+        const echoReady=waitReady(echo,'${deskOrigin}');
+        echo.location.href='${deskOrigin}/pde/connect?worker-smoke=echo';const echoDeskId=await echoReady;
         if(echoDeskId!==deskIds[0])throw Error('Echo origin changed its Desk installation identity');
+        const echoResource=waitResource(echo,'${deskOrigin}');echo.location.href='${deskOrigin}/echo';
+        const echoResourceState=await echoResource;if(!echoResourceState.resourceMounted||!echoResourceState.resourceAppVisible)throw Error('Echo did not mount its Resource page');
         const echoState=await readCase(echo,'${deskOrigin}');if(echoState.value!=='as-is'||echoState.selected!=='as-is')throw Error('Echo settings changed when Echo2 was saved: '+JSON.stringify(echoState));
         const echoStillWorks=await invoke(0);if(echoStillWorks.outcome!=='success'||echoStillWorks.result?.text!=='MiXeD')throw Error('Echo invocation changed when Echo2 was saved: '+JSON.stringify(echoStillWorks));
         echo2.close();echo.close();
@@ -233,7 +277,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         const resetDone=new Promise((resolve,reject)=>{const seen=new Set();const timer=setTimeout(()=>reject(Error('Confirmed reset did not close both Desk views: '+JSON.stringify([...seen]))),10000);const listener=event=>{if(event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-reset-complete')return;const key=event.source===resetPopup?'standalone':event.source===frames[0].contentWindow?'iframe':null;if(!key)return;seen.add(key);if(seen.size===2){clearTimeout(timer);window.removeEventListener('message',listener);resolve();}};window.addEventListener('message',listener);});
         resetPopup.postMessage({type:'worker-smoke-reset'},'${deskOrigin}');await resetDone;resetPopup.close();
         const recreatedReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Desk did not initialize after confirmed reset')),10000);const listener=event=>{if(event.source!==frames[0].contentWindow||event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-ready')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);};window.addEventListener('message',listener);});
-        frames[0].src='${deskOrigin}/pde/settings?after-reset='+Date.now();
+        frames[0].src='${deskOrigin}/pde/connect?after-reset='+Date.now();
         const recreatedDeskId=await recreatedReady;if(recreatedDeskId===deskIds[0])throw Error('Confirmed reset retained the previous Desk identity');
         await report('PASS:two shared Desk views; distinct Echo/Echo2 identities and settings; Gate trust; upper/lower/as-is; originating Office routing/no fallback; close/restart persistence; confirmed reset and fresh identity');
       }catch(error){await report('FAIL:'+progress+':'+String(error?.stack??error));}

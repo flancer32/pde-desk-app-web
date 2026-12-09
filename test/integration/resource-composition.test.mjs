@@ -42,6 +42,17 @@ test('embedded Desk documents start the optional Resource lifecycle independentl
     assert.match(resourceEntry,/import\('\/own\/application\.mjs'\)/);
     assert.doesNotMatch(resourceEntry,/desk-entry|connectRuntime|SharedWorker|readLocalInstallation/,
         'Resource pages do not load or connect to PDE Runtime');
+    assert.match(resourceEntry,/createDocumentLifecycle\(window/,
+        'standalone Resource pages own their document lifecycle');
+    assert.match(resourceEntry,/lifecycle\.acquire\(\(\) => resourceLifecycle\.start\(/,
+        'late Resource lifecycle acquisitions are retired when the document ends');
+    assert.match(resourceEntry,/onBfcacheRestore:\(\) => window\.location\.reload\(\)/,
+        'a Resource restored after its lifecycle retired reloads before use');
+    const mountHook=resourceEntry.indexOf('await lifecycle.acquire(() => presentation.mount('),
+        beforeMount=resourceEntry.indexOf('if (!lifecycle.retired) {'),afterMount=resourceEntry.indexOf('if (!lifecycle.retired) {',mountHook);
+    assert.ok(mountHook>0&&beforeMount>resourceEntry.indexOf('resourceLifecycle.start(')&&beforeMount<mountHook&&
+        afterMount>mountHook&&afterMount<resourceEntry.indexOf('container.hidden = false;',mountHook),
+    'a late asynchronous Resource mount is retired and cannot reveal the view after pagehide');
 });
 
 test('Desk installs bootstrap before initialization and responds as soon as Core identity is available', async() => {

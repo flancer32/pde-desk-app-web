@@ -269,10 +269,15 @@ test('compact Policy editor renders one editable row per operation with changed-
     const container = new Element('main');
     const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document),
         operations:[{code:'read', label:'Read records', description:'Read a record.', group:'read'}, {code:'send', label:'Send text', description:'Send a message.', group:'write', effect:'sends a message'}],
+        scopeDescription:'This Resource access is limited to this Consumer relationship.',
+        effectsDescription:'Write Operations send text only.', reviewWarning:'Review these Resource changes before saving.',
         listPolicies:() => [{...consumers[0], policy:['read']}], savePolicy:async input => ({status:'saved', operationCodes:[...input.codes]})});
     await editor.ready;
     const tree = descendants(container);
     assert.equal(tree.filter(item => item.tag === 'input').length, 2);
+    assert.match(text(container), /This Resource access is limited to this Consumer relationship\./);
+    assert.match(text(container), /Write Operations send text only\./);
+    assert.doesNotMatch(text(container), /Telegram|account-wide/);
     assert.doesNotMatch(text(container), /Current saved Policy|Staged edits|Available Operations/);
     assert.match(text(container), /Saved: 1 of 2 allowed/);
     assert.ok(tree.some(item => item.tag === 'button' && item.textContent === 'Review changes'));
@@ -283,4 +288,5 @@ test('compact Policy editor renders one editable row per operation with changed-
     tree.find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
     assert.match(text(container), /Allow.*Send text/);
     assert.match(text(container), /Allow.*Send text.*sends a message/);
+    assert.match(text(container), /Review these Resource changes before saving\./);
 });
