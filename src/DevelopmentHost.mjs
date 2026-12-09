@@ -45,7 +45,10 @@ async function startDevelopment(options = {}) {
             .filter(([, attributes]) => !/\bsrc\s*=/i.test(attributes)).map(([, , content]) => content);
         const hashes = [...new Set(scripts.map(content => createHash('sha256').update(Buffer.from(content, 'utf8')).digest('base64')))]
             .map(hash => `'sha256-${hash}'`).join(' ');
-        return [route, {html, hashes}];
+        const styles = [...markup.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)].map(([, content]) => content);
+        const styleHashes = [...new Set(styles.map(content => createHash('sha256').update(Buffer.from(content, 'utf8')).digest('base64')))]
+            .map(hash => `'sha256-${hash}'`).join(' ');
+        return [route, {html, hashes, styleHashes}];
     }));
     await staticHandler.init({sources:assetProvider.staticSources(sourceFactory)});
     pipeline.addHandler({
@@ -57,7 +60,7 @@ async function startDevelopment(options = {}) {
             response.setHeader('X-Content-Type-Options','nosniff');
             const path = (request.url ?? '').split('?')[0];
             const documentAsset = documentAssets.get(path);
-            response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' ${resourceSources.script ? resourceSources.script+' ' : ''}${documentAsset?.hashes ?? ''}; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'${resourceSources.connect ? ' '+resourceSources.connect : ''}; frame-ancestors ${trustedOfficeOrigins.join(' ') || "'none'"}; base-uri 'none'; form-action 'none'`);
+            response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' ${resourceSources.script ? resourceSources.script+' ' : ''}${documentAsset?.hashes ?? ''}; worker-src 'self'; style-src 'self'${documentAsset?.styleHashes ? ' '+documentAsset.styleHashes : ''}; img-src 'self'; manifest-src 'self'; connect-src 'self'${resourceSources.connect ? ' '+resourceSources.connect : ''}; frame-ancestors ${trustedOfficeOrigins.join(' ') || "'none'"}; base-uri 'none'; form-action 'none'`);
             if ('http://'+request.headers.host !== origin || !['GET','HEAD'].includes(request.method)) {
                 response.writeHead(403);response.end();context.completed=true;return;
             }

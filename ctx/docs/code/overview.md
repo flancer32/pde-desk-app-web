@@ -18,7 +18,7 @@ For Office attachment approval, the worker sends the originating document `{type
 
 ## Shared presentation background
 
-The common Desk presentation uses the single asset `web/assets/img/bg.webp` as its default full-viewport background. Scale it to cover the viewport and keep it stationary relative to the viewport while content scrolls, including on mobile. Presentation surfaces allow the image to remain visible while preserving readable content and controls in both light and dark themes. A Desk may override the default through its existing presentation customization. Reuse the shared asset without creating copies.
+The common Desk presentation uses the assets `web/assets/img/bg-light.webp` and `web/assets/img/bg-dark.webp` as its default full-viewport backgrounds for the corresponding browser color schemes. Scale it to cover the viewport and keep it stationary relative to the viewport while content scrolls, including on mobile. Presentation surfaces allow the image to remain visible while preserving readable content and controls in both light and dark themes. A Desk may override the default through its existing presentation customization. Reuse the shared asset without creating copies.
 
 ## Standalone administration
 

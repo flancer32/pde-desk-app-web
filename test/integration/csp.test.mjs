@@ -47,3 +47,27 @@ test('production Desk configuration remains namespaced and contains the explicit
         assert.equal((await fetch(new URL('/desk-config.mjs',host.origin))).status,404);
     } finally {await host.close();}
 });
+
+for (const mode of ['development','production']) {
+    test(`${mode} allows only the actual inline landing styles`, async()=>{
+        const container=createContainer();
+        const token=mode==='development'?'Pde_Desk_Web_DevelopmentHost$':'Pde_Desk_Web_ProductionHost$';
+        const {startDevelopment,startProduction}=await container.get(token);
+        const start=mode==='development'?startDevelopment:startProduction;
+        const css='body { color: #123; }';
+        const landing=Buffer.from(`<html><head><style>${css}</style></head><body>Landing</body></html>`);
+        const pageDocuments=new Map(documents);pageDocuments.set('/',landing);
+        const options={documents:pageDocuments,assets:new Map(),cmsOwnsStaticHandler:true,host:mode==='development'?'127.0.0.1':'127.0.0.2',port:0,resourceRoutes:['/echo'],...(mode==='production'?{publicOrigin:'https://desk.test'}:{})};
+        const host=await start(options);
+        try {
+            const response=await fetch(host.origin);
+            const policy=response.headers.get('content-security-policy') ?? '';
+            const hash=createHash('sha256').update(css).digest('base64');
+            assert.ok(policy.includes(`style-src 'self' 'sha256-${hash}'`));
+            assert.doesNotMatch(policy,/unsafe-inline/);
+            assert.equal(await response.text(),landing.toString());
+            const other=await fetch(new URL('/echo',host.origin));
+            assert.doesNotMatch(other.headers.get('content-security-policy') ?? '',new RegExp(`style-src[^;]*sha256-`));
+        } finally {await host.close();}
+    });
+}

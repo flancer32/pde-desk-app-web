@@ -17,7 +17,7 @@ test('asset provider rejects unapproved Resource paths and serves approved ones'
  assert.equal(assets.get('/pde/desk/diagnostics.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/diagnosticsView.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/diagnostics-view.mjs')?.type,'text/javascript; charset=utf-8');
- assert.equal(assets.get('/pde/desk/img/bg.webp')?.type,'image/webp');
+ for (const name of ['bg-light.webp','bg-dark.webp']) assert.equal(assets.get('/pde/desk/img/'+name)?.type,'image/webp');
  assert.equal(assets.get('/pde/desk/pdePages.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/log-console/Writer.mjs')?.type,'text/javascript; charset=utf-8');
  assert.equal(assets.get('/pde/desk/bootstrap.mjs')?.type,'text/javascript; charset=utf-8');
