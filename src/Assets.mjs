@@ -27,6 +27,7 @@ function assetUrls() {
         ...['desk-entry.mjs','desk.mjs','deskComponents.mjs','capabilities.mjs','dashboard.mjs','diagnostics.mjs','diagnosticsView.mjs','bootstrap.mjs','officeContext.mjs','readiness.mjs','adminAvailability.mjs','policyEditor.mjs','gateTrust.mjs','pdePages.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs','resource-entry.mjs',
             'runtimeClient.mjs','runtime-worker.mjs','default-exposition.mjs','runtime-command-admission.mjs','resource-composition.mjs','document-lifecycle.mjs',
             'desk-config.mjs','desk.css'].map(name => /** @type {[string,URL]} */ (['/pde/desk/' + name, new URL('../web/' + name, import.meta.url)])),
+        ['/pde/desk/img/bg.webp',new URL('../web/assets/img/bg.webp',import.meta.url)],
         ['/pde/desk/log-console/Writer.mjs',new URL('../web/log-console/Writer.mjs',import.meta.url)],
         ['/pde/desk/runtime-client.mjs',new URL('../web/runtimeClient.mjs',import.meta.url)],
         ...[['diagnostics-view.mjs','diagnosticsView.mjs'],['office-context.mjs','officeContext.mjs'],
