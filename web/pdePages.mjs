@@ -78,7 +78,7 @@ export function mountPdePages({document,container,capabilities,resource,template
                     save.disabled=true;try{const saved=await capabilities.saveDefaultExposition({office:attachment.office,expected:attachment.defaultExposition??[],codes,
                         expectedRelationshipRevision:attachment.relationshipRevision});
                         if(saved?.status==='cancelled'){result.textContent='Save cancelled. No data was changed.';save.disabled=false;return;}
-                        await refreshAccess();accessStatus.textContent='Default Exposition saved.';}
+                        attachment.defaultExposition=codes;result.textContent='Default Exposition saved.';save.disabled=false;}
                     catch{result.textContent='Default Exposition changed elsewhere or could not be saved. Refresh and review it again.';save.disabled=false;}});
                 form.append(save,result);defaults.append(form);
             }
