@@ -85,6 +85,7 @@ declare global {
     }
     interface Pde_Desk_Web_Assets {
         assetUrls():Pde_Desk_Web_AssetUrlInventory;
+        cacheControl(url:string):string | undefined;
         deliveryAssets(applicationAssets?:Map<string,URL>):Promise<Map<string,{body:Uint8Array|string;type?:string}>>;
         staticSources(sourceFactory:{create(data:object):unknown}):unknown[];
     }

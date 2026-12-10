@@ -68,7 +68,8 @@ async function startProduction(options = {}) {
             if (`http://${request.headers.host}` !== internalOrigin || !['GET','HEAD'].includes(request.method)) {
                 response.writeHead(403);response.end();context.completed=true;return;
             }
-            if (path === '/pde/desk/img/bg-light.webp' || path === '/pde/desk/img/bg-dark.webp') response.setHeader('Cache-Control','public, max-age=3600');
+            const cacheControl = assetProvider.cacheControl(path);
+            if (cacheControl) response.setHeader('Cache-Control',cacheControl);
             if (documentAsset) {
                 response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':documentAsset.html.length});
                 response.end(request.method === 'HEAD' ? undefined : documentAsset.html);context.completed=true;return;

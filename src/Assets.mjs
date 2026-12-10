@@ -20,6 +20,10 @@ function staticSources(sourceFactory) {
         sourceFactory.create({root:path.join(packageRoot('@teqfw/di'),'dist'),prefix:'/pde/desk/di/',allow:{'.':['esm.js']}}),
     ];
 }
+/** @param {string} url @returns {string | undefined} */
+function cacheControl(url) {
+    if (url === '/pde/desk/img/bg-light.webp' || url === '/pde/desk/img/bg-dark.webp') return 'public, max-age=3600';
+}
 /** Public Node-only asset delivery. Cross-component runtime internals are never imported. */
 /** @returns {Pde_Desk_Web_AssetUrlInventory} */
 function assetUrls() {
@@ -57,6 +61,6 @@ async function deliveryAssets(applicationAssets = new Map()) {
     return assets;
 }
 
-return {assetUrls,deliveryAssets,staticSources};
+return {assetUrls,cacheControl,deliveryAssets,staticSources};
 }
 export const __deps__ = Object.freeze({default:Object.freeze({readFile:'node:fs/promises__readFile',findPackageJSON:'node:module__findPackageJSON',path:'node:path',fileURLToPath:'node:url__fileURLToPath'})});
