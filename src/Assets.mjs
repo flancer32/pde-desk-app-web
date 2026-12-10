@@ -20,16 +20,17 @@ function staticSources(sourceFactory) {
         sourceFactory.create({root:path.join(packageRoot('@teqfw/di'),'dist'),prefix:'/pde/desk/di/',allow:{'.':['esm.js']}}),
     ];
 }
-/** @param {string} url @returns {string | undefined} */
+/** @param {string} url @returns {string} */
 function cacheControl(url) {
     if (url === '/pde/desk/img/bg-light.webp' || url === '/pde/desk/img/bg-dark.webp') return 'public, max-age=3600';
+    return '';
 }
 /** Public Node-only asset delivery. Cross-component runtime internals are never imported. */
 /** @returns {Pde_Desk_Web_AssetUrlInventory} */
 function assetUrls() {
     return new Map([
         ...['menu.mjs','desk-entry.mjs','desk.mjs','deskComponents.mjs','capabilities.mjs','dashboard.mjs','diagnostics.mjs','diagnosticsView.mjs','bootstrap.mjs','officeContext.mjs','readiness.mjs','adminAvailability.mjs','policyEditor.mjs','gateTrust.mjs','pdePages.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs','resource-entry.mjs',
-            'runtimeClient.mjs','runtime-worker.mjs','default-exposition.mjs','runtime-command-admission.mjs','resource-composition.mjs','document-lifecycle.mjs',
+            'runtimeClient.mjs','runtime-worker.mjs','runtime-command-admission.mjs','resource-composition.mjs','document-lifecycle.mjs',
             'desk-config.mjs','desk.css'].map(name => /** @type {[string,URL]} */ (['/pde/desk/' + name, new URL('../web/' + name, import.meta.url)])),
         ...['bg-light.webp','bg-dark.webp','teqcms.ico'].map(name => /** @type {[string,URL]} */ (['/pde/desk/img/' + name,new URL('../web/assets/img/' + name,import.meta.url)])),
         ['/pde/desk/log-console/Writer.mjs',new URL('../web/log-console/Writer.mjs',import.meta.url)],
@@ -60,7 +61,11 @@ async function deliveryAssets(applicationAssets = new Map()) {
         path.endsWith('.ico') ? 'image/x-icon' : path.endsWith('.png') ? 'image/png' : path.endsWith('.webmanifest') ? 'application/manifest+json; charset=utf-8' : 'text/javascript; charset=utf-8'});
     return assets;
 }
+/** @returns {Promise<Uint8Array>} */
+async function bridgeDocument() {
+    return readFile(new URL('../tmpl/web/bridge-document.html',import.meta.url));
+}
 
-return {assetUrls,cacheControl,deliveryAssets,staticSources};
+return {assetUrls,bridgeDocument,cacheControl,deliveryAssets,staticSources};
 }
 export const __deps__ = Object.freeze({default:Object.freeze({readFile:'node:fs/promises__readFile',findPackageJSON:'node:module__findPackageJSON',path:'node:path',fileURLToPath:'node:url__fileURLToPath'})});

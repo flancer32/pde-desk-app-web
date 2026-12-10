@@ -1,4 +1,4 @@
-export const DESK_ROUTES = Object.freeze(['/pde/connect', '/pde/monitor', '/pde/settings', '/pde/dashboard', '/pde/about']);
+export const DESK_ROUTES = Object.freeze(['/pde/access', '/pde/connections', '/pde/activity', '/pde/installation']);
 export const deskRoutes = DESK_ROUTES;
 
 /** @param {string} pathname @returns {string|null} */

@@ -114,6 +114,22 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
         return Object.freeze({status:'saved', operationCodes:Object.freeze([...operationCodes])});
     };
 
+    /** Save one Office-owned Default Exposition after explicit review. */
+    /** @param {{office:string;expected:string[];codes:string[];expectedRelationshipRevision:number}} input */
+    const saveDefaultExposition = async({office,expected,codes,expectedRelationshipRevision})=>{
+        const application=requireStandaloneOwner();
+        if(typeof office!=='string'||!office||!Array.isArray(expected)||!Array.isArray(codes))throw Error('Invalid Default Exposition');
+        requireSelectedOffice(application,office);
+        const attachment=application.desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===office);
+        if(!attachment||attachment.relationshipRevision!==expectedRelationshipRevision||
+            JSON.stringify([...(attachment.defaultExposition??[])].sort())!==JSON.stringify([...expected].sort()))
+            throw Error('Default Exposition changed');
+        if(!windowObject.confirm(`Save Default Exposition for Office ${office}? This affects newly initialized Consumer Policies only.`))
+            return Object.freeze({status:'cancelled'});
+        await application.desk.setDefaultExposition(office,codes,expected,expectedRelationshipRevision);
+        return Object.freeze({status:'saved',office,defaultExposition:Object.freeze([...codes])});
+    };
+
     /** Delete this standalone Desk installation after closing its owner. Resource storage is not touched. */
     const resetDeskInstallation = async ({onBlocked = () => {}} = {}) => {
         const application = requireStandaloneOwner();
@@ -122,7 +138,8 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
         if (typeof application.resetDeskInstallation !== 'function') throw Error('Desk installation reset is unavailable');
 
         await application.resetDeskInstallation({onBlocked});
-        windowObject.location.reload();
+        if(typeof windowObject.location.replace==='function')windowObject.location.replace(windowObject.location.pathname);
+        else windowObject.location.reload();
         return Object.freeze({status:'reset'});
     };
 
@@ -180,6 +197,7 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
         removeGateTrust,
         removeOfficeAttachment,
         saveLocalPolicy,
+        saveDefaultExposition,
         resetDeskInstallation,
         mountPolicyEditor,
         getAdminAvailability:adminAvailability,

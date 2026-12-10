@@ -137,8 +137,8 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         .replace('</body>',trustHook+'</body>');
     document=document.replace('</body>',trustHook+'</body>');
     const host=await container.get('Pde_Desk_Web_DevelopmentHost$');
-    const routeDocuments=new Map(/** @type {Array<[string,Uint8Array]>} */ ([['/',Buffer.from(document)],['/help',Buffer.from('<main>Help</main>')],['/echo',Buffer.from(resourceDocument)],
-      ...['/legal','/contacts','/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'].map(route=>[route,Buffer.from(document)])]));
+    const routeDocuments=new Map(/** @type {Array<[string,Uint8Array]>} */ ([['/',Buffer.from(document)],['/help/',Buffer.from('<main>Help</main>')],['/echo',Buffer.from(resourceDocument)],
+      ...['/legal/','/contacts/','/pde/access','/pde/connections','/pde/activity','/pde/installation'].map(route=>[route,Buffer.from(document)])]));
     desk=await host.startDevelopment({host:'127.0.0.1',port:deskPort,assets,documents:routeDocuments,resourceRoutes:['/echo'],trustedOfficeOrigins:[officeOrigin]});
     deskProxy=createHttpsServer(tls,(req,res)=>{
         const upstream=httpRequest({host:'127.0.0.1',port:deskPort,path:req.url,method:req.method,headers:{...req.headers,host:`127.0.0.1:${deskPort}`}},reply=>{
@@ -162,7 +162,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         const [{createWire},{createOffice},{default:Browser}]=await Promise.all([import('/Wire.mjs'),import('/Office.mjs'),import('/Browser.mjs')]);
         const wire=createWire({crypto}),officeFactory=createOffice({wire});
         const browser=Browser({createOffice:officeFactory,persistence:{},logger:{}});
-        frames.forEach((frame,index)=>{frame.hidden=true;frame.style.display='none';frame.src='${deskOrigin}'+(index===0?'/pde/connect':'/pde/monitor');});
+        frames.forEach(frame=>{frame.hidden=true;frame.style.display='none';frame.src='${deskOrigin}/pde/bridge';});
         const deskIds=await readyPromise;
         const bootstrappedIds=await Promise.all(frames.map(frame=>browser.requestDeskBootstrap({frame,windowObject:window,origin:'${deskOrigin}'})));
         if(JSON.stringify(bootstrappedIds)!==JSON.stringify(deskIds))throw Error('Office bootstrap did not match the Desk SharedWorker identities');
@@ -218,7 +218,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
           throw Error('The /echo route did not serve and mount the standalone Resource document: '+JSON.stringify(resourceState));
         const standalone=window.open('about:blank','worker-smoke-standalone');if(!standalone)throw Error('Standalone Desk tab was blocked');
         const standaloneReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Standalone view did not connect to SharedWorker')),10000);window.addEventListener('message',event=>{if(event.source!==standalone||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-ready'){clearTimeout(timer);resolve(event.data.deskId);}if(event.data?.type==='worker-smoke-fail'){clearTimeout(timer);reject(Error('Standalone Desk failed: '+event.data.kind));}});});
-        standalone.location.href='${deskOrigin}/pde/settings?worker-smoke=standalone';
+        standalone.location.href='${deskOrigin}/pde/access?worker-smoke=standalone';
         const standaloneDeskId=await standaloneReady;if(standaloneDeskId!==deskIds[0])throw Error('Standalone Desk reached a different SharedWorker installation');
         const caseStatePromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo Resource state was not rendered')),5000);window.addEventListener('message',event=>{if(event.source!==resourceFrame.contentWindow||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-case-state'){clearTimeout(timer);resolve(event.data);}});});
         resourceFrame.contentWindow.postMessage({type:'worker-smoke-read-case'},'${deskOrigin}');
@@ -244,7 +244,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         const asIs=await invoke(0);if(asIs.outcome!=='success'||asIs.result?.text!=='MiXeD')throw Error('Invocation did not use saved as-is setting: '+JSON.stringify(asIs));
         standalone.close();frames[1].remove();
         const readyAfterRestart=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Desk did not restart after its last client reloaded')),10000);const listener=event=>{if(event.source!==frames[0].contentWindow||event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-ready')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);};window.addEventListener('message',listener);});
-        frames[0].src='${deskOrigin}/pde/connect?restart='+Date.now();
+        frames[0].src='${deskOrigin}/pde/bridge?restart='+Date.now();
         const restartedDeskId=await readyAfterRestart;if(restartedDeskId!==deskIds[0])throw Error('Desk identity changed after last-view restart: '+restartedDeskId);
         channels[0]=await browser.attachFrame({office:offices[0],identity:officeIdentities[0],frame:frames[0],origin:'${deskOrigin}',desk:'echo',deskId:restartedDeskId,label:'Worker smoke 0',wire,offlineReconnect:true,approvalTimeoutMs:7000});
         const afterClose=await invoke(0);if(afterClose.outcome!=='success'||afterClose.result?.text!=='MiXeD')throw Error('Echo execution failed after standalone/peer close and Desk restart: '+JSON.stringify(afterClose));
@@ -252,7 +252,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
           waitResource=(view,origin)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo Resource did not mount at '+origin)),5000);const listener=event=>{if(event.source!==view||event.origin!==origin||event.data?.type!=='worker-smoke-ui-state')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data);};window.addEventListener('message',listener);}),
           readCase=(view,origin)=>new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo settings state was not rendered at '+origin)),5000);const listener=event=>{if(event.source!==view||event.origin!==origin||event.data?.type!=='worker-smoke-case-state')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data);};window.addEventListener('message',listener);view.postMessage({type:'worker-smoke-read-case'},origin);});
         const echo2=window.open('about:blank','worker-smoke-echo2');if(!echo2)throw Error('Echo2 popup was blocked');
-        const echo2Ready=waitReady(echo2,echo2Origin);echo2.location.href=echo2Origin+'/pde/connect?worker-smoke=echo2';
+        const echo2Ready=waitReady(echo2,echo2Origin);echo2.location.href=echo2Origin+'/pde/bridge?worker-smoke=echo2';
         const echo2DeskId=await echo2Ready;if(echo2DeskId===deskIds[0])throw Error('Separate Echo2 origin reused the Echo Desk identity');
         const echo2Resource=waitResource(echo2,echo2Origin);echo2.location.href=echo2Origin+'/echo';
         const echo2ResourceState=await echo2Resource;if(!echo2ResourceState.resourceMounted||!echo2ResourceState.resourceAppVisible)throw Error('Echo2 did not mount its Resource page');
@@ -262,7 +262,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         if(echo2Save.value!=='lower'||echo2Save.selected!=='lower')throw Error('Echo2 did not commit its independent lower setting: '+JSON.stringify(echo2Save));
         const echo=window.open('about:blank','worker-smoke-echo');if(!echo)throw Error('Echo popup was blocked');
         const echoReady=waitReady(echo,'${deskOrigin}');
-        echo.location.href='${deskOrigin}/pde/connect?worker-smoke=echo';const echoDeskId=await echoReady;
+        echo.location.href='${deskOrigin}/pde/bridge?worker-smoke=echo';const echoDeskId=await echoReady;
         if(echoDeskId!==deskIds[0])throw Error('Echo origin changed its Desk installation identity');
         const echoResource=waitResource(echo,'${deskOrigin}');echo.location.href='${deskOrigin}/echo';
         const echoResourceState=await echoResource;if(!echoResourceState.resourceMounted||!echoResourceState.resourceAppVisible)throw Error('Echo did not mount its Resource page');
@@ -272,12 +272,12 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         for(const channel of channels)channel.close();
         const resetPopup=window.open('about:blank','worker-smoke-reset');if(!resetPopup)throw Error('Reset owner popup was blocked');
         const resetOwnerReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Standalone reset owner did not connect')),10000);const listener=event=>{if(event.source!==resetPopup||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-ready'){clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);}};window.addEventListener('message',listener);});
-        resetPopup.location.href='${deskOrigin}/pde/settings?worker-smoke=reset';
+        resetPopup.location.href='${deskOrigin}/pde/installation?worker-smoke=reset';
         const resetDeskId=await resetOwnerReady;if(resetDeskId!==deskIds[0])throw Error('Reset owner did not share the active installation');
         const resetDone=new Promise((resolve,reject)=>{const seen=new Set();const timer=setTimeout(()=>reject(Error('Confirmed reset did not close both Desk views: '+JSON.stringify([...seen]))),10000);const listener=event=>{if(event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-reset-complete')return;const key=event.source===resetPopup?'standalone':event.source===frames[0].contentWindow?'iframe':null;if(!key)return;seen.add(key);if(seen.size===2){clearTimeout(timer);window.removeEventListener('message',listener);resolve();}};window.addEventListener('message',listener);});
         resetPopup.postMessage({type:'worker-smoke-reset'},'${deskOrigin}');await resetDone;resetPopup.close();
         const recreatedReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Desk did not initialize after confirmed reset')),10000);const listener=event=>{if(event.source!==frames[0].contentWindow||event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-ready')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);};window.addEventListener('message',listener);});
-        frames[0].src='${deskOrigin}/pde/connect?after-reset='+Date.now();
+        frames[0].src='${deskOrigin}/pde/bridge?after-reset='+Date.now();
         const recreatedDeskId=await recreatedReady;if(recreatedDeskId===deskIds[0])throw Error('Confirmed reset retained the previous Desk identity');
         await report('PASS:two shared Desk views; distinct Echo/Echo2 identities and settings; Gate trust; upper/lower/as-is; originating Office routing/no fallback; close/restart persistence; confirmed reset and fresh identity');
       }catch(error){await report('FAIL:'+progress+':'+String(error?.stack??error));}

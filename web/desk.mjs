@@ -5,7 +5,7 @@ import {createReadinessGate} from './readiness.mjs';
 import {validateResourceComposition} from './resource-composition.mjs';
 import {createDocumentLifecycle} from './document-lifecycle.mjs';
 import config from './desk-config.mjs';
-const {adapters, defaultExposition, synchronizeDefaultExposition = false} = resourceApplication;
+const {adapters, defaultExposition} = resourceApplication;
 /** @type {any} */ let boundDiagnosticProvider=null;
 /** @type {boolean} */ let diagnosticLoggerDisabled=false;
 /** @type {{source:string;level:'info'|'warn'|'error';message:string;data:any}[]} */ const pendingDiagnosticRecords=[];
@@ -51,6 +51,9 @@ function remoteApplication() {
         get deskId(){return runtimeClient?.getState()?.installation?.id;},
         get publicJwk(){return runtimeClient?.getState()?.installation?.publicKey;},
         snapshot(){return runtimeClient?.getState()?.snapshot;},
+        /** @param {string} office @param {string[]} codes @param {string[]} expected @param {number} expectedRelationshipRevision */
+        setDefaultExposition(office,codes,expected,expectedRelationshipRevision){return runtimeClient.request('saveDefaultExposition',
+            {office,codes,expected,expectedRelationshipRevision,confirmed:true});},
         readDiagnostics(){return runtimeClient.request('readLocalDiagnostics');},
         listConsumerPolicies(){return runtimeClient?.getState()?.consumerPolicies ?? [];},
         /** @param {JsonWebKey} publicJwk @param {any} options */
@@ -91,12 +94,12 @@ async function startDesk() {
         {prefix:'TeqFw_Log_',target:new URL('/pde/desk/log/',import.meta.url).href,defaultExt:'.mjs'},
         {prefix:'TeqFw_Log_Console_',target:new URL('/pde/desk/log-console/',import.meta.url).href,defaultExt:'.mjs'},
     ]});
-    const deskComponents = await container.get('Pde_Desk_Web_Browser_deskComponents__createDeskComponents$');
-    capabilities = deskComponents.createCapabilities({getLifecycle:() => dashboardLifecycle, getApplication:() => application,
-        getAdapters:() => adapters, windowObject:window});
+    const connectRuntime=await container.get('Pde_Desk_Web_Browser_runtimeClient__connectDeskRuntime');
+    const setDiagnosticRelay=await container.get('Pde_Desk_Web_Browser_diagnostics__setDiagnosticRelay');
+    const logProvider=await container.get('TeqFw_Log_Provider$');
     void (async()=>{
       try {
-        const provider=deskComponents.logProvider;
+        const provider=logProvider;
         const {default:rules}=await import('/pde/desk/log-policy.mjs');
         provider.policy.setRules(rules);
         if(lifecycle.retired){diagnosticLoggerDisabled=true;pendingDiagnosticRecords.length=0;return;}
@@ -122,9 +125,10 @@ async function startDesk() {
     try {
         if (lifecycle.retired) return;
         runtimeClient = await lifecycle.acquire(async() => {
-            const client=await deskComponents.connectRuntime({adapters,defaultExposition,synchronizeDefaultExposition,logger:diagnosticLog,onState:(/** @type {{status:string}} */ state)=>{
+            const client=await connectRuntime({setDiagnosticRelay,adapters,defaultExposition,logger:diagnosticLog,onState:(/** @type {{status:string}} */ state)=>{
                 dashboardLifecycle={status:state.status==='available'?'available':state.status==='initializing'?'initializing':'unavailable'};
-                applicationPresentation?.refreshDashboard?.();
+                applicationPresentation?.refreshInstallation?.();
+                applicationPresentation?.refreshPolicies?.();
             }});
             const relay=(/** @type {MessageEvent} */ event)=>client.forwardOfficeMessage(event,window.parent,config.trustedOfficeOrigins);
             window.addEventListener('message',relay);
@@ -140,6 +144,12 @@ async function startDesk() {
     }
     dashboardLifecycle = {status:'available'};
     bootstrapResponder.runtimeReady(application.desk.deskId);
+    // The bridge is a machine document even when opened directly. It starts
+    // the local Runtime and answers Office bootstrap, but never mounts UI.
+    if (window.location.pathname === '/pde/bridge') return;
+    const deskComponents = await container.get('Pde_Desk_Web_Browser_deskComponents__createDeskComponents$');
+    capabilities = deskComponents.createCapabilities({getLifecycle:() => dashboardLifecycle, getApplication:() => application,
+        getAdapters:() => adapters, windowObject:window});
     if(!standalone){
         // The embedded document owns execution and its exact parent channel only.
         // The standalone document owns all visible Resource routes and UI.

@@ -5,8 +5,8 @@ const container = createContainer();
 const {startDevelopment} = await container.get('Pde_Desk_Web_DevelopmentHost$');
 test('public development host starts the closed Browser app graph and restricts delivery',async()=>{
     const documents = new Map(/** @type {Array<[string,Uint8Array]>} */ ([
-        ['/',Buffer.from('<main>Public page</main>')],['/help',Buffer.from('<main>Help page</main>')],['/legal',Buffer.from('<main>Legal page</main>')],['/contacts',Buffer.from('<main>Contacts page</main>')],['/echo',Buffer.from('<main>Resource page</main>')],
-        ...['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'].map(route=>[route,Buffer.from('<main>PDE page<script>window.pdeReady=true;</script></main>')]),
+        ['/',Buffer.from('<main>Public page</main>')],['/echo',Buffer.from('<main>Resource page</main>')],
+        ...['/pde/access','/pde/connections','/pde/activity','/pde/installation'].map(route=>[route,Buffer.from('<main>PDE page<script>window.pdeReady=true;</script></main>')]),
     ]));
     const host=await startDevelopment({documents,trustedOfficeOrigins:['http://127.0.0.1:3000'],resourceRoutes:['/echo']});
     try {
@@ -14,15 +14,15 @@ test('public development host starts the closed Browser app graph and restricts 
         assert.equal(html.headers.get('location'),null,'public root content is delivered directly');
         assert.equal(await html.text(),'<main>Public page</main>');
         assert.doesNotMatch(html.headers.get('content-security-policy') ?? '',/sha256-/,'public content has no inline runtime bootstrap');
-        assert.match(await (await fetch(host.origin+'/help')).text(),/Help page/,'help is a separately served static document');
-        for (const route of ['/legal','/contacts']) assert.equal((await fetch(host.origin+route)).status,200,route);
-        for (const route of ['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'])
+        for (const route of ['/settings/','/about/','/help/','/legal/','/contacts/'])
+            assert.equal((await fetch(host.origin+route)).status,404,`${route} may be omitted by this Desk`);
+        for (const route of ['/pde/access','/pde/connections','/pde/activity','/pde/installation'])
             assert.match(await (await fetch(host.origin+route,{redirect:'manual'})).text(),/PDE page/,route);
         const resourceEntry=await fetch(host.origin+'/echo',{redirect:'manual'});
         assert.equal(resourceEntry.status,200,'configured Resource entry');
         assert.equal(await resourceEntry.text(),'<main>Resource page</main>','Resource entry has its own document');
         assert.equal((await fetch(host.origin+'/unconfigured',{redirect:'manual'})).status,404,'unconfigured paths do not fall through to Desk HTML');
-        const pdeHtml=await fetch(host.origin+'/pde/about');
+        const pdeHtml=await fetch(host.origin+'/pde/access');
         assert.match(pdeHtml.headers.get('content-security-policy') ?? '',/sha256-/,'PDE inline bootstrap is allowed by its route-specific policy');
         const pdeDocument=await pdeHtml.text();
         assert.match(pdeDocument,/PDE page/);
@@ -45,8 +45,8 @@ test('public development host starts the closed Browser app graph and restricts 
     } finally {await host.close();}
     await assert.rejects(startDevelopment({host:'0.0.0.0'}));
     await assert.rejects(startDevelopment({resourceRoutes:['/echo'],documents:new Map(/** @type {Array<[string,Uint8Array]>} */ ([
-        ['/',Buffer.from('root')],['/help',Buffer.from('help')],['/echo',Buffer.from('resource')],
-        ...['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'].map(route=>[route,Buffer.from('PDE')]),
+        ['/',Buffer.from('root')],['/echo',Buffer.from('resource')],
+        ...['/pde/access','/pde/connections','/pde/activity','/pde/installation'].map(route=>[route,Buffer.from('PDE')]),
         ['/pde/desk/desk-config.mjs',Buffer.from('shadow')],
     ]))}),/Rendered documents/,'document routes cannot shadow Desk assets');
     await assert.rejects(startDevelopment({resourceRoutes:['/echo'],document:Buffer.from('legacy')}),/Rendered documents/,

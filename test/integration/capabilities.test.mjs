@@ -6,16 +6,17 @@ const deskComponents=await createContainer().get('Pde_Desk_Web_Browser_deskCompo
 /** @param {{embedded?:boolean;attached?:boolean;selectedOffice?:string|null}} [options] @returns {any} */
 function fixture(options = {}) {
     const {embedded = false, attached = false, selectedOffice = null}=options;
-    /** @type {any} */ const calls = {gate:[], removedGates:[], detachedOffices:[], policies:[], policyReads:0, reset:0, settings:null, confirmations:[]};
+    /** @type {any} */ const calls = {gate:[], removedGates:[], detachedOffices:[], policies:[],defaults:[],policyReads:0, reset:0, settings:null, confirmations:[]};
     const officeId=selectedOffice??'office-id';
     let lifecycle = {status:'available'};
     let confirmation = true;
     const windowObject = /** @type {any} */ ({parent:null, crypto:{subtle:{digest:async() => new Uint8Array(32)}},
         indexedDB:{deleteDatabase:(/** @type {string} */ name) => {calls.resetDatabase=name; const request=/** @type {any} */ ({}); queueMicrotask(() => request.onsuccess()); return request;}},
-        location:{reload:() => {calls.reload=true;},search:selectedOffice?`?office=${selectedOffice}`:''}, confirm:(/** @type {string} */ message) => {calls.confirmations.push(message); return confirmation;}});
+        location:{pathname:'/pde/installation',replace:(/** @type {string} */ value)=>{calls.locationReplace=value;},
+            reload:() => {calls.reload=true;},search:selectedOffice?`?office=${selectedOffice}`:''}, confirm:(/** @type {string} */ message) => {calls.confirmations.push(message); return confirmation;}});
     windowObject.parent = embedded ? {} : windowObject;
     const desk = {deskId:'desk-id', publicJwk:{kty:'OKP', crv:'Ed25519', x:'public'},
-        snapshot:() => ({attachments:attached ? [{office:officeId,desk:'route',label:'Office',relationshipRevision:1},
+        snapshot:() => ({attachments:attached ? [{office:officeId,desk:'route',label:'Office',relationshipRevision:1,defaultExposition:['call']},
             {office:'other-office',desk:'other',label:'Other',relationshipRevision:2}] : [], gates:[{gate:'gate-id',publicJwk:{kty:'OKP',crv:'Ed25519',x:'gate-public'}}], gateOrigins:[], consumers:[]}),
         trustGate:async (/** @type {any} */ key) => {calls.gate.push(key); return 'gate-id';},
         removeGate:async (/** @type {any} */ gate)=>{calls.removedGates.push(gate);},
@@ -23,7 +24,9 @@ function fixture(options = {}) {
         listConsumerPolicies:() => {calls.policyReads++; return [{context:{deskId:'desk-id',gate:'gate-id',account:'account-id',
             consumer:'consumer-id',office:'office-id',desk:'desk'},officeLabel:'Office',
         gateOAuthStatus:'unknown',policy:['call']}];},
-        updateConsumerPolicy:async (/** @type {any} */ context,/** @type {any} */ expected,/** @type {any} */ codes) => {calls.policies.push({context,expected,codes});}};
+        updateConsumerPolicy:async (/** @type {any} */ context,/** @type {any} */ expected,/** @type {any} */ codes) => {calls.policies.push({context,expected,codes});},
+        setDefaultExposition:async(/** @type {any} */ office,/** @type {any} */ codes,/** @type {any} */ expected,/** @type {any} */ revision)=>
+            calls.defaults.push({office,codes,expected,revision})};
     const policyContext = {deskId:'desk-id',gate:'gate-id',account:'account-id',consumer:'consumer-id',office:'office-id',desk:'desk'};
     const application = {desk:{...desk,readDiagnostics:async()=>({status:'available',scope:'effective-sharedworker-partition',retentionMs:259200000,
         maxRecords:500,records:[]})}, async resetDeskInstallation(/** @type {{onBlocked?:()=>void}} */ options) {
@@ -40,7 +43,7 @@ function fixture(options = {}) {
 test('Resource receives only the bounded infrastructure capability surface', async() => {
     const {capabilities,calls,policyContext,setConfirmation} = fixture();
     assert.deepEqual(Object.keys(capabilities).sort(), ['approveGateKey','getAdminAvailability','removeGateTrust','removeOfficeAttachment',
-        'mountDiagnostics','mountPolicyEditor','readLocalDiagnostics','readLocalInstallation','requestOfficeAttachmentApproval','resetDeskInstallation','saveLocalPolicy'].sort());
+        'mountDiagnostics','mountPolicyEditor','readLocalDiagnostics','readLocalInstallation','requestOfficeAttachmentApproval','resetDeskInstallation','saveDefaultExposition','saveLocalPolicy'].sort());
     const model = capabilities.readLocalInstallation();
     assert.equal(model.status, 'available');
     assert.equal(model.installation.id, 'desk-id');
@@ -72,10 +75,15 @@ test('Resource receives only the bounded infrastructure capability surface', asy
     assert.deepEqual(await capabilities.saveLocalPolicy({context:policyContext, expectedPolicy:['call'], operationCodes:[], operationNotes:{call:'Resource-specific note.'}}),
         {status:'saved', operationCodes:[]});
     assert.deepEqual(calls.policies, [{context:policyContext, expected:['call'], codes:[]}]);
+    const defaults=fixture({attached:true});
+    assert.deepEqual(await defaults.capabilities.saveDefaultExposition({office:'office-id',expected:['call'],codes:[],expectedRelationshipRevision:1}),
+        {status:'saved',office:'office-id',defaultExposition:[]});
+    assert.deepEqual(defaults.calls.defaults,[{office:'office-id',codes:[],expected:['call'],revision:1}]);
     assert.deepEqual(await capabilities.resetDeskInstallation(), {status:'reset'});
     assert.equal(calls.resetDatabase, 'pde-desk');
     assert.equal(calls.closed, true);
-    assert.equal(calls.reload, true);
+    assert.equal(calls.locationReplace, '/pde/installation','reset removes a stale Office selector and returns to Installation');
+    assert.equal(calls.reload, undefined);
     assert.match(calls.confirmations.at(-1), /Resource data is not part of this Desk reset/);
     assert.doesNotMatch(calls.confirmations.at(-1), /Telegram/);
 });

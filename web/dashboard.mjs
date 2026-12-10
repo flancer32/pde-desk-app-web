@@ -52,7 +52,7 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
                 installation:{id:application.desk.deskId, publicKey:publicKey(application.desk.publicJwk)},
                 attachments:attachments.map((/** @type {any} */ item) => ({
                     office:item.office, desk:item.desk, label:item.label, origin:item.origin ?? null,
-                    relationshipRevision:item.relationshipRevision, fingerprint:item.officeFingerprint ?? null,
+                    relationshipRevision:item.relationshipRevision, defaultExposition:[...(item.defaultExposition??[])], fingerprint:item.officeFingerprint ?? null,
                     publicKey:publicKey(item.officePublicJwk),
                 })),
                 trustedGates:state.gates.map((/** @type {any} */ item) => {

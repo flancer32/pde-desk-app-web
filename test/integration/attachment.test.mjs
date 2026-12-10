@@ -196,6 +196,21 @@ test('explicit F7 Add replaces an originless legacy relationship after fresh pro
     subject.bridge.close();
 });
 
+test('explicit F7 Add reuses a matching active attachment and Gate trust without owner writes',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
+        officeId='11111111-1111-4111-8111-111111111111',gateId=await wire.thumbprint(gate.publicJwk),
+        prior={office:officeId,desk:'echo',label:'Echo',origin:'https://office.test',officePublicJwk:office.publicJwk,relationshipRevision:7},
+        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
+            initialGates:[{gate:gateId,publicJwk:gate.publicJwk}],initialGateOrigins:[{origin:'https://office.test',gate:gateId}],
+            initialAttachmentHistory:[{office:officeId,desk:'echo',generation:7,state:'active'}]});
+    await approveF7Challenge(subject,office,gate);
+    assert.deepEqual(subject.attachments[0],prior,'active attachment and revision remain unchanged');
+    assert.equal(subject.events.length,0,'Desk owner does not rewrite an active relationship');
+    assert.equal(subject.trustCalls.length,0,'Desk owner does not rewrite active Gate trust');
+    assert.equal(subject.deliveries.length,1,'the authenticated iframe channel is re-established');
+    subject.bridge.close();
+});
+
 test('explicit F7 Add cannot replace a relationship pinned to another Office origin',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
         officeId='11111111-1111-4111-8111-111111111111',prior={office:officeId,desk:'echo',label:'Echo',
@@ -228,7 +243,7 @@ test('fresh F7 Add completes a residual v4 Desk record without an origin, key, o
     subject.bridge.close();
 });
 
-test('post-replacement Gate failure closes the old Desk binding before refusing the new Add',async()=>{
+test('Gate trust failure preserves an active Desk attachment and its existing channel',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),firstGate=await wire.createIdentity(),nextGate=await wire.createIdentity();
     let rejectTrust=false;
     const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,trustGateHook:()=>rejectTrust?Promise.reject(Error('Gate trust unavailable')):null});
@@ -239,10 +254,10 @@ test('post-replacement Gate failure closes the old Desk binding before refusing 
     const newPort={onmessage:null,postMessage:(/** @type {any} */ message)=>{subject.sent.push(message);},start(){},close(){newPortClosed=true;}};
     subject.sent.length=0;subject.port=newPort;subject.event.ports=[newPort];rejectTrust=true;
     await approveF7Challenge(subject,office,nextGate);
-    assert.equal(subject.portClosed,true,'the old browser binding is closed after the replacement commit');
+    assert.equal(subject.portClosed,false,'the active Desk relationship and channel remain intact');
     assert.equal(newPortClosed,true,'the failed F7 attempt is closed');
     assert.equal(subject.sent.at(-1)?.type,'pde.attach.refused');
-    assert.equal(subject.deliveries.length,1,'the old channel is not published as the replacement');
+    assert.equal(subject.deliveries.length,1,'the failed Gate trust attempt does not replace the active channel');
     subject.bridge.close();
 });
 

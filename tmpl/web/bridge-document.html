@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDE Bridge</title></head><body><script>
+(() => {
+    let consumer = null;
+    const early = new Map();
+    const receive = event => {
+        const message = event.data;
+        if (event.source !== window.parent || event.ports?.length || !message || typeof message !== 'object' || Array.isArray(message) ||
+            message.type !== 'pde.desk.bootstrap.request' || Object.keys(message).sort().join(',') !== 'request,type,v' ||
+            message.v !== 1 || typeof message.request !== 'string' || !/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(message.request)) return;
+        if (consumer) consumer(event);
+        else if (!early.has(event.origin) && early.size < 8) early.set(event.origin, event);
+    };
+    if (window.parent !== window) window.addEventListener('message', receive);
+    window.__pdeDeskBootstrap = Object.freeze({
+        subscribe(listener) {
+            consumer = listener;
+            for (const request of early.values()) listener(request);
+            early.clear();
+            return () => {if (consumer === listener) consumer = null;};
+        },
+        close() {if (window.parent !== window) window.removeEventListener('message', receive);consumer = null;early.clear();},
+    });
+})();
+</script><script type="module" src="/pde/desk/desk-entry.mjs"></script></body></html>

@@ -14,7 +14,7 @@ test('Runtime commands require the requesting client identity and port to be con
 test('confirmed standalone owner commands require current document admission and confirmation', () => {
     const embedded = {standalone:false,trustedPresentation:true};
     const standalone = {standalone:true};
-    for (const action of ['approveGateKey', 'removeGateTrust', 'resetDeskInstallation']) {
+    for (const action of ['approveGateKey', 'removeGateTrust', 'resetDeskInstallation','saveDefaultExposition']) {
         assert.throws(() => requireCommandAuthority(embedded, action, {confirmed:true}), /standalone Desk document/);
         assert.throws(() => requireCommandAuthority(standalone, action, {confirmed:false}), /Person confirmation/);
         assert.doesNotThrow(() => requireCommandAuthority(standalone, action, {confirmed:true}));

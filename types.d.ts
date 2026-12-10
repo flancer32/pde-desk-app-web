@@ -11,6 +11,7 @@ declare global {
 }
 export interface DeskWebAssets {
     assetUrls(): Map<string,URL>;
+    bridgeDocument():Promise<Uint8Array>;
     deliveryAssets(applicationAssets?:Map<string,URL>):Promise<Map<string,{body:Uint8Array|string;type?:string}>>;
     staticSources(sourceFactory:{create(data:object):unknown}):unknown[];
 }
@@ -85,6 +86,7 @@ declare global {
     }
     interface Pde_Desk_Web_Assets {
         assetUrls():Pde_Desk_Web_AssetUrlInventory;
+        bridgeDocument():Promise<Uint8Array>;
         cacheControl(url:string):string | undefined;
         deliveryAssets(applicationAssets?:Map<string,URL>):Promise<Map<string,{body:Uint8Array|string;type?:string}>>;
         staticSources(sourceFactory:{create(data:object):unknown}):unknown[];
@@ -118,9 +120,10 @@ declare global {
     interface Pde_Desk_Web_Pages {
         render(change?:Pde_Desk_Web_PagesChange):void;
         ready:Promise<unknown>;
-        refreshDashboard:()=>Promise<void>;
-        refreshConnect:()=>Promise<void>;
-        refreshSettings:()=>Promise<void>;
-        refreshDiagnostics:()=>Promise<void>;
+        refreshAccess:()=>Promise<void>;
+        refreshConnections:()=>Promise<void>;
+        refreshActivity:()=>Promise<void>;
+        refreshInstallation:()=>Promise<void>;
+        refreshPolicies:()=>Promise<unknown>;
     }
 }

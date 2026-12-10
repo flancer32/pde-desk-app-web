@@ -1,6 +1,5 @@
 import Container from '/pde/desk/di/esm.js';
 import {requireCommandAuthority,requireConnectedClient} from './runtime-command-admission.mjs';
-import {synchronizeDefaultExposition} from './default-exposition.mjs';
 import {appendLocalDiagnosticEvent,readLocalDiagnostics} from './diagnostics.mjs';
 
 /** Shared PDE owner. Resource modules are represented only by operation definitions and ports. */
@@ -13,7 +12,6 @@ const scope = /** @type {any} */ (self);
 /** @type {any[]|null} */ let operationCatalog = null;
 /** @type {string|null} */ let acceptedCatalog = null;
 /** @type {string[]|null} */ let acceptedDefaultExposition = null;
-/** @type {boolean|null} */ let acceptedDefaultSync = null;
 /** @type {any|null} */ let runtime = null;
 /** @type {any|null} */ let bridgeWindow = null;
 let resetState = 'active';
@@ -42,7 +40,7 @@ function currentState(candidate) {
         status:'available',source:'runtime-owner-local-snapshot',observedAt:new Date().toISOString(),
         installation:{id:runtime.desk.deskId,publicKey:publicKey(runtime.desk.publicJwk)},
         attachments:state.attachments.map((/** @type {any} */ item)=>({office:item.office,desk:item.desk,label:item.label,origin:item.origin ?? null,
-            relationshipRevision:item.relationshipRevision,fingerprint:item.officeFingerprint ?? null,publicKey:publicKey(item.officePublicJwk)})),
+            relationshipRevision:item.relationshipRevision,defaultExposition:[...(item.defaultExposition??[])],fingerprint:item.officeFingerprint ?? null,publicKey:publicKey(item.officePublicJwk)})),
         trustedGates:state.gates.map((/** @type {any} */ item)=>{
             const origins=(state.gateOrigins??[]).filter((/** @type {any} */ mapping)=>mapping.gate===item.gate).map((/** @type {any} */ mapping)=>mapping.origin);
             return {origin:origins.length?origins.join(', '):'Not recorded',id:item.gate,fingerprint:item.gate,publicKey:publicKey(item.publicJwk)};
@@ -128,8 +126,8 @@ function requestAttachmentApproval({office,desk,label,origin,publicJwk,continuit
     });
 }
 
-/** @param {any[]} descriptors @param {string[]} defaultExposition @param {boolean} synchronizeDefaults */
-async function startRuntime(descriptors, defaultExposition, synchronizeDefaults) {
+/** @param {any[]} descriptors @param {string[]} defaultExposition */
+async function startRuntime(descriptors, defaultExposition) {
     operationCatalog=descriptors.map((/** @type {any} */ item)=>({code:item.code,description:item.definition.document.description,
         inputSchema:copy(item.definition.document.inputSchema),
         outputSchema:item.definition.document.outputSchema?copy(item.definition.document.outputSchema):null}));
@@ -155,9 +153,6 @@ async function startRuntime(descriptors, defaultExposition, synchronizeDefaults)
             if(current && current.clientId===clientId && current.communication===delivery.communication)endpoints.delete(delivery.office);},
         approveAttachment:requestAttachmentApproval,
         trustedOfficeOrigins:deskConfig.trustedOfficeOrigins,logger});
-    // Keep the attachment default aligned with the current concrete catalog.
-    // Desk Core applies this only when enrolling a new Consumer; existing Policies remain untouched.
-    await synchronizeDefaultExposition(runtime.desk, defaultExposition, synchronizeDefaults);
     broadcastState();
     return currentState();
 }
@@ -195,6 +190,18 @@ async function command(action,args,client) {
         case 'saveLocalPolicy':
             await desk.updateConsumerPolicy(args.context,args.expectedPolicy,args.operationCodes);
             return {status:'saved',operationCodes:[...args.operationCodes]};
+        case 'saveDefaultExposition': {
+            const attachment=desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===args?.office);
+            if(!Array.isArray(args?.expected)||!Array.isArray(args?.codes)||!Number.isSafeInteger(args.expectedRelationshipRevision)||!attachment||
+                attachment.relationshipRevision!==args.expectedRelationshipRevision||
+                JSON.stringify([...(attachment.defaultExposition??[])].sort())!==JSON.stringify([...args.expected].sort()))
+                throw Error('Default Exposition changed');
+            if(new Set(args.codes).size!==args.codes.length||args.codes.some((/** @type {any} */ code)=>!operationCatalog?.some((/** @type {any} */ item)=>item.code===code)))
+                throw Error('Invalid Default Exposition');
+            await desk.setDefaultExposition(args.office,args.codes,{expectedRelationshipRevision:args.expectedRelationshipRevision,
+                expectedDefaultExposition:args.expected});broadcastState();
+            return {status:'saved',office:args.office,defaultExposition:[...args.codes]};
+        }
         case 'removeConsumer':
             await desk.removeConsumer(args.context);return {status:'removed'};
         case 'resetDeskInstallation':
@@ -219,17 +226,16 @@ async function command(action,args,client) {
 
 /** @param {MessagePort} port @param {any} message */
 async function connect(port, message) {
-    const {clientId,standalone,operations,defaultExposition,synchronizeDefaultExposition = false} = message;
+    const {clientId,standalone,operations,defaultExposition} = message;
     if(resetState==='complete'){port.postMessage({type:'reset'});return;}
     if(resetState!=='active'){port.postMessage({type:'error',message:'Desk installation reset is in progress or unavailable'});return;}
     if (typeof clientId!=='string' || typeof standalone!=='boolean' || !Array.isArray(operations)) throw Error('Invalid Desk Runtime connection');
     if (!Array.isArray(defaultExposition) || defaultExposition.some(code=>typeof code!=='string')) throw Error('Invalid Desk Operation exposition');
-    if (typeof synchronizeDefaultExposition !== 'boolean') throw Error('Invalid Desk default exposition synchronization flag');
     const key=catalogKey(operations);
-    if (runtimePromise && (key!==acceptedCatalog || JSON.stringify(defaultExposition)!==JSON.stringify(acceptedDefaultExposition) || synchronizeDefaultExposition!==acceptedDefaultSync))
+    if (runtimePromise && (key!==acceptedCatalog || JSON.stringify(defaultExposition)!==JSON.stringify(acceptedDefaultExposition)))
         throw Error('Desk Resource Operation catalog changed');
-    if (!runtimePromise) {acceptedCatalog=key;acceptedDefaultExposition=[...defaultExposition];acceptedDefaultSync=synchronizeDefaultExposition;
-        runtimePromise=startRuntime(operations,defaultExposition,synchronizeDefaultExposition);}
+    if (!runtimePromise) {acceptedCatalog=key;acceptedDefaultExposition=[...defaultExposition];
+        runtimePromise=startRuntime(operations,defaultExposition);}
     await runtimePromise;
     const state=currentState();
     const endpointMap=new Map(operations.map(item=>[item.code,true]));

@@ -28,17 +28,20 @@ async function startProduction(options = {}) {
     const dynamic = new Map(assets);
     dynamic.set('/pde/desk/desk-config.mjs',{body:'export default '+JSON.stringify({trustedOfficeOrigins}),type:'text/javascript; charset=utf-8'});
     dynamic.set('/pde/desk/log-policy.mjs',{body:'export default '+JSON.stringify(logPolicyRules),type:'text/javascript; charset=utf-8'});
-    const standardDocuments = ['/', '/help', '/legal', '/contacts', '/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'];
+    const standardDocuments = ['/pde/access','/pde/connections','/pde/activity','/pde/installation','/pde/bridge'];
+    const optionalCommonDocuments=['/','/settings/','/about/','/help/','/legal/','/contacts/'];
     if (!Array.isArray(resourceRoutes) || resourceRoutes.length > 32 || new Set(resourceRoutes).size !== resourceRoutes.length ||
         resourceRoutes.some(route => typeof route !== 'string' || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(route) ||
             route === '/pde' || route.startsWith('/pde/') || route === '/own' || route.startsWith('/own/') ||
             route.startsWith('/.well-known/') || standardDocuments.includes(route) || dynamic.has(route))) throw Error('Expected explicit Resource document routes outside reserved Desk namespaces');
     const defaultRoutes = [...standardDocuments, ...resourceRoutes];
     const documents = suppliedDocuments instanceof Map ? new Map(suppliedDocuments) : null;
+    if (documents && !documents.has('/pde/bridge')) documents.set('/pde/bridge',await assetProvider.bridgeDocument());
     if (!documents || defaultRoutes.some(route => !documents.has(route)) || [...documents].some(([route, body]) =>
-        typeof route !== 'string' || !/^\/(?:[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)?$/.test(route) ||
+        typeof route !== 'string' || !/^\/(?:[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)?$/.test(route)&&!optionalCommonDocuments.includes(route) ||
         route === '/pde' || route === '/own' || route.startsWith('/own/') || route.startsWith('/.well-known/') ||
-        route.startsWith('/pde/') && !defaultRoutes.includes(route) || dynamic.has(route) || !(body instanceof Uint8Array) || !body.byteLength))
+        route.startsWith('/pde/') && !defaultRoutes.includes(route) || !defaultRoutes.includes(route)&&!optionalCommonDocuments.includes(route) ||
+        dynamic.has(route) || !(body instanceof Uint8Array) || !body.byteLength))
         throw Error('Rendered documents must cover the explicit Resource and standard PDE routes');
     const documentAssets = new Map([...documents].map(([route, body]) => {
         const html = Buffer.from(body);

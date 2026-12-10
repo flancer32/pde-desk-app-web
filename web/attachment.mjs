@@ -154,7 +154,7 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
             throw Error('Office key possession proof failed');
         if (!currentAttempt()) throw Error('Attachment attempt expired during proof verification');
         const state=desk.snapshot(), current=state.attachments.find((/** @type {any} */ item)=>item.office===m.office);
-        if (current && (current.desk!==m.desk || (prior?.relationshipRevision??0)!==(current.relationshipRevision??0) ||
+        if (current && (current.desk!==m.desk || (current.origin!==undefined&&current.origin!==event.origin) || (prior?.relationshipRevision??0)!==(current.relationshipRevision??0) ||
             current.officePublicJwk&&!sameKey(current.officePublicJwk,m.publicJwk))) throw Error('Attachment changed during proof');
         if (!current && prior) throw Error('Attachment removed during proof');
         const beforeTrust=desk.snapshot(),attachmentHistory=beforeTrust.attachmentHistory?.filter((/** @type {any} */ record)=>record.office===m.office)
@@ -190,11 +190,12 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
         if (gateStateSignature(verifiedState)!==beforeGateState) throw Error('Gate trust changed during approval');
         if (!currentAttempt()) throw Error('Attachment attempt expired before Desk commit');
         attempt.committing=true;
+        const attachmentUpdated=!current||!current.officePublicJwk||current.origin===undefined;
         let revision=current?.relationshipRevision??0;
         if (!current) revision=await desk.attach({office:m.office,desk:m.desk,label:m.label,origin:event.origin,officePublicJwk:m.publicJwk,
             ...(requiresAttachmentReestablishment ? {confirmed:true} : {}),
             expectedAttachmentRevision:state.attachmentRevision??0,validateCurrent:currentAttempt});
-        else {
+        else if (!current.officePublicJwk || current.origin===undefined) {
             revision=await desk.replaceAttachment({office:m.office,desk:m.desk,label:m.label,origin:event.origin,officePublicJwk:m.publicJwk,
                 expectedRelationshipRevision:current.relationshipRevision??0,...(!current.officePublicJwk?{confirmed:true}:{}),validateCurrent:currentAttempt});
             retireBinding(m.office);
@@ -218,7 +219,7 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
         const previous=bindings.get(m.office);
         const attached={type:'pde.attached',v:2,office:m.office,desk:m.desk,deskId:m.deskId,communication:m.communication,
             nonceOffice:m.nonceOffice,nonceDesk,attempt:attemptId,publisherChallengeId:challengeId,
-            attachment:'committed',gateTrust:gateWasTrusted?'existing':'committed'};
+            attachment:attachmentUpdated?'committed':'existing',gateTrust:gateWasTrusted?'existing':'committed'};
         if(typeof desk.activateCommunication!=='function')throw Error('Desk owner activation guard unavailable');
         await desk.activateCommunication(delivery,{expectedRelationshipRevision:revision,
             validateCurrent:()=>currentAttempt()&&gateIsTrusted(desk.snapshot()),publish(){
