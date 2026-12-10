@@ -25,3 +25,5 @@ The Desk browser uses the TeqFW Log Provider and applies the source rules passed
 Install current declared npm and GitHub dependencies with `npm install`; lockfiles are not retained. Run `npm test` and `teqfw-platform .`; `npm run check:imports` rejects static imports, re-exports and runtime dynamic imports throughout `src/`.
 
 Authored implementation stays under `src/` and browser runtime `web/`. `src/{Assets,DevelopmentHost,ProductionHost}.mjs` are Node-only DI components; delivery integration verifies their composition paths.
+
+Hosts that override the Desk background artwork should also adapt the `background_head` template block to preload their matching light and dark image URLs and set matching initial canvas colors. The shared background assets use a one-hour browser cache; artwork changes at the same URLs may remain cached until it expires.

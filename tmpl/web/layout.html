@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block document_title %}PDE Desk{% endblock %}</title>
+{% block background_head %}<link rel="preload" as="image" type="image/webp" href="/pde/desk/img/bg-light.webp" media="(prefers-color-scheme: light)">
+<link rel="preload" as="image" type="image/webp" href="/pde/desk/img/bg-dark.webp" media="(prefers-color-scheme: dark)">
+<style>html{background:#dae7f9}@media (prefers-color-scheme:dark){html{background:#001f1a}}</style>{% endblock %}
 <link rel="stylesheet" href="/pde/desk/desk.css">
 <link rel="icon" href="/favicon.ico" type="image/x-icon">
 <link rel="manifest" href="/own/manifest.webmanifest">
