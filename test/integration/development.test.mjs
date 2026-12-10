@@ -5,7 +5,7 @@ const container = createContainer();
 const {startDevelopment} = await container.get('Pde_Desk_Web_DevelopmentHost$');
 test('public development host starts the closed Browser app graph and restricts delivery',async()=>{
     const documents = new Map(/** @type {Array<[string,Uint8Array]>} */ ([
-        ['/',Buffer.from('<main>Public page</main>')],['/help',Buffer.from('<main>Help page</main>')],['/echo',Buffer.from('<main>Resource page</main>')],
+        ['/',Buffer.from('<main>Public page</main>')],['/help',Buffer.from('<main>Help page</main>')],['/legal',Buffer.from('<main>Legal page</main>')],['/contacts',Buffer.from('<main>Contacts page</main>')],['/echo',Buffer.from('<main>Resource page</main>')],
         ...['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'].map(route=>[route,Buffer.from('<main>PDE page<script>window.pdeReady=true;</script></main>')]),
     ]));
     const host=await startDevelopment({documents,trustedOfficeOrigins:['http://127.0.0.1:3000'],resourceRoutes:['/echo']});
@@ -15,6 +15,7 @@ test('public development host starts the closed Browser app graph and restricts 
         assert.equal(await html.text(),'<main>Public page</main>');
         assert.doesNotMatch(html.headers.get('content-security-policy') ?? '',/sha256-/,'public content has no inline runtime bootstrap');
         assert.match(await (await fetch(host.origin+'/help')).text(),/Help page/,'help is a separately served static document');
+        for (const route of ['/legal','/contacts']) assert.equal((await fetch(host.origin+route)).status,200,route);
         for (const route of ['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'])
             assert.match(await (await fetch(host.origin+route,{redirect:'manual'})).text(),/PDE page/,route);
         const resourceEntry=await fetch(host.origin+'/echo',{redirect:'manual'});

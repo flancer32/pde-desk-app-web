@@ -8,7 +8,7 @@ const inlineScripts = [...document.toString().matchAll(/<script\b([^>]*)>([\s\S]
     .filter(([,attributes])=>!/\bsrc\s*=/i.test(attributes)).map(([, ,content])=>
         `'sha256-${createHash('sha256').update(Buffer.from(content,'utf8')).digest('base64')}'`).join(' ');
 const expectedPolicy = `default-src 'none'; script-src 'self' ${inlineScripts}; worker-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
-const documents = new Map(/** @type {Array<[string,Uint8Array]>} */ ([['/',document],['/help',Buffer.from('<main>Help</main>')],['/echo',document],
+const documents = new Map(/** @type {Array<[string,Uint8Array]>} */ ([['/',document],['/help',Buffer.from('<main>Help</main>')],['/legal',document],['/contacts',document],['/echo',document],
     ...['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'].map(route=>[route,document])]));
 
 for (const mode of ['development','production']) {

@@ -31,7 +31,7 @@ function assetUrls() {
         ...['menu.mjs','desk-entry.mjs','desk.mjs','deskComponents.mjs','capabilities.mjs','dashboard.mjs','diagnostics.mjs','diagnosticsView.mjs','bootstrap.mjs','officeContext.mjs','readiness.mjs','adminAvailability.mjs','policyEditor.mjs','gateTrust.mjs','pdePages.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs','resource-entry.mjs',
             'runtimeClient.mjs','runtime-worker.mjs','default-exposition.mjs','runtime-command-admission.mjs','resource-composition.mjs','document-lifecycle.mjs',
             'desk-config.mjs','desk.css'].map(name => /** @type {[string,URL]} */ (['/pde/desk/' + name, new URL('../web/' + name, import.meta.url)])),
-        ...['bg-light.webp','bg-dark.webp'].map(name => /** @type {[string,URL]} */ (['/pde/desk/img/' + name,new URL('../web/assets/img/' + name,import.meta.url)])),
+        ...['bg-light.webp','bg-dark.webp','teqcms.ico'].map(name => /** @type {[string,URL]} */ (['/pde/desk/img/' + name,new URL('../web/assets/img/' + name,import.meta.url)])),
         ['/pde/desk/log-console/Writer.mjs',new URL('../web/log-console/Writer.mjs',import.meta.url)],
         ['/pde/desk/runtime-client.mjs',new URL('../web/runtimeClient.mjs',import.meta.url)],
         ...[['diagnostics-view.mjs','diagnosticsView.mjs'],['office-context.mjs','officeContext.mjs'],
@@ -57,7 +57,7 @@ async function deliveryAssets(applicationAssets = new Map()) {
     const assets = new Map();
     for (const [path, file] of urls) assets.set(path, {body:await readFile(file), type:
         path.endsWith('.css') ? 'text/css; charset=utf-8' : path.endsWith('.webp') ? 'image/webp' : path.endsWith('.wasm') ? 'application/wasm' :
-        path.endsWith('.png') ? 'image/png' : path.endsWith('.webmanifest') ? 'application/manifest+json; charset=utf-8' : 'text/javascript; charset=utf-8'});
+        path.endsWith('.ico') ? 'image/x-icon' : path.endsWith('.png') ? 'image/png' : path.endsWith('.webmanifest') ? 'application/manifest+json; charset=utf-8' : 'text/javascript; charset=utf-8'});
     return assets;
 }
 

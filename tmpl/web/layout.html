@@ -23,4 +23,7 @@
 <a href="/pde/settings" data-desk-route="/pde/settings">Access &amp; settings</a><a href="/pde/monitor" data-desk-route="/pde/monitor">Activity</a></div>
 <div class="desk-nav-context" role="group" aria-label="Current page links">{% block context_links %}{% endblock %}</div>
 </nav></details></div></header>
-{% block document_body %}{% endblock %}<footer class="desk-footer">{% block footer_links %}{% endblock %}</footer><script type="module" src="/pde/desk/menu.mjs"></script></body></html>
+{% block document_body %}{% endblock %}<footer class="desk-footer">
+<div class="desk-footer-primary">{% block footer_network %}<a href="https://pde.network/">PDE Network</a>{% endblock %}<span aria-hidden="true">·</span><a href="/legal">Legal</a><span aria-hidden="true">·</span><a href="/contacts">Contacts</a></div>
+<div class="desk-footer-attribution">{% block footer_attribution %}<span>Powered by</span><a href="https://cms.teqfw.com/"><img src="/pde/desk/img/teqcms.ico" width="16" height="16" alt="">TeqCMS</a>{% endblock %}</div>
+</footer><script type="module" src="/pde/desk/menu.mjs"></script></body></html>

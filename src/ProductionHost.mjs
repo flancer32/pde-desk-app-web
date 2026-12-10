@@ -28,7 +28,7 @@ async function startProduction(options = {}) {
     const dynamic = new Map(assets);
     dynamic.set('/pde/desk/desk-config.mjs',{body:'export default '+JSON.stringify({trustedOfficeOrigins}),type:'text/javascript; charset=utf-8'});
     dynamic.set('/pde/desk/log-policy.mjs',{body:'export default '+JSON.stringify(logPolicyRules),type:'text/javascript; charset=utf-8'});
-    const standardDocuments = ['/', '/help', '/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'];
+    const standardDocuments = ['/', '/help', '/legal', '/contacts', '/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'];
     if (!Array.isArray(resourceRoutes) || resourceRoutes.length > 32 || new Set(resourceRoutes).size !== resourceRoutes.length ||
         resourceRoutes.some(route => typeof route !== 'string' || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(route) ||
             route === '/pde' || route.startsWith('/pde/') || route === '/own' || route.startsWith('/own/') ||

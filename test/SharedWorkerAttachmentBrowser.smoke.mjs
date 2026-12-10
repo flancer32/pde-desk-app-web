@@ -138,7 +138,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
     document=document.replace('</body>',trustHook+'</body>');
     const host=await container.get('Pde_Desk_Web_DevelopmentHost$');
     const routeDocuments=new Map(/** @type {Array<[string,Uint8Array]>} */ ([['/',Buffer.from(document)],['/help',Buffer.from('<main>Help</main>')],['/echo',Buffer.from(resourceDocument)],
-      ...['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'].map(route=>[route,Buffer.from(document)])]));
+      ...['/legal','/contacts','/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'].map(route=>[route,Buffer.from(document)])]));
     desk=await host.startDevelopment({host:'127.0.0.1',port:deskPort,assets,documents:routeDocuments,resourceRoutes:['/echo'],trustedOfficeOrigins:[officeOrigin]});
     deskProxy=createHttpsServer(tls,(req,res)=>{
         const upstream=httpRequest({host:'127.0.0.1',port:deskPort,path:req.url,method:req.method,headers:{...req.headers,host:`127.0.0.1:${deskPort}`}},reply=>{
