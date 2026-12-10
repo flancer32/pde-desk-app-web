@@ -38,7 +38,7 @@ Office Account teardown closes its scoped communication and removes its executio
 
 ## Application-owned presentation target
 
-Desk Web owns the five standard standalone route presentations; the Resource owns its UI outside `/pde/*`. The execution iframe initializes its own Resource adapter without mounting presentation; it remains independent of UI success. Desk Web owns installation, bootstrap and Runtime. The Resource Adapter API remains unchanged.
+Desk Web owns the four first-party administration views and machine bridge; the Resource owns its UI outside `/pde/*`. The execution iframe initializes its own Resource adapter without mounting presentation; it remains independent of UI success. Desk Web owns installation, bootstrap and Runtime. The Resource Adapter API remains unchanged.
 
 ## Settings capability and migration boundary
 

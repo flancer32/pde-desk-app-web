@@ -4,7 +4,7 @@
 - Template Version: `20260702`
 - Changed: `20261126`
 
-This repository owns npm package `@flancer32/pde-desk-app-web`. It supplies browser custody and storage, authenticated Office channels, standalone routing, safe administration capabilities and reusable delivery. Desk Web owns the common implementation, structure and behavior of all five standard PDE pages and their administration and diagnostics. A concrete Resource application owns its Resource-first entry, Resource presentation and branding outside `/pde/*`, and composes adapters through public interfaces. Hosts may adapt templates without changing shared behavior or authority. Desk remains useful without a running Gate or Office.
+This repository owns npm package `@flancer32/pde-desk-app-web`. It supplies browser custody and storage, authenticated Office channels, standalone routing, safe administration capabilities and reusable delivery. Desk Web owns the machine bridge, reusable PDE administration and optional common application presentation. A concrete Resource application owns its Resource-first entry, Resource presentation and branding outside `/pde/*`, and composes adapters through public interfaces. Hosts may adapt templates without changing shared behavior or authority. Desk remains useful without a running Gate or Office.
 
 Person-facing Desk capabilities and applications follow the canonical [transparency invariant and checklist](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/authority.md#person-facing-transparency) and [common Desk experience](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/experience/desk.md).
 
