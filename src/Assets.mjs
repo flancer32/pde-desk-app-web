@@ -28,7 +28,7 @@ function cacheControl(url) {
 /** @returns {Pde_Desk_Web_AssetUrlInventory} */
 function assetUrls() {
     return new Map([
-        ...['desk-entry.mjs','desk.mjs','deskComponents.mjs','capabilities.mjs','dashboard.mjs','diagnostics.mjs','diagnosticsView.mjs','bootstrap.mjs','officeContext.mjs','readiness.mjs','adminAvailability.mjs','policyEditor.mjs','gateTrust.mjs','pdePages.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs','resource-entry.mjs',
+        ...['menu.mjs','desk-entry.mjs','desk.mjs','deskComponents.mjs','capabilities.mjs','dashboard.mjs','diagnostics.mjs','diagnosticsView.mjs','bootstrap.mjs','officeContext.mjs','readiness.mjs','adminAvailability.mjs','policyEditor.mjs','gateTrust.mjs','pdePages.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs','resource-entry.mjs',
             'runtimeClient.mjs','runtime-worker.mjs','default-exposition.mjs','runtime-command-admission.mjs','resource-composition.mjs','document-lifecycle.mjs',
             'desk-config.mjs','desk.css'].map(name => /** @type {[string,URL]} */ (['/pde/desk/' + name, new URL('../web/' + name, import.meta.url)])),
         ...['bg-light.webp','bg-dark.webp'].map(name => /** @type {[string,URL]} */ (['/pde/desk/img/' + name,new URL('../web/assets/img/' + name,import.meta.url)])),
