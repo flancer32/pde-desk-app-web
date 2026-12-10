@@ -8,7 +8,7 @@
 {% set resourceLabel = resourceLabel|default('Resource') %}
 {% set resourceEntryPoint = resourceEntryPoint|default('/') %}
 {% set deskName = deskName|default(resourceLabel|default('Desk')) %}
-</head><body {% if pageContext == 'pde' %}data-desk-context="pde"{% endif %}><header class="desk-header"><a class="desk-brand" href="/">{% block brand_mark %}{% endblock %}<span>{{ deskName }}</span></a>
+</head><body {% if pageContext == 'pde' %}data-desk-context="pde"{% endif %}><header class="desk-header"><div class="desk-header-inner"><a class="desk-brand" href="/">{% block brand_mark %}{% endblock %}<span>{{ deskName }}</span></a>
 <details class="desk-menu"><summary aria-label="Menu"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></summary><nav aria-label="Desk pages">
 <div class="desk-nav-primary" role="group" aria-label="Main pages"><span class="desk-nav-heading">Pages</span>
 <a href="/" {% if currentRoute == '/' %}aria-current="page"{% endif %}>Home</a>
@@ -19,5 +19,5 @@
 <a href="/pde/dashboard" data-desk-route="/pde/dashboard">Overview</a><a href="/pde/connect" data-desk-route="/pde/connect">Connection</a>
 <a href="/pde/settings" data-desk-route="/pde/settings">Access &amp; settings</a><a href="/pde/monitor" data-desk-route="/pde/monitor">Activity</a></div>
 <div class="desk-nav-context" role="group" aria-label="Current page links">{% block context_links %}{% endblock %}</div>
-</nav></details></header>
+</nav></details></div></header>
 {% block document_body %}{% endblock %}<footer class="desk-footer">{% block footer_links %}{% endblock %}</footer></body></html>
