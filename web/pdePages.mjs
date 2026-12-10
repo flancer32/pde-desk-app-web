@@ -40,7 +40,10 @@ export function mountPdePages(options) {
     const menu = /** @type {HTMLDetailsElement|null} */ (nav.closest('details'));
     if (!menu) throw Error('Adapted common PDE navigation is missing its menu');
     nav.addEventListener('click', event => {
-        if (/** @type {Element|null} */ (event.target)?.closest('a[href]')) menu.open = false;
+        if (/** @type {Element|null} */ (event.target)?.closest('a[href]')) {
+            menu.open = false;
+            if (event.detail === 0) menu.querySelector('summary')?.focus();
+        }
     });
     for (const [route] of ROUTES) {
         const section = /** @type {HTMLElement|null} */ (root.querySelector(`[data-pde-page="${route}"]`));
