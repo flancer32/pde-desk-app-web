@@ -8,8 +8,9 @@
  * @param {any} deps.staticHandler
  * @param {any} deps.sourceFactory
  * @param {any} deps.csp
+ * @param {any} deps.routes
  * @returns {Pde_Desk_Web_ProductionHost} */
-export default function ProductionHost({http,createHash,assetProvider,pipeline,staticHandler,sourceFactory,csp}) {
+export default function ProductionHost({http,createHash,assetProvider,pipeline,staticHandler,sourceFactory,csp,routes}) {
 /** @param {any} options @returns {Promise<any>} */
 async function startProduction(options = {}) {
     const {application = 'pde-desk-web', release = 'unpackaged', host = '127.0.0.2', port = 4060,logPolicyRules={'*':'info'},
@@ -28,7 +29,7 @@ async function startProduction(options = {}) {
     const dynamic = new Map(assets);
     dynamic.set('/pde/desk/desk-config.mjs',{body:'export default '+JSON.stringify({trustedOfficeOrigins}),type:'text/javascript; charset=utf-8'});
     dynamic.set('/pde/desk/log-policy.mjs',{body:'export default '+JSON.stringify(logPolicyRules),type:'text/javascript; charset=utf-8'});
-    const standardDocuments = ['/pde/access','/pde/connections','/pde/activity','/pde/installation','/pde/bridge'];
+    const standardDocuments = [...routes.deskRoutes,'/pde/bridge'];
     const optionalCommonDocuments=['/','/settings/','/about/','/help/','/legal/','/contacts/'];
     if (!Array.isArray(resourceRoutes) || resourceRoutes.length > 32 || new Set(resourceRoutes).size !== resourceRoutes.length ||
         resourceRoutes.some(route => typeof route !== 'string' || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(route) ||
@@ -98,4 +99,4 @@ async function startProduction(options = {}) {
 return {startProduction};
 }
 export const __deps__ = Object.freeze({default:Object.freeze({http:'node:http__default',createHash:'node:crypto__createHash',assetProvider:'Pde_Desk_Web_Assets$',
-    pipeline:'TeqFw_Web_Back_PipelineEngine$',staticHandler:'TeqFw_Web_Back_Handler_Static$',sourceFactory:'TeqFw_Web_Back_Dto_Source__Factory$',csp:'Pde_Desk_Web_Csp$'})});
+    pipeline:'TeqFw_Web_Back_PipelineEngine$',staticHandler:'TeqFw_Web_Back_Handler_Static$',sourceFactory:'TeqFw_Web_Back_Dto_Source__Factory$',csp:'Pde_Desk_Web_Csp$',routes:'Pde_Desk_Web_Routes$'})});

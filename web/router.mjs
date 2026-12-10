@@ -1,4 +1,5 @@
-export const DESK_ROUTES = Object.freeze(['/pde/access', '/pde/connections', '/pde/activity', '/pde/installation']);
+import {DESK_ROUTES} from '../src/Routes.mjs';
+export {DESK_ROUTES};
 export const deskRoutes = DESK_ROUTES;
 
 /** @param {string} pathname @returns {string|null} */
