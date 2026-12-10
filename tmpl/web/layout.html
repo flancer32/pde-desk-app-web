@@ -16,7 +16,7 @@
 <div class="desk-nav-primary" role="group" aria-label="Main pages"><span class="desk-nav-heading">Pages</span>
 <a href="/" {% if currentRoute == '/' %}aria-current="page"{% endif %}>Home</a>
 <a href="{{ resourceEntryPoint }}" data-resource-entry {% if currentRoute == resourceEntryPoint %}aria-current="page"{% endif %}>{{ resourceLabel }}</a>
-<a href="/pde/dashboard" data-desk-route="/pde/dashboard">PDE</a><a href="/help" {% if currentRoute == '/help' %}aria-current="page"{% endif %}>Help</a></div>
+<a href="/pde/dashboard" data-desk-route="/pde/dashboard" data-desk-section="pde" {% if pageContext == 'pde' %}aria-current="location"{% endif %}>PDE</a><a href="/help" {% if currentRoute == '/help' %}aria-current="page"{% endif %}>Help</a></div>
 <div class="desk-nav-pde" role="group" aria-label="PDE pages"><span class="desk-nav-heading">PDE pages</span>
 <a href="/pde/about" data-desk-route="/pde/about">About PDE</a>
 <a href="/pde/dashboard" data-desk-route="/pde/dashboard">Overview</a><a href="/pde/connect" data-desk-route="/pde/connect">Connection</a>

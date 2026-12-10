@@ -39,7 +39,8 @@ body::before{content:'';position:fixed;z-index:-1;inset:0;pointer-events:none;ba
 .desk-nav-primary,.desk-nav-pde,.desk-nav-context{display:grid}.desk-nav-pde{display:none}.desk-nav-pde,.desk-nav-context{padding-top:.45rem;margin-top:.35rem;border-top:1px solid var(--desk-line)}body[data-desk-context="pde"] .desk-nav-pde{display:grid}@media (min-width:48rem){.desk-nav-pde{display:grid}}
 .desk-nav-heading{padding:.35rem .8rem .2rem;color:var(--desk-muted);font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
 .desk-menu nav a,.desk-footer a{display:flex;align-items:center;min-height:2.75rem;padding:.45rem .8rem;border-radius:.35rem;color:var(--desk-accent);font-weight:600;text-underline-offset:.18em}
-.desk-menu nav a:hover,.desk-footer a:hover,.desk-menu nav a[aria-current="page"],.desk-menu nav a[aria-current="location"]{background:var(--desk-hover)}
+.desk-menu nav a:hover,.desk-footer a:hover,.desk-menu nav a[aria-current="page"]{background:var(--desk-hover)}
+.desk-menu nav a[aria-current="location"]{box-shadow:inset .2rem 0 var(--desk-accent-border)}
 .desk-menu :is(summary,a):focus-visible,.desk-footer a:focus-visible{outline:3px solid var(--desk-focus);outline-offset:2px}
 .desk-footer{box-sizing:border-box;margin-top:auto;padding:.5rem clamp(1rem,3vw,2rem);display:flex;justify-content:center;gap:.75rem;flex-wrap:wrap;border-top:1px solid var(--desk-line);background:var(--desk-surface);backdrop-filter:blur(10px);font-size:.9rem}.desk-footer a{min-height:2.25rem;padding:.3rem .55rem}
 .pde-pages main h2{max-width:38rem;margin-top:0;font-size:clamp(1.5rem,4vw,2.15rem);line-height:1.25}.pde-pages main h3{margin:1.8rem 0 .35rem;font-size:1.1rem}

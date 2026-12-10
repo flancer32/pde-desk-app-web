@@ -62,13 +62,13 @@ test('a Desk can mount and switch all five common pages alongside its Resource e
     const shell = new Element('body');
     const sharedHeader = new Element('header');
     const menu = new Element('details');
-    const nav = new Element('nav');nav.setAttribute('aria-label','Desk pages');
+    const nav = new Element('nav');nav.setAttribute('aria-label','Desk pages');nav.closest=selector=>selector==='details'?menu:null;
     const primary = new Element('nav');primary.setAttribute('aria-label','Primary');
     const footer = new Element('footer');
     const homeLink = new Element('a');homeLink.setAttribute('href','/');
     const resourceLink = new Element('a');resourceLink.setAttribute('data-resource-entry','');
     const primaryPdeLink = new Element('a');primaryPdeLink.setAttribute('href','/pde/dashboard');
-    primaryPdeLink.setAttribute('data-desk-route','/pde/dashboard');
+    primaryPdeLink.setAttribute('data-desk-route','/pde/dashboard');primaryPdeLink.setAttribute('data-desk-section','pde');
     primary.append(homeLink,resourceLink,primaryPdeLink);
     const routes=['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor'];
     for (const route of routes) {
@@ -116,7 +116,10 @@ test('a Desk can mount and switch all five common pages alongside its Resource e
     for (const route of ['/pde/about','/pde/dashboard','/pde/connect','/pde/settings','/pde/monitor']) {
         pages.render({route});
         assert.deepEqual(renderedMain.children.map(section => section.hidden),routes.map(path => path !== route));
-        assert.equal(primaryPdeLink.attributes['aria-current'],route==='/pde/dashboard'?'page':'location');
+        assert.equal(primaryPdeLink.attributes['aria-current'],'location');
+        for (const link of renderedNav.children) assert.equal(link.attributes['aria-current'],link.attributes['data-desk-route']===route?'page':undefined);
+        menu.open=true;renderedNav.listeners.get('click')({target:{closest:()=>renderedNav.children.find(link=>link.attributes['data-desk-route']===route)}});
+        assert.equal(menu.open,false,'selecting a menu link closes the menu, including the current page');
     }
     pages.render({route:null});
     assert.ok(renderedMain.children.every(section => section.hidden), 'Resource UI is not mounted inside PDE routes');

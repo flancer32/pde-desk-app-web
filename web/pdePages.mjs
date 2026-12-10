@@ -37,6 +37,11 @@ export function mountPdePages(options) {
     let main = root.querySelector('main');
     const views = new Map();
     if (!nav || !main) throw Error('Adapted common PDE template is missing its navigation or main region');
+    const menu = /** @type {HTMLDetailsElement|null} */ (nav.closest('details'));
+    if (!menu) throw Error('Adapted common PDE navigation is missing its menu');
+    nav.addEventListener('click', event => {
+        if (/** @type {Element|null} */ (event.target)?.closest('a[href]')) menu.open = false;
+    });
     for (const [route] of ROUTES) {
         const section = /** @type {HTMLElement|null} */ (root.querySelector(`[data-pde-page="${route}"]`));
         if (!section) throw Error(`Adapted common PDE template is missing ${route}`);
@@ -253,9 +258,10 @@ export function mountPdePages(options) {
         for (const [path, section] of views) section.hidden = path !== route;
         for (const link of shell.querySelectorAll('[data-desk-route]')) {
             const target = link.getAttribute('data-desk-route');
-            if (target === route) link.setAttribute('aria-current', 'page');
-            else if (target === '/pde/dashboard' && typeof route === 'string' && route.startsWith('/pde/'))
-                link.setAttribute('aria-current', 'location');
+            if (link.getAttribute('data-desk-section') === 'pde') {
+                if (typeof route === 'string' && route.startsWith('/pde/')) link.setAttribute('aria-current', 'location');
+                else link.removeAttribute('aria-current');
+            } else if (target === route) link.setAttribute('aria-current', 'page');
             else link.removeAttribute('aria-current');
         }
         if (route === '/pde/dashboard') void refreshDashboard();
