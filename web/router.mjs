@@ -12,7 +12,7 @@ export function createDeskRouter({windowObject = window, documentObject = docume
     if (!windowObject?.history || !windowObject?.location || !documentObject?.addEventListener || typeof changed !== 'function')
         throw Error('Invalid Desk router dependencies');
     let route = routeAt(windowObject.location.pathname), revision = 0, started = false, closed = false;
-    const scopedUrl=/** @param {string|null} path */ path=>`${path??'/'}${windowObject.location.search??''}`;
+    const scopedUrl=/** @param {string|null} path */ path=>`${path??'/'}${windowObject.location.hash??''}`;
     const listeners = new Set();
     let queue = Promise.resolve();
 

@@ -6,11 +6,11 @@
  */
 
 /** Create the bounded, read-only Dashboard view of the current Runtime Owner. */
-/** @param {{resolveOfficeContext:(input:{search:string;attachments:any[]})=>any;
+/** @param {{resolveOfficeContext:(input:{hash:string;attachments:any[]})=>any;
  * getLifecycle:()=>{status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable'};
- * getApplication:()=>any;getAdapters:()=>any[];search?:()=>string;now?:()=>string}} deps */
+ * getApplication:()=>any;getAdapters:()=>any[];hash?:()=>string;now?:()=>string}} deps */
 export function createDashboardReader({resolveOfficeContext, getLifecycle, getApplication, getAdapters,
-    search=()=>globalThis.location?.search??'', now = () => new Date().toISOString()}) {
+    hash=()=>globalThis.location?.hash??'', now = () => new Date().toISOString()}) {
     /** @param {any} value @returns {any} */
     const freezeTree = value => {
         if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -30,7 +30,7 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
             if (!Array.isArray(state.attachments) || !Array.isArray(state.gates) || !Array.isArray(state.gateOrigins) ||
                 !Array.isArray(state.consumers))
                 throw Error('Invalid local snapshot');
-            const officeContext=resolveOfficeContext({search:search(),attachments:state.attachments});
+            const officeContext=resolveOfficeContext({hash:hash(),attachments:state.attachments});
             if(officeContext.status!=='available')return Object.freeze({status:'unavailable',scope:'office',office:officeContext.office,
                 source:'runtime-owner-local-snapshot',observedAt:now()});
             const attachments=officeContext.scope==='office'?

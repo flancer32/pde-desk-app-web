@@ -161,7 +161,7 @@ async function startDesk() {
         window.__pdeDeskReady?.('desk');
     });
     readiness.runtimeReady();
-    const officeContext=deskComponents.resolveOfficeContext({search:window.location.search,attachments:application.desk.snapshot().attachments});
+    const officeContext=deskComponents.resolveOfficeContext({hash:window.location.hash,attachments:application.desk.snapshot().attachments});
     if(standalone&&officeContext.status!=='available'){
         window.__pdeDeskFail?.(officeContext.status==='invalid'?'office-context-invalid':'office-context-unavailable');
         return;

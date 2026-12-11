@@ -55,7 +55,7 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
 
     /** @param {any} application @param {string} office */
     const requireSelectedOffice= (application,office)=>{
-        const selection=resolveOfficeContext({search:windowObject.location?.search??'',attachments:application.desk.snapshot().attachments});
+        const selection=resolveOfficeContext({hash:windowObject.location?.hash??'',attachments:application.desk.snapshot().attachments});
         if(selection.status!=='available')throw Error('The selected Office context is unavailable');
         if(selection.scope==='office'&&selection.office!==office)throw Error('The selected Office context does not match this relationship');
     };
@@ -163,7 +163,7 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
                 const policies = application.desk.listConsumerPolicies();
                 if (policies.some((/** @type {any} */ policy) => policy.context.deskId !== application.desk.deskId))
                     throw Error('Desk Core returned a Policy for another Desk');
-                const selection=resolveOfficeContext({search:windowObject.location?.search??'',attachments:application.desk.snapshot().attachments});
+                const selection=resolveOfficeContext({hash:windowObject.location?.hash??'',attachments:application.desk.snapshot().attachments});
                 if(selection.status!=='available')throw Error('The selected Office context is unavailable');
                 return selection.scope==='office'?policies.filter((/** @type {any} */ policy)=>policy.context.office===selection.office):policies;
             },

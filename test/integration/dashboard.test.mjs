@@ -7,8 +7,8 @@ const resolveOfficeContext = await container.get('Pde_Desk_Web_Browser_officeCon
 
 const officeA='123e4567-e89b-42d3-a456-426614174000';
 const officeB='123e4567-e89b-42d3-a456-426614174001';
-/** @param {string} search */
-const reader=search=>createDashboardReader({resolveOfficeContext,getLifecycle:()=>({status:'available'}),search:()=>search,now:()=> 'now',
+/** @param {string} hash */
+const reader=hash=>createDashboardReader({resolveOfficeContext,getLifecycle:()=>({status:'available'}),hash:()=>hash,now:()=> 'now',
     getApplication:()=>({desk:{deskId:'333e4567-e89b-42d3-a456-426614174000',publicJwk:{kty:'OKP',crv:'Ed25519',x:'desk-key'},snapshot:()=>({
         attachments:[{office:officeA,desk:'echo',label:'Echo',origin:'https://echo.example',officePublicJwk:{kty:'OKP',crv:'Ed25519',x:'a'}},
             {office:officeB,desk:'telegram',label:'Telegram',origin:'https://telegram.example',officePublicJwk:{kty:'OKP',crv:'Ed25519',x:'b'}}],
@@ -19,7 +19,7 @@ const reader=search=>createDashboardReader({resolveOfficeContext,getLifecycle:()
     })}}),getAdapters:()=>[]});
 
 test('Office URL selection filters only the local relationship and Policy projection',()=>{
-    const snapshot=reader(`?office=${officeB}`)();
+    const snapshot=reader(`#office=${officeB}`)();
     assert.equal(snapshot.status,'available');
     assert.equal(snapshot.scope,'office');
     assert.equal(snapshot.office,officeB);
@@ -28,8 +28,8 @@ test('Office URL selection filters only the local relationship and Policy projec
 });
 
 test('unknown, malformed and duplicate Office selectors expose no unscoped relationships',()=>{
-    for (const search of ['?office=123e4567-e89b-42d3-a456-426614174099','?office=bad',`?office=${officeA}&office=${officeB}`]) {
-        const snapshot=reader(search)();
+    for (const hash of ['#office=123e4567-e89b-42d3-a456-426614174099','#office=bad',`#office=${officeA}&office=${officeB}`]) {
+        const snapshot=reader(hash)();
         assert.equal(snapshot.status,'unavailable');
         assert.deepEqual(snapshot.attachments,undefined);
     }

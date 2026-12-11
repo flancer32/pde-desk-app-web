@@ -13,7 +13,7 @@ function fixture(options = {}) {
     const windowObject = /** @type {any} */ ({parent:null, crypto:{subtle:{digest:async() => new Uint8Array(32)}},
         indexedDB:{deleteDatabase:(/** @type {string} */ name) => {calls.resetDatabase=name; const request=/** @type {any} */ ({}); queueMicrotask(() => request.onsuccess()); return request;}},
         location:{pathname:'/pde/installation',replace:(/** @type {string} */ value)=>{calls.locationReplace=value;},
-            reload:() => {calls.reload=true;},search:selectedOffice?`?office=${selectedOffice}`:''}, confirm:(/** @type {string} */ message) => {calls.confirmations.push(message); return confirmation;}});
+            reload:() => {calls.reload=true;},hash:selectedOffice?`#office=${selectedOffice}`:''}, confirm:(/** @type {string} */ message) => {calls.confirmations.push(message); return confirmation;}});
     windowObject.parent = embedded ? {} : windowObject;
     const desk = {deskId:'desk-id', publicJwk:{kty:'OKP', crv:'Ed25519', x:'public'},
         snapshot:() => ({attachments:attached ? [{office:officeId,desk:'route',label:'Office',relationshipRevision:1,defaultExposition:['call']},

@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDeskRouter} from '../../web/router.mjs';
 
-function browser(pathname = '/',search='') {
+function browser(pathname = '/',hash='') {
     const windowListeners = new Map(), documentListeners = new Map();
     /** @type {any[]} */ const writes=[];
     const failures = {push:false, replace:false};
-    const location = {pathname, origin:'https://desk.example', search, hash:''};
+    const location = {pathname, origin:'https://desk.example', hash};
     const history = {
-        pushState(/** @type {any} */ _state,/** @type {any} */ _title,/** @type {string} */ path) {if (failures.push) throw Error('push failed'); writes.push(['push', path]); location.pathname = path;},
-        replaceState(/** @type {any} */ _state,/** @type {any} */ _title,/** @type {string} */ path) {if (failures.replace) throw Error('replace failed'); writes.push(['replace', path]); location.pathname = path;},
+        pushState(/** @type {any} */ _state,/** @type {any} */ _title,/** @type {string} */ path) {if (failures.push) throw Error('push failed'); writes.push(['push', path]); location.pathname = path.split('#')[0]; location.hash=path.includes('#')?`#${path.split('#').slice(1).join('#')}`:'';},
+        replaceState(/** @type {any} */ _state,/** @type {any} */ _title,/** @type {string} */ path) {if (failures.replace) throw Error('replace failed'); writes.push(['replace', path]); location.pathname = path.split('#')[0]; location.hash=path.includes('#')?`#${path.split('#').slice(1).join('#')}`:'';},
     };
     return {writes, failures, location, windowObject:{location, history,
         addEventListener:(/** @type {string} */ name,/** @type {any} */ callback) => windowListeners.set(name, callback),
@@ -81,12 +81,12 @@ test('common route changes leave the application document intact', () => {
     router.close();
 });
 
-test('Office URL selection survives standalone SPA route changes and history recovery',async()=>{
+test('Office URL fragment survives standalone SPA route changes and history recovery',async()=>{
     const office='123e4567-e89b-42d3-a456-426614174000';
-    const env=browser('/pde/access',`?office=${office}`),router=createDeskRouter(/** @type {any} */ (env));
+    const env=browser('/pde/access',`#office=${office}`),router=createDeskRouter(/** @type {any} */ (env));
     router.start();
     await router.navigate('/pde/connections');
-    assert.deepEqual(env.writes,[['push',`/pde/connections?office=${office}`]]);
+    assert.deepEqual(env.writes,[['push',`/pde/connections#office=${office}`]]);
     env.location.pathname='/pde/activity';env.windowObject.pop();await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(router.state,{route:'/pde/activity',revision:2});
     router.close();
