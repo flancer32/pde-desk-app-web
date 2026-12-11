@@ -152,10 +152,10 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
 
     /** Mount Desk Web's replaceable Policy editor inside a Resource-owned Settings view.
      * @param {{container:HTMLElement;document:Document;operationNotes?:Record<string,string>;operationLabels?:Record<string,string>;
-     * operationGroups?:Record<string,string>;operationEffects?:Record<string,string>;scopeDescription?:string;
+     * operationGroups?:Record<string,string>;operationEffects?:Record<string,string>;scopeDescription?:string;includeDefaultPolicy?:boolean;
      * effectsDescription?:string;reviewWarning?:string}} input */
     const mountPolicyEditor = ({container, document, operationNotes = {}, operationLabels = {}, operationGroups = {}, operationEffects = {},
-        scopeDescription, effectsDescription, reviewWarning}) => {
+        scopeDescription, effectsDescription, reviewWarning, includeDefaultPolicy=false}) => {
         requireRuntimeOwner();
         const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
             code:operation.code,
@@ -167,14 +167,30 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
         return mountPolicyEditorView({container, document, operations, operationNotes, scopeDescription, effectsDescription, reviewWarning,
             listPolicies:() => {
                 const application = requireRuntimeOwner();
-                const policies = application.desk.listConsumerPolicies();
+                const snapshot=application.desk.snapshot(),policies = application.desk.listConsumerPolicies();
                 if (policies.some((/** @type {any} */ policy) => policy.context.deskId !== application.desk.deskId))
                     throw Error('Desk Core returned a Policy for another Desk');
                 const selection=requireAvailableOfficeContext(application);
-                return selection.scope==='office'?policies.filter((/** @type {any} */ policy)=>policy.context.office===selection.office):policies;
+                const scopedPolicies=selection.scope==='office'?policies.filter((/** @type {any} */ policy)=>policy.context.office===selection.office):policies;
+                const consumers=scopedPolicies.map((/** @type {any} */ policy)=>({...policy,kind:'consumer'}));
+                if(!includeDefaultPolicy)return consumers;
+                const attachments=selection.scope==='office'?snapshot.attachments.filter((/** @type {any} */ item)=>item.office===selection.office):snapshot.attachments;
+                const defaults=attachments.map((/** @type {any} */ attachment)=>{
+                    const officeNames=[...new Set((attachment.officeMetadata??[]).map((/** @type {any} */ metadata)=>metadata.officeCode))];
+                    return {kind:'default',context:{deskId:application.desk.deskId,office:attachment.office},
+                        deskLabel:attachment.label,officeName:officeNames.length===1?officeNames[0]:undefined,
+                        relationshipRevision:attachment.relationshipRevision,policy:[...(attachment.defaultExposition??[])]};
+                });
+                return [...defaults,...consumers];
             },
-            /** @param {{context:any;expected:string[];codes:string[]}} input */
-            savePolicy:async ({context, expected, codes}) => {
+            /** @param {{record?:any;context:any;expected:string[];codes:string[]}} input */
+            savePolicy:async ({record,context, expected, codes}) => {
+                if(record?.kind==='default'){
+                    if(record.context?.deskId!==context?.deskId||record.context?.office!==context?.office)
+                        throw Error('Reviewed Default Policy target changed');
+                    return saveDefaultExposition({office:context.office,expected,codes,
+                        expectedRelationshipRevision:record.relationshipRevision});
+                }
                 return saveLocalPolicy({context, expectedPolicy:expected, operationCodes:codes});
             },
             confirmRemoval:()=>windowObject.confirm('Remove the selected local Consumer relationship from this Desk? Gate may still retain its authority.'),

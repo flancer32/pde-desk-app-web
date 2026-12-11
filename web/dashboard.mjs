@@ -31,8 +31,16 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
                 !Array.isArray(state.consumers))
                 throw Error('Invalid local snapshot');
             const officeContext=resolveOfficeContext({hash:hash(),attachments:state.attachments});
-            if(officeContext.status!=='available')return Object.freeze({status:'unavailable',scope:'office',office:officeContext.office,
-                source:'runtime-owner-local-snapshot',observedAt:now()});
+            const officeOptions=state.attachments.map((/** @type {any} */ item)=>{
+                const officeNames=(item.officeMetadata??[]).map((/** @type {any} */ metadata)=>({gate:metadata.gate,account:metadata.account,
+                    officeName:metadata.officeCode,source:metadata.source,observedAt:metadata.observedAt}));
+                const distinctNames=[...new Set(officeNames.map((/** @type {any} */ metadata)=>metadata.officeName))];
+                return {office:item.office,desk:item.desk,deskLabel:item.label,officeCode:item.office,
+                    officeName:distinctNames.length===1?distinctNames[0]:undefined,officeNames,
+                    relationshipRevision:item.relationshipRevision};
+            });
+            if(officeContext.status!=='available')return freezeTree({status:'unavailable',scope:'office',office:officeContext.office,
+                officeOptions,source:'runtime-owner-local-snapshot',observedAt:now()});
             const attachments=officeContext.scope==='office'?
                 state.attachments.filter((/** @type {any} */ item)=>item.office===officeContext.office):state.attachments;
             const scopedConsumers=officeContext.scope==='office'?
@@ -49,6 +57,7 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
             return freezeTree({
                 status:'available', scope:officeContext.scope, office:officeContext.office,
                 source:'runtime-owner-local-snapshot', observedAt:now(),
+                officeOptions,
                 installation:{id:application.desk.deskId, publicKey:publicKey(application.desk.publicJwk)},
                 attachments:attachments.map((/** @type {any} */ item) => ({
                     office:item.office, desk:item.desk, label:item.label, origin:item.origin ?? null,

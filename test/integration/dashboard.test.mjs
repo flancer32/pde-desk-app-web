@@ -32,6 +32,22 @@ test('unknown, malformed and duplicate Office selectors expose no unscoped relat
         const snapshot=reader(hash)();
         assert.equal(snapshot.status,'unavailable');
         assert.deepEqual(snapshot.attachments,undefined);
+        assert.equal(snapshot.officeOptions.length,2,'recovery choices remain available without exposing scoped policies');
     }
+});
+
+test('Office options preserve exact metadata candidates and do not infer names from the Desk label',()=>{
+    const snapshot=createDashboardReader({resolveOfficeContext,getLifecycle:()=>({status:'available'}),hash:()=>`#office=${officeA}`,
+        getApplication:()=>({desk:{deskId:'desk',publicJwk:null,snapshot:()=>({attachments:[{office:officeA,desk:'echo',label:'Echo',relationshipRevision:1,
+            officeMetadata:[{gate:'g1',account:'a1',office:'o',officeCode:'Work',source:'office-channel',observedAt:2},
+                {gate:'g2',account:'a2',office:'o',officeCode:'Work',source:'office-channel',observedAt:3}]},
+            {office:officeB,desk:'telegram',label:'Telegram',relationshipRevision:2}],gates:[],gateOrigins:[],consumers:[]})}}),getAdapters:()=>[]})();
+    assert.deepEqual(snapshot.officeOptions[0].officeNames,[
+        {gate:'g1',account:'a1',officeName:'Work',source:'office-channel',observedAt:2},
+        {gate:'g2',account:'a2',officeName:'Work',source:'office-channel',observedAt:3},
+    ]);
+    assert.equal(snapshot.officeOptions[0].officeName,'Work');
+    assert.equal(snapshot.officeOptions[0].deskLabel,'Echo');
+    assert.equal(snapshot.officeOptions[1].officeName,undefined);
 });
 

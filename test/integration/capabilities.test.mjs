@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createContainer} from '../Runtime.mjs';
+import {createDeskCapabilities} from '../../web/capabilities.mjs';
 const deskComponents=await createContainer().get('Pde_Desk_Web_Browser_deskComponents__createDeskComponents$');
 
 /** @param {{embedded?:boolean;attached?:boolean;selectedOffice?:string|null}} [options] @returns {any} */
@@ -105,6 +106,31 @@ test('diagnostic capability is standalone-only and turns a failed read into unav
     assert.throws(()=>embedded.capabilities.mountDiagnostics(/** @type {any} */ ({container,document:{}})),/Open this Desk directly/);
     setLifecycle({status:'unavailable'});
     await assert.rejects(capabilities.readLocalDiagnostics(),/Runtime Owner is unavailable/);
+});
+
+test('shared editor exposes local Default targets and saves through the Runtime Owner',async()=>{
+    const office='11111111-1111-4111-8111-111111111111',/** @type {any[]} */ records=[];
+    const attachment={office,desk:'echo',label:'Echo',relationshipRevision:7,defaultExposition:['call'],officeMetadata:[
+        {gate:'gate-id',account:'account-id',office,officeCode:'Work',source:'office-channel',observedAt:10}]};
+    const desk={deskId:'desk-id',snapshot:()=>({attachments:[attachment]}),listConsumerPolicies:()=>[
+        {context:{deskId:'desk-id',gate:'gate-id',account:'account-id',consumer:'consumer-id',office,desk:'echo'},
+            deskLabel:'Echo',officeName:'Work',consumerName:'Person',policy:['call']}],
+        updateConsumerPolicy:async()=>{},
+        /** @param {string} office @param {string[]} codes @param {string[]} expected @param {number} revision */
+        setDefaultExposition:async(office,codes,expected,revision)=>records.push([office,codes,expected,revision])};
+    const application={desk};let mounted=null;
+    const windowObject=/** @type {any} */ ({location:{hash:`#office=${office}`},confirm:()=>true});windowObject.parent=windowObject;
+    const capabilities=createDeskCapabilities({createDashboardReader:()=>()=>({status:'available'}),getAdminAvailability:()=>({}),
+        mountPolicyEditorView:(/** @type {any} */ input)=>(mounted=input),mountDeskDiagnostics:()=>({}),
+        resolveOfficeContext:(/** @type {any} */ {attachments})=>({status:'available',scope:'office',office,attachment:attachments[0]}),
+        getLifecycle:()=>({status:'available'}),getApplication:()=>application,getAdapters:()=>[],windowObject});
+    capabilities.mountPolicyEditor({container:/** @type {any} */ ({}),document:/** @type {any} */ ({}),includeDefaultPolicy:true});
+    const editorOptions=/** @type {any} */ (mounted),policies=editorOptions.listPolicies();
+    assert.deepEqual(policies.map((/** @type {any} */ item)=>item.kind),['default','consumer']);
+    assert.deepEqual(policies[0],{kind:'default',context:{deskId:'desk-id',office},deskLabel:'Echo',officeName:'Work',
+        relationshipRevision:7,policy:['call']});
+    await editorOptions.savePolicy({record:policies[0],context:policies[0].context,expected:['call'],codes:[]});
+    assert.deepEqual(records,[[office,[],['call'],7]]);
 });
 
 test('Desk Runtime Owner can revoke a saved Office attachment with explicit confirmation', async() => {
