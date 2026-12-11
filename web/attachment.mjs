@@ -46,11 +46,12 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
         const policies=desk.listConsumerPolicies().filter((/** @type {any} */ item)=>item.context?.deskId===deskId&&
             item.context?.office===office&&item.context?.desk===deskRoute);
         const scopes=new Map();
-        if(binding.gate&&binding.account)scopes.set(JSON.stringify([binding.gate,binding.account]),{gate:binding.gate,account:binding.account});
-        for(const item of policies)scopes.set(JSON.stringify([item.context.gate,item.context.account]),{gate:item.context.gate,account:item.context.account});
-        if(!scopes.size){
+        if(binding.gate&&binding.account){
+            scopes.set(JSON.stringify([binding.gate,binding.account]),{gate:binding.gate,account:binding.account});
+        }else{
             const attachment=desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===office&&item.desk===deskRoute);
-            for(const item of attachment?.officeMetadata??[])scopes.set(JSON.stringify([item.gate,item.account]),{gate:item.gate,account:item.account});
+            for(const item of attachment?.officeMetadata??[])if(typeof item.gate==='string'&&typeof item.account==='string')
+                scopes.set(JSON.stringify([item.gate,item.account]),{gate:item.gate,account:item.account});
         }
         binding.metadataRequests??=new Map();
         for(const scope of scopes.values()){

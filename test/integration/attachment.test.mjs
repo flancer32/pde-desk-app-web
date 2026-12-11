@@ -223,8 +223,10 @@ test('active Office channel returns metadata only for known exact Consumer relat
         deskId=subject.event.data.deskId,desk=subject.event.data.desk;
     subject.event.data={...subject.event.data,gate,account};
     metadataPolicies.push({context:{deskId:subject.desk.deskId,gate,account,consumer,office,desk}});
+    metadataPolicies.push({context:{deskId:subject.desk.deskId,gate:'other-gate',account:'other-account',consumer:crypto.randomUUID(),office,desk}});
     await approveF7Challenge(subject,officeIdentity,gateIdentity,{account});
-    const request=subject.sent.find(value=>value.type==='pde.relationship.metadata.request');
+    const requests=subject.sent.filter(value=>value.type==='pde.relationship.metadata.request'),request=requests[0];
+    assert.equal(requests.length,1,'an online binding requests metadata only for its authenticated Gate Account');
     assert.ok(request);assert.deepEqual(request.consumers,[consumer]);
     subject.port.onmessage({data:{type:'pde.relationship.metadata',v:1,requestId:request.requestId,gate,account,office,desk,deskId,
         officeCode:'work',officeObservedAt:50,consumers:[{consumer,name:'Named Consumer',observedAt:51}]},ports:[]});
