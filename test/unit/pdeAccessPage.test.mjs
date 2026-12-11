@@ -8,8 +8,7 @@ class Element {
     /** @type {Record<string,string>} */ attributes={};
     /** @type {Record<string,(...args:any[])=>any>} */ listeners={};
     /** @type {any} */ textContent='';
-    /** @type {any} */ value;
-    /** @type {any} */ checked;
+    /** @type {any} */ value='';
     /** @type {boolean} */ disabled=false;
     /** @param {string} tag */
     constructor(tag) {this.tag=tag;}
@@ -33,31 +32,35 @@ class Element {
     walk(){return [this,...this.children.filter(child=>child instanceof Element).flatMap(child=>child.walk())];}
 }
 
-test('Default Exposition can be saved repeatedly without mutating the frozen Runtime snapshot',async()=>{
-    /** @type {any[]} */ const calls=[];
-    const attachment=Object.freeze({office:'office-1',label:'Office',relationshipRevision:12,
-        defaultExposition:Object.freeze(['read'])});
-    const state=Object.freeze({status:'available',operations:Object.freeze([
-        Object.freeze({code:'read',description:'Read data'}),Object.freeze({code:'write',description:'Change data'}),
-    ]),attachments:Object.freeze([attachment])});
+test('Access selects one known Office before mounting the shared editor',async()=>{
+    const offices=[{office:'office-1',officeName:'North Office'},{office:'office-2',officeName:'South Office'}];
+    const location={hash:'',pathname:'/pde/access',search:''};
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),
+        createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text}),
+        defaultView:{location,history:{replaceState:(_state, _title, url)=>{location.hash=new URL(url,'https://desk.test').hash;}}}});
     const section=new Element('section');
-    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text})});
-    const capabilities={readLocalInstallation:async()=>state,mountPolicyEditor:()=>({refresh:async()=>{}}),
-        saveDefaultExposition:async(/** @type {any} */ request)=>{calls.push(request);return {status:'saved'};}};
-    const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{operations:state.operations}});
+    let editorOptions=null;
+    let editorRefreshOptions=null;
+    const state=()=>({status:'available',scope:location.hash?'office':'standalone',office:location.hash?'office-1':null,
+        attachments:location.hash?[offices[0]]:offices,officeOptions:offices});
+    const capabilities={readLocalInstallation:async()=>state(),mountPolicyEditor:(options)=>{
+        editorOptions=options;
+        return {refresh:async(refreshOptions)=>{editorRefreshOptions=refreshOptions;},prepareTargetChange:()=>true};
+    }};
+    const page=mountPdeAccessPage({document,section,capabilities,resource:{}});
     await page.refresh();
-    const inputs=section.findAll('input'),save=section.findAll('button')[0];
-    const result=section.findAll('p').filter(item=>item.getAttribute('data-pde-status')!==null).at(-1);
-    assert.ok(result);
+    const officeSelect=section.findAll('select')[0];
+    assert.ok(officeSelect);
+    assert.deepEqual(officeSelect.children.slice(1).map(item=>item.textContent),['North Office','South Office']);
+    assert.equal(editorOptions,null);
 
-    inputs[0].checked=false;inputs[1].checked=true;
-    await save.listeners.click();
-    assert.equal(result.textContent,'Default Exposition saved.');
-    assert.deepEqual(calls[0],{office:'office-1',expected:['read'],codes:['write'],expectedRelationshipRevision:12});
+    officeSelect.value='office-1';
+    await officeSelect.listeners.change();
+    assert.equal(location.hash,'#office=office-1');
+    assert.equal(editorOptions.includeDefaultPolicy,true);
 
-    inputs[0].checked=true;inputs[1].checked=false;
-    await save.listeners.click();
-    assert.equal(result.textContent,'Default Exposition saved.');
-    assert.deepEqual(calls[1],{office:'office-1',expected:['write'],codes:['read'],expectedRelationshipRevision:12});
-    assert.deepEqual(attachment.defaultExposition,['read']);
+    officeSelect.value='office-2';
+    await officeSelect.listeners.change();
+    assert.equal(location.hash,'#office=office-2');
+    assert.equal(editorRefreshOptions.resetSelection,true);
 });

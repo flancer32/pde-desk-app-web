@@ -31,6 +31,7 @@ class Element {
 
 const document = {
     /** @type {Element|null} */ activeElement:null,
+    defaultView:{confirm:()=>true},
     /** @param {string} tag */
     createElement:tag => new Element(tag),
     /** @param {string} text */
@@ -86,7 +87,8 @@ test('Policy editor defaults to saved codes and saves Select all only for the se
     assert.ok(form);
     buttons.find(item => item.textContent === 'Review changes')?.dispatch('click');
     await buttons.find(item => item.textContent === 'Save changes')?.dispatch('click');
-    assert.deepEqual(calls, [{context:consumers[0].context, expected:['read'], codes:['read','send']}]);
+    assert.deepEqual(calls.map(({context,expected,codes})=>({context,expected,codes})), [{context:consumers[0].context, expected:['read'], codes:['read','send']}]);
+    assert.deepEqual(calls[0].record.context,consumers[0].context);
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /saved by the Desk Runtime Owner/);
 });
 
@@ -100,10 +102,11 @@ test('Policy choices and saved Operations use readable labels with technical ide
     const select = tree.find(item => item.tag === 'select');
     assert.ok(select);
     assert.deepEqual(select.children.map(option => option.textContent), [
-        'Consumer relationship 1 · Office A', 'Consumer relationship 2 · Office B',
+        'Consumer name pending metadata · 1 · Office name pending metadata · 1',
+        'Consumer name pending metadata · 2 · Office name pending metadata · 2',
     ]);
     const provenance = tree.find(item => item.tag === 'dl');
-    assert.match(provenance ? text(provenance) : '', /Consumer relationship 1.*Office A/);
+    assert.match(provenance ? text(provenance) : '', /Consumer name pending metadata.*Office name pending metadata/);
     for (const identifier of ['gate-a', 'account-a', 'access-a', 'office-a', 'desk']) {
         assert.ok(!select.children.some(option => option.textContent.includes(identifier)));
         assert.ok(!provenance || !text(provenance).includes(identifier));
@@ -122,7 +125,7 @@ test('Policy choices and saved Operations use readable labels with technical ide
     assert.match(text(technical), /access-a/);
     assert.match(text(technical), /office-a/);
     assert.match(text(technical), /desk/);
-    assert.match(text(technical), /read: Read a record\./);
+    assert.match(text(technical), /Read: Read a record\./);
 });
 
 test('Operation selection preserves focused checkbox nodes and keyboard editing continuity', async() => {
@@ -373,4 +376,46 @@ test('compact Policy editor renders one editable row per operation with changed-
     assert.match(text(container), /Allow.*Send text/);
     assert.match(text(container), /Allow.*Send text.*sends a message/);
     assert.match(text(container), /Review these Resource changes before saving\./);
+});
+
+test('Default policy uses the same reviewed editor and leaves unknown operations out of Read only',async()=>{
+    const calls=[];
+    const record={kind:'default',context:{deskId:'desk-id',office:'office-a'},relationshipRevision:12,
+        officeName:'Office A',policy:['unknown','read']};
+    const container=new Element('main');
+    const editor=mountPolicyEditor({container,document,operations:[
+        {code:'read',label:'Read records',description:'Read a record.',group:'read'},
+        {code:'write',label:'Write records',description:'Write a record.',group:'write'},
+    ],listPolicies:()=>[record],savePolicy:async input=>{calls.push(input);return {status:'saved',operationCodes:[...input.codes]};}});
+    await editor.ready;
+    assert.match(text(container),/Default policy/);
+    assert.equal(descendants(container).find(item=>item.tag==='button'&&item.textContent==='Remove local Consumer relationship')?.disabled,true);
+    descendants(container).find(item=>item.tag==='button'&&item.textContent==='Read only')?.dispatch('click');
+    const checks=descendants(container).filter(item=>item.tag==='input');
+    assert.deepEqual(checks.map(item=>[item.value,item.checked]),[['read',true],['write',false]]);
+    descendants(container).find(item=>item.tag==='button'&&item.textContent==='Review changes')?.dispatch('click');
+    const saveButton=descendants(container).find(item=>item.tag==='button'&&item.textContent==='Save changes');
+    assert.equal(saveButton?.disabled,false);
+    await saveButton?.dispatch('click');
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].record.kind,'default');
+    assert.deepEqual(calls[0].expected,['read','unknown']);
+    assert.deepEqual(calls[0].codes,['read']);
+});
+
+test('identically named Consumers in one Office receive a neutral selector disambiguator',async()=>{
+    const records=[
+        {...consumers[0],consumerName:'Shared name',officeName:'Office A'},
+        {...consumers[0],context:{...consumers[0].context,gate:'gate-b',account:'account-b',consumer:'access-b'},consumerName:'Shared name',officeName:'Office A'},
+    ];
+    const container=new Element('main');
+    const editor=mountPolicyEditor({container,document,operations,listPolicies:()=>records,
+        savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+    await editor.ready;
+    const options=descendants(container).find(item=>item.tag==='select')?.children??[];
+    assert.deepEqual(options.map(option=>option.textContent),[
+        'Shared name · Consumer relationship 1 · Office A',
+        'Shared name · Consumer relationship 2 · Office A',
+    ]);
+    for(const option of options)assert.doesNotMatch(option.textContent,/gate-a|account-a|access-a|gate-b|account-b|access-b/);
 });
