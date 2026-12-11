@@ -37,6 +37,38 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
         const bytes=crypto.getRandomValues(new Uint8Array(32));
         return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
     };
+    /** Request descriptive data only for exact Consumer relationships already stored by Desk Core.
+     * @param {any} binding
+     */
+    const requestRelationshipMetadata=binding=>{
+        if(typeof desk.listConsumerPolicies!=='function'||typeof desk.updateRelationshipMetadata!=='function')return;
+        const {delivery,deskId}=binding,{office,desk:deskRoute}=delivery;
+        const policies=desk.listConsumerPolicies().filter((/** @type {any} */ item)=>item.context?.deskId===deskId&&
+            item.context?.gate===binding.gate&&item.context?.account===binding.account&&item.context?.office===office&&item.context?.desk===deskRoute);
+        const consumers=[...new Set(policies.map((/** @type {any} */ item)=>item.context.consumer))];
+        const requestId=crypto.randomUUID();
+        binding.metadataRequest={requestId,gate:binding.gate,account:binding.account,consumers:new Set(consumers)};
+        binding.port.postMessage({type:'pde.relationship.metadata.request',v:1,requestId,gate:binding.gate,
+            account:binding.account,office,desk:deskRoute,deskId,consumers});
+    };
+    /** Apply one reply only while its exact channel generation is still active.
+     * @param {any} binding @param {any} value
+     */
+    const applyRelationshipMetadata=async(binding,value)=>{
+        const pending=binding.metadataRequest,delivery=binding.delivery,{office,desk:deskRoute}=delivery;
+        if(!pending||bindings.get(office)!==binding||value?.type!=='pde.relationship.metadata'||value.v!==1||
+            value.requestId!==pending.requestId||value.gate!==pending.gate||value.account!==pending.account||value.office!==office||
+            value.desk!==deskRoute||value.deskId!==binding.deskId||typeof value.officeCode!=='string'||!/^[a-z][a-z0-9_]{0,31}$/.test(value.officeCode)||
+            !Number.isSafeInteger(value.officeObservedAt)||value.officeObservedAt<0||!Array.isArray(value.consumers))return;
+        if(Object.keys(value).sort().join(',')!=='account,consumers,desk,deskId,gate,office,officeCode,officeObservedAt,requestId,type,v'||
+            value.consumers.some((/** @type {any} */ item)=>!item||Object.keys(item).sort().join(',')!=='consumer,name,observedAt'||!pending.consumers.has(item.consumer)||
+            item.name!==null&&typeof item.name!=='string'||!Number.isSafeInteger(item.observedAt)||item.observedAt<0)||
+            new Set(value.consumers.map((/** @type {any} */ item)=>item.consumer)).size!==value.consumers.length)return;
+        binding.metadataRequest=null;
+        await desk.updateRelationshipMetadata({delivery,gate:pending.gate,account:pending.account,office,desk:deskRoute,deskId:binding.deskId,
+            officeCode:value.officeCode,officeObservedAt:value.officeObservedAt,
+            consumers:value.consumers.map((/** @type {any} */ item)=>({consumer:item.consumer,name:item.name,observedAt:item.observedAt}))});
+    };
     /** @param {ArrayBuffer | Uint8Array} bytes */ const encodeSignature = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
     /** @param {any} value */ const decodeSignature = value => {
         if (typeof value!=='string'||!/^[A-Za-z0-9_-]{86}$/.test(value)) throw Error('Attachment signature invalid');
@@ -224,7 +256,8 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
         await desk.activateCommunication(delivery,{expectedRelationshipRevision:revision,
             validateCurrent:()=>currentAttempt()&&gateIsTrusted(desk.snapshot()),publish(){
                 if(!currentAttempt()||!gateIsTrusted(desk.snapshot()))throw Error('Attachment attempt or Gate trust changed before activation');
-                binding={port,delivery,deskId:m.deskId,origin:event.origin,generation:++generation,clientId:event.runtimeClientId??null};
+                binding={port,delivery,deskId:m.deskId,origin:event.origin,generation:++generation,clientId:event.runtimeClientId??null,
+                    gate:candidate.gateId,account:m.account};
                 bindings.set(m.office,binding);
                 try {
                     onBindingOpen({delivery,clientId:binding.clientId});
@@ -241,13 +274,19 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
             onBindingClose({delivery:previous.delivery,clientId:previous.clientId});notifyOfficeOfClosedChannel(previous);previous.port.close();}
         port.onmessage=async (/** @type {MessageEvent} */ received)=>{
             const value=received.data;
-            if (closed || bindings.get(m.office)!==binding || typeof value?.id!=='string' || typeof value.content!=='string') return;
+            if(closed||bindings.get(m.office)!==binding)return;
+            if(value?.type==='pde.relationship.metadata'){
+                try{await applyRelationshipMetadata(binding,value);}catch{}
+                return;
+            }
+            if(typeof value?.id!=='string'||typeof value.content!=='string')return;
             try {const content=await desk.receive(value.content,delivery);if(content!==undefined&&bindings.get(m.office)===binding)port.postMessage({id:value.id,content});}
             catch (error) {if(bindings.get(m.office)===binding){
                 log.error('Gate request was rejected by Desk.',{stage:'desk.receive',office:m.office,desk:m.desk,type:'invalid',outcome:'rejected',errorName:error instanceof Error?error.name:'Error'});
                 port.postMessage({id:value.id,error:'Desk request could not be completed'});
             }}
         };
+        try{requestRelationshipMetadata(binding);}catch{}
     };
     /** Accept only an existing owner-local attachment; this path never reads or writes Gate trust.
      * @param {MessageEvent} event @param {any} m

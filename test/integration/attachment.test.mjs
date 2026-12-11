@@ -17,7 +17,8 @@ const wire = createWire({crypto:globalThis.crypto});
 function setup(options) {
     const {identity, officePublicJwk, approve = async () => true, prior = null,logger,clientId = null,wireService=wire,
     cryptoObject=globalThis.crypto,onBindingOpen=()=>{},onBindingClose=()=>{},postMessage,
-    initialGates = [],initialGateOrigins = [],initialGateHistory = [],initialAttachmentHistory=[],historyMode='complete',trustGateHook = null}=options;
+    initialGates = [],initialGateOrigins = [],initialGateHistory = [],initialAttachmentHistory=[],historyMode='complete',trustGateHook = null,
+    metadataEnabled=false,metadataPolicies=[],metadataUpdates=[]}=options;
     const listeners=new Map(),parent = {};
     /** @type {any[]} */ const events=[];
     /** @type {any[]} */ const deliveries=[];
@@ -64,6 +65,8 @@ function setup(options) {
             const result=publish();deliveries.push(delivery);return result;
         },
         /** @param {any} d */ openCommunication(d) {deliveries.push(d);}, closeCommunication(){},
+        ...(metadataEnabled?{listConsumerPolicies:()=>metadataPolicies,
+            async updateRelationshipMetadata(/** @type {any} */ input){metadataUpdates.push(input);}}:{}),
         /** @param {any} compact */ async receive(compact) {received.push(compact); if(compact==='bad') throw Error('invalid'); return 'signed-result';}};
     const bridge=installOfficeBridge({desk,identity,wire:wireService,crypto:cryptoObject,windowObject,trustedOfficeOrigins:['https://office.test'],
         approveAttachment:approve,logger,onBindingOpen,onBindingClose});
@@ -71,7 +74,7 @@ function setup(options) {
     const event={source:parent,origin:'https://office.test',ports:[port],runtimeClientId:clientId,data:{type:'pde.attach',office:officeId,desk:'echo',deskId:'11111111-1111-4111-8111-222222222222',
         label:'Echo',communication:crypto.randomUUID(),nonceOffice:crypto.randomUUID(),publicJwk:officePublicJwk}};
     return {bridge,desk,identity,events,deliveries,sent,received,port,event,trustCalls,attachments,attachmentHistory,gateHistory,gates,gateOrigins,
-        consumers,/** @param {any} value */ receive(value){listeners.get('message')?.(value);},/** @param {number} value */ setAttachmentRevision(value){attachmentRevision=value;if(attachments[0])attachments[0].relationshipRevision=value;},
+        consumers,metadataUpdates,/** @param {any} value */ receive(value){listeners.get('message')?.(value);},/** @param {number} value */ setAttachmentRevision(value){attachmentRevision=value;if(attachments[0])attachments[0].relationshipRevision=value;},
         get portClosed(){return portClosed;}};
 }
 
@@ -81,8 +84,8 @@ function setup(options) {
 /** @param {Subject} subject @param {any} officeIdentity @param {any} gateIdentity @param {any} [options] */
 async function approveF7Challenge(subject, officeIdentity, gateIdentity, options = {}) {
     const {duplicateEvidence=false,evidencePorts=[],proofPorts=[],signingIdentity=officeIdentity,beforeProof=async()=>{},afterProof=async()=>{},
-        editProof=(/** @type {any} */ value)=>value}=options;
-    const account=crypto.randomUUID(),gate=await wire.thumbprint(gateIdentity.publicJwk),officeOrigin=subject.event.origin,event={...subject.event.data,v:2,gate,account};
+        editProof=(/** @type {any} */ value)=>value,account=crypto.randomUUID()}=options;
+    const gate=await wire.thumbprint(gateIdentity.publicJwk),officeOrigin=subject.event.origin,event={...subject.event.data,v:2,gate,account};
     subject.receive({...subject.event,data:event});
     for(let i=0;i<100&&!subject.sent.some(value=>value.type==='pde.attach.pending');i++)await new Promise(resolve=>setTimeout(resolve,2));
     const pending=subject.sent.find(value=>value.type==='pde.attach.pending');assert.ok(pending);
@@ -208,6 +211,25 @@ test('explicit F7 Add reuses a matching active attachment and Gate trust without
     assert.equal(subject.events.length,0,'Desk owner does not rewrite an active relationship');
     assert.equal(subject.trustCalls.length,0,'Desk owner does not rewrite active Gate trust');
     assert.equal(subject.deliveries.length,1,'the authenticated iframe channel is re-established');
+    subject.bridge.close();
+});
+
+test('active Office channel returns metadata only for known exact Consumer relationships',async()=>{
+    const officeIdentity=await wire.createIdentity(),gateIdentity=await wire.createIdentity(),consumer=crypto.randomUUID(),metadataUpdates=[],metadataPolicies=[],
+        subject=setup({identity:await wire.createIdentity(),officePublicJwk:officeIdentity.publicJwk,metadataEnabled:true,metadataPolicies,metadataUpdates}),
+        gate=await wire.thumbprint(gateIdentity.publicJwk),account=crypto.randomUUID(),office=subject.event.data.office,
+        deskId=subject.event.data.deskId,desk=subject.event.data.desk;
+    subject.event.data={...subject.event.data,gate,account};
+    metadataPolicies.push({context:{deskId:subject.desk.deskId,gate,account,consumer,office,desk}});
+    await approveF7Challenge(subject,officeIdentity,gateIdentity,{account});
+    const request=subject.sent.find(value=>value.type==='pde.relationship.metadata.request');
+    assert.ok(request);assert.deepEqual(request.consumers,[consumer]);
+    subject.port.onmessage({data:{type:'pde.relationship.metadata',v:1,requestId:request.requestId,gate,account,office,desk,deskId,
+        officeCode:'work',officeObservedAt:50,consumers:[{consumer,name:'Named Consumer',observedAt:51}]},ports:[]});
+    for(let i=0;i<100&&!metadataUpdates.length;i++)await new Promise(resolve=>setTimeout(resolve,2));
+    assert.equal(metadataUpdates.length,1);
+    assert.deepEqual(metadataUpdates[0],{delivery:subject.deliveries[0],gate,account,office,desk,deskId,
+        officeCode:'work',officeObservedAt:50,consumers:[{consumer,name:'Named Consumer',observedAt:51}]});
     subject.bridge.close();
 });
 
