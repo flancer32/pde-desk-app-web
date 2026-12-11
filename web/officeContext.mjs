@@ -34,6 +34,7 @@ export function createOfficeContextReloadGuard(windowObject=globalThis.window, b
     windowObject.addEventListener('hashchange',reloadIfChanged);
     windowObject.addEventListener('popstate',reloadIfChanged);
     return Object.freeze({
+        /** @param {string} hash */
         setSelectedHash(hash){if(typeof hash!=='string')throw Error('Office selector hash must be a string');selectedHash=hash;},
         close(){if(closed)return;closed=true;
         windowObject.removeEventListener('hashchange',reloadIfChanged);

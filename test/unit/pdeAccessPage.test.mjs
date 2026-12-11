@@ -97,7 +97,7 @@ test('duplicate Office fragments show an unselected recovery prompt even when on
     const location={hash:'#office=office-1&office=unknown',pathname:'/pde/access',search:''};
     const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),
         createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text}),
-        defaultView:{location,history:{replaceState:(_state,_title,/** @type {string} */ url)=>{location.hash=new URL(url,'https://desk.test').hash;}}}});
+        defaultView:{location,history:{replaceState:(/** @type {any} */ _state,/** @type {string} */ _title,/** @type {string} */ url)=>{location.hash=new URL(url,'https://desk.test').hash;}}}});
     const section=new Element('section');
     let mounts=0;
     const capabilities={readLocalInstallation:async()=>location.hash==='#office=office-1'

@@ -4,6 +4,7 @@ import {mountPolicyEditor} from '../../web/policyEditor.mjs';
 
 class Element {
     /** @type {string} */ tag;
+    /** @type {string} */ className='';
     /** @type {Element[]} */ children = [];
     /** @type {Record<string,Function>} */ listeners = {};
     /** @type {Record<string,string>} */ attributes = {};
