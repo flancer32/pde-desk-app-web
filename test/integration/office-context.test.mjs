@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolveOfficeContext} from '../../web/officeContext.mjs';
+import {createOfficeContextReloadGuard,resolveOfficeContext} from '../../web/officeContext.mjs';
 
 const officeA='123e4567-e89b-42d3-a456-426614174000';
 const officeB='123e4567-e89b-42d3-a456-426614174001';
@@ -39,5 +39,18 @@ test('the URL selector never creates a local attachment or authority record',()=
 
 test('query parameters do not select an Office context',()=>{
     assert.deepEqual(resolveOfficeContext({hash:'',attachments}),{status:'available',scope:'standalone',office:null,attachment:null});
+});
+
+test('Office fragment changes reload even when the initial selector is unavailable',()=>{
+    const listeners=new Map();let reloads=0;
+    const windowObject={location:{hash:'#office=123e4567-e89b-42d3-a456-426614174099',reload(){reloads++;}},
+        addEventListener:(name,listener)=>listeners.set(name,listener),removeEventListener:name=>listeners.delete(name)};
+    const guard=createOfficeContextReloadGuard(/** @type {any} */ (windowObject));
+    windowObject.location.hash='';
+    listeners.get('hashchange')?.({});
+    listeners.get('popstate')?.({});
+    assert.equal(reloads,1);
+    guard.close();
+    assert.equal(listeners.size,0);
 });
 

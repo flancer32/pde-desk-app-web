@@ -6,8 +6,7 @@ function browser(pathname = '/',hash='') {
     const windowListeners = new Map(), documentListeners = new Map();
     /** @type {any[]} */ const writes=[];
     const failures = {push:false, replace:false};
-    let reloads=0;
-    const location = {pathname, origin:'https://desk.example', hash,reload(){reloads++;}};
+    const location = {pathname, origin:'https://desk.example', hash};
     const history = {
         pushState(/** @type {any} */ _state,/** @type {any} */ _title,/** @type {string} */ path) {if (failures.push) throw Error('push failed'); writes.push(['push', path]); location.pathname = path.split('#')[0]; location.hash=path.includes('#')?`#${path.split('#').slice(1).join('#')}`:'';},
         replaceState(/** @type {any} */ _state,/** @type {any} */ _title,/** @type {string} */ path) {if (failures.replace) throw Error('replace failed'); writes.push(['replace', path]); location.pathname = path.split('#')[0]; location.hash=path.includes('#')?`#${path.split('#').slice(1).join('#')}`:'';},
@@ -15,9 +14,7 @@ function browser(pathname = '/',hash='') {
     return {writes, failures, location, windowObject:{location, history,
         addEventListener:(/** @type {string} */ name,/** @type {any} */ callback) => windowListeners.set(name, callback),
         removeEventListener:(/** @type {string} */ name) => windowListeners.delete(name),
-        pop() {windowListeners.get('popstate')?.({});},
-        hashchange() {windowListeners.get('hashchange')?.({});}},
-        reloads:()=>reloads,
+        pop() {windowListeners.get('popstate')?.({});}},
         documentObject:{addEventListener:(/** @type {string} */ name,/** @type {any} */ callback) => documentListeners.set(name, callback),
             removeEventListener:(/** @type {string} */ name) => documentListeners.delete(name),
             click(/** @type {any} */ event) {documentListeners.get('click')?.(event);}}};
@@ -41,7 +38,6 @@ test('standard routes share one History state for direct entry and local changes
     assert.deepEqual(router.state, {route:'/pde/installation', revision:3});
     router.close();
 });
-
 test('failed history and rendering transitions preserve the committed route and revision', async () => {
     const env = browser('/pde/access');
     /** @type {any[]} */ const rendered=[];
@@ -92,16 +88,5 @@ test('Office URL fragment survives standalone SPA route changes and history reco
     assert.deepEqual(env.writes,[['push',`/pde/connections#office=${office}`]]);
     env.location.pathname='/pde/activity';env.windowObject.pop();await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(router.state,{route:'/pde/activity',revision:2});
-    router.close();
-});
-
-test('changing Office fragment reloads the document so its scope is revalidated',()=>{
-    const env=browser('/pde/connections','#office=123e4567-e89b-42d3-a456-426614174000');
-    const router=createDeskRouter(/** @type {any} */ (env));
-    router.start();
-    env.location.hash='#office=123e4567-e89b-42d3-a456-426614174099';
-    env.windowObject.hashchange();
-    env.windowObject.hashchange();
-    assert.equal(env.reloads(),1);
     router.close();
 });

@@ -4,6 +4,7 @@ import {createDeskBootstrapResponder} from './bootstrap.mjs';
 import {createReadinessGate} from './readiness.mjs';
 import {validateResourceComposition} from './resource-composition.mjs';
 import {createDocumentLifecycle} from './document-lifecycle.mjs';
+import {createOfficeContextReloadGuard} from './officeContext.mjs';
 import config from './desk-config.mjs';
 const {adapters, defaultExposition} = resourceApplication;
 /** @type {any} */ let boundDiagnosticProvider=null;
@@ -88,6 +89,7 @@ function reportResourceLifecycleFailure(error) {
 
 async function startDesk() {
     const standalone=window.parent===window;
+    if(standalone)lifecycle.track(createOfficeContextReloadGuard(window));
     const container = new Container({namespaces: [
         {prefix:'Pde_Desk_Web_', target:new URL('/pde/desk/src/', import.meta.url).href, defaultExt:'.mjs'},
         {prefix:'Pde_Desk_Web_Browser_', target:new URL('/pde/desk/', import.meta.url).href, defaultExt:'.mjs'},

@@ -12,7 +12,6 @@ export function createDeskRouter({windowObject = window, documentObject = docume
     if (!windowObject?.history || !windowObject?.location || !documentObject?.addEventListener || typeof changed !== 'function')
         throw Error('Invalid Desk router dependencies');
     let route = routeAt(windowObject.location.pathname), revision = 0, started = false, closed = false;
-    let selectedHash=windowObject.location.hash??'';
     const scopedUrl=/** @param {string|null} path */ path=>`${path??'/'}${windowObject.location.hash??''}`;
     const listeners = new Set();
     let queue = Promise.resolve();
@@ -66,12 +65,6 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         return {status:'applied', code:'ok', ...snapshot()};
     };
     const onPopState = () => {void enqueue(() => commit(routeAt(windowObject.location.pathname), 'history', false));};
-    const onHashChange=()=>{
-        const currentHash=windowObject.location.hash??'';
-        if(currentHash===selectedHash)return;
-        selectedHash=currentHash;
-        windowObject.location.reload();
-    };
     const onClick = (/** @type {MouseEvent} */ event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const target = /** @type {HTMLAnchorElement|null} */ (/** @type {Element|null} */ (event.target)?.closest('a[data-desk-route]') ?? null);
@@ -87,7 +80,6 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         if (started) return snapshot();
         started = true;
         windowObject.addEventListener('popstate', onPopState);
-        windowObject.addEventListener('hashchange',onHashChange);
         documentObject.addEventListener('click', onClick);
         publish('initial');
         return snapshot();
@@ -103,7 +95,6 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         subscribe(listener) {if (typeof listener !== 'function') throw Error('Listener must be a function'); listeners.add(listener); return () => listeners.delete(listener);},
         get state() {return snapshot();},
         close() {if (closed) return; closed = true; windowObject.removeEventListener('popstate', onPopState);
-            windowObject.removeEventListener('hashchange',onHashChange);
             documentObject.removeEventListener('click', onClick); listeners.clear();},
     });
 }
