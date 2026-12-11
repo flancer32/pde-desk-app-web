@@ -89,7 +89,8 @@ function reportResourceLifecycleFailure(error) {
 
 async function startDesk() {
     const standalone=window.parent===window;
-    if(standalone)lifecycle.track(createOfficeContextReloadGuard(window));
+    if(standalone)lifecycle.track(createOfficeContextReloadGuard(window,
+        ()=>applicationPresentation?.beforeOfficeContextChange?.()??true));
     const container = new Container({namespaces: [
         {prefix:'Pde_Desk_Web_', target:new URL('/pde/desk/src/', import.meta.url).href, defaultExt:'.mjs'},
         {prefix:'Pde_Desk_Web_Browser_', target:new URL('/pde/desk/', import.meta.url).href, defaultExt:'.mjs'},
@@ -164,14 +165,11 @@ async function startDesk() {
     });
     readiness.runtimeReady();
     const officeContext=deskComponents.resolveOfficeContext({hash:window.location.hash,attachments:application.desk.snapshot().attachments});
-    if(standalone&&officeContext.status!=='available'){
-        window.__pdeDeskFail?.(officeContext.status==='invalid'?'office-context-invalid':'office-context-unavailable');
-        return;
-    }
     try {
         if (lifecycle.retired) return;
         startupStage = 'starting Desk router';
-        router = lifecycle.track(deskComponents.createDeskRouter({changed:(/** @type {{route:string|null}} */ change) => {
+        router = lifecycle.track(deskComponents.createDeskRouter({beforeNavigate:(/** @type {{from:string|null;to:string|null}} */ change)=>
+                applicationPresentation?.beforeNavigate?.(change)??true,changed:(/** @type {{route:string|null}} */ change) => {
                 const {route}=change;
             try {
                 applicationPresentation?.render({route});

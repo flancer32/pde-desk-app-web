@@ -15,7 +15,7 @@ test('shared PDE administration is decomposed by owner responsibility',async()=>
     for(const route of routePaths){assert.ok(template.includes(route));assert.ok(routeSource.includes(route));}
     assert.match(source,/mountPdeAccessPage/);assert.match(source,/mountPdeConnectionsPage/);
     assert.match(source,/mountPdeActivityPage/);assert.match(source,/mountPdeInstallationPage/);
-    assert.match(access,/saveDefaultExposition/);assert.match(access,/mountPolicyEditor/);assert.match(connections,/removeGateTrust/);
+    assert.match(access,/includeDefaultPolicy:true/);assert.match(access,/mountPolicyEditor/);assert.match(connections,/removeGateTrust/);
     assert.match(connections,/removeOfficeAttachment/);assert.match(activity,/mountDiagnostics/);assert.match(installation,/resetDeskInstallation/);
     assert.match(router,/from '\.\.\/src\/Routes\.mjs'/);assert.match(developmentHost,/routes:'Pde_Desk_Web_Routes\$'/);
     assert.match(productionHost,/routes:'Pde_Desk_Web_Routes\$'/);

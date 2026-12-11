@@ -44,7 +44,10 @@ export function mountPdePages({document,container,capabilities,resource,template
         }
         if(typeof route==='string')refreshers.get(route)?.();
     };
-    return Object.freeze({render,ready:Promise.resolve(),refreshAccess:access.refresh,refreshConnections:connections.refresh,
+    /** @param {{from:string|null;to:string|null}} transition */
+    const beforeNavigate=({from,to})=>from!==PDE_ADMIN_ROUTE.access||to===PDE_ADMIN_ROUTE.access||access.prepareTargetChange();
+    return Object.freeze({render,beforeNavigate,beforeOfficeContextChange:access.prepareTargetChange,
+        ready:Promise.resolve(),refreshAccess:access.refresh,refreshConnections:connections.refresh,
         refreshActivity:activity.refresh,refreshInstallation:installation.refresh,refreshPolicies:access.refreshPolicies});
 }
 

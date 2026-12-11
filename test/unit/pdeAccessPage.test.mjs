@@ -37,30 +37,53 @@ test('Access selects one known Office before mounting the shared editor',async()
     const location={hash:'',pathname:'/pde/access',search:''};
     const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),
         createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text}),
-        defaultView:{location,history:{replaceState:(_state, _title, url)=>{location.hash=new URL(url,'https://desk.test').hash;}}}});
+        defaultView:{location,history:{replaceState:(/** @type {any} */ _state,/** @type {string} */ _title,/** @type {string} */ url)=>{location.hash=new URL(url,'https://desk.test').hash;}}}});
     const section=new Element('section');
-    let editorOptions=null;
-    let editorRefreshOptions=null;
+    /** @type {{current:any}} */ const editorOptions={current:null};
+    /** @type {{current:any}} */ const editorRefreshOptions={current:null};
     const state=()=>({status:'available',scope:location.hash?'office':'standalone',office:location.hash?'office-1':null,
         attachments:location.hash?[offices[0]]:offices,officeOptions:offices});
-    const capabilities={readLocalInstallation:async()=>state(),mountPolicyEditor:(options)=>{
-        editorOptions=options;
-        return {refresh:async(refreshOptions)=>{editorRefreshOptions=refreshOptions;},prepareTargetChange:()=>true};
+    const capabilities={readLocalInstallation:async()=>state(),mountPolicyEditor:(/** @type {any} */ options)=>{
+        editorOptions.current=options;
+        return {refresh:async(/** @type {any} */ refreshOptions)=>{editorRefreshOptions.current=refreshOptions;},prepareTargetChange:()=>true};
     }};
-    const page=mountPdeAccessPage({document,section,capabilities,resource:{}});
+    const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{}});
     await page.refresh();
     const officeSelect=section.findAll('select')[0];
     assert.ok(officeSelect);
     assert.deepEqual(officeSelect.children.slice(1).map(item=>item.textContent),['North Office','South Office']);
-    assert.equal(editorOptions,null);
+    assert.equal(editorOptions.current,null);
 
     officeSelect.value='office-1';
     await officeSelect.listeners.change();
     assert.equal(location.hash,'#office=office-1');
-    assert.equal(editorOptions.includeDefaultPolicy,true);
+    assert.equal(/** @type {any} */ (editorOptions.current).includeDefaultPolicy,true);
 
     officeSelect.value='office-2';
     await officeSelect.listeners.change();
     assert.equal(location.hash,'#office=office-2');
-    assert.equal(editorRefreshOptions.resetSelection,true);
+    assert.equal(editorRefreshOptions.current.resetSelection,true);
+});
+
+test('unknown initial Office selection stays blocked until explicit recovery',async()=>{
+    const offices=[{office:'office-1',officeName:'North Office'},{office:'office-2',officeName:'South Office'}];
+    const location={hash:'#office=unknown',pathname:'/pde/access',search:''};
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),
+        createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text}),
+        defaultView:{location,history:{replaceState:(/** @type {any} */ _state,/** @type {string} */ _title,/** @type {string} */ url)=>{location.hash=new URL(url,'https://desk.test').hash;}}}});
+    const section=new Element('section');
+    let mounts=0;
+    const capabilities={readLocalInstallation:async()=>location.hash==='#office=unknown'
+        ? {status:'unavailable',scope:'office',officeOptions:offices}
+        : {status:'available',scope:'office',attachments:[offices[1]],officeOptions:offices},
+    mountPolicyEditor:()=>{mounts++;return {refresh:async()=>{},prepareTargetChange:()=>true};}};
+    const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{}});
+    await page.refresh();
+    assert.equal(mounts,0);
+    assert.match(section.findAll('p')[0]?.textContent??'',/unknown|unavailable/iu);
+    const officeSelect=section.findAll('select')[0];
+    officeSelect.value='office-2';
+    await officeSelect.listeners.change();
+    assert.equal(location.hash,'#office=office-2');
+    assert.equal(mounts,1);
 });

@@ -8,7 +8,7 @@ const routeAt = pathname => DESK_ROUTES.includes(pathname) ? pathname : null;
 // One document-local route state. Commits only touch browser history and subscribers;
 // shared application services remain outside this module and its view lifecycle.
 /** @param {any} options */
-export function createDeskRouter({windowObject = window, documentObject = document, changed = () => {}} = {}) {
+export function createDeskRouter({windowObject = window, documentObject = document, changed = () => {}, beforeNavigate=()=>true} = {}) {
     if (!windowObject?.history || !windowObject?.location || !documentObject?.addEventListener || typeof changed !== 'function')
         throw Error('Invalid Desk router dependencies');
     let route = routeAt(windowObject.location.pathname), revision = 0, started = false, closed = false;
@@ -35,6 +35,10 @@ export function createDeskRouter({windowObject = window, documentObject = docume
         if (next !== null && !DESK_ROUTES.includes(next)) return {status:'rejected', code:'invalid-route', ...snapshot()};
         if (route === next) return {status:'applied', code:'ok', ...snapshot()};
         if (revision >= Number.MAX_SAFE_INTEGER) return {status:'unavailable', code:'not-ready', ...snapshot()};
+        if(beforeNavigate(Object.freeze({from:route,to:next,source}))===false){
+            if(writeHistory===false)try{windowObject.history.replaceState(null,'',scopedUrl(route));}catch{}
+            return {status:'rejected',code:'unsaved-changes',...snapshot()};
+        }
         const before = snapshot(), after = Object.freeze({route:next, revision:revision + 1});
         // Render first so a failed History operation can restore the prior view
         // without having committed a route or emitted a state observation.

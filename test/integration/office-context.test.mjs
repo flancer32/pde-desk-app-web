@@ -44,7 +44,8 @@ test('query parameters do not select an Office context',()=>{
 test('Office fragment changes reload even when the initial selector is unavailable',()=>{
     const listeners=new Map();let reloads=0;
     const windowObject={location:{hash:'#office=123e4567-e89b-42d3-a456-426614174099',reload(){reloads++;}},
-        addEventListener:(name,listener)=>listeners.set(name,listener),removeEventListener:name=>listeners.delete(name)};
+        addEventListener:(/** @type {string} */ name,/** @type {Function} */ listener)=>listeners.set(name,listener),
+        removeEventListener:(/** @type {string} */ name)=>listeners.delete(name)};
     const guard=createOfficeContextReloadGuard(/** @type {any} */ (windowObject));
     windowObject.location.hash='';
     listeners.get('hashchange')?.({});
@@ -52,5 +53,19 @@ test('Office fragment changes reload even when the initial selector is unavailab
     assert.equal(reloads,1);
     guard.close();
     assert.equal(listeners.size,0);
+});
+
+test('Office fragment changes preserve unsaved Access edits when the Person cancels',()=>{
+    const listeners=new Map();let reloads=0;let restored='';
+    const location={hash:'#office='+officeA,pathname:'/pde/access',search:'',reload(){reloads++;}};
+    const windowObject={location,history:{replaceState:(/** @type {any} */ _state,/** @type {string} */ _title,/** @type {string} */ url)=>{restored=url;location.hash=url.split('#')[1]?`#${url.split('#')[1]}`:'';}},
+        addEventListener:(/** @type {string} */ name,/** @type {Function} */ listener)=>listeners.set(name,listener),
+        removeEventListener:(/** @type {string} */ name)=>listeners.delete(name)};
+    const guard=createOfficeContextReloadGuard(/** @type {any} */ (windowObject),()=>false);
+    location.hash='';listeners.get('hashchange')?.({});
+    assert.equal(restored,`/pde/access#office=${officeA}`);
+    assert.equal(location.hash,`#office=${officeA}`);
+    assert.equal(reloads,0);
+    guard.close();
 });
 

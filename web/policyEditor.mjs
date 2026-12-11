@@ -79,7 +79,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
     let stateAvailable = false;
     let saving = false;
     let reviewChanged = false;
-    /** @type {{targetKey:string;context:any;expected:readonly string[];codes:readonly string[]}|null} */ let reviewed = null;
+    /** @type {{targetKey:string;record:any;context:any;expected:readonly string[];codes:readonly string[]}|null} */ let reviewed = null;
     /** @param {any} record */
     const contextKey = record => record.kind==='default' ? JSON.stringify([record.context.deskId,'default',record.context.office]) : JSON.stringify([record.context.deskId, record.context.gate, record.context.account,
         record.context.consumer, record.context.office, record.context.desk]);
@@ -149,7 +149,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
             status.textContent = 'Edits are staged locally and have not been saved.';
             render();
         });
-        label.append(checkbox, document.createTextNode(` ${labelFor(operation)}`));
+        label.append(checkbox, document.createTextNode(` ${labelFor(operation)} — ${operation.description}${operation.effect?` ${operation.effect}`:''}${operationNotes[operation.code]?` ${operationNotes[operation.code]}`:''}`));
         item.append(label);
         (operation.group === 'write' ? writeList : operation.group === 'read' ? readList : otherList).append(item);
         checkboxes.set(operation.code, checkbox);
@@ -267,14 +267,19 @@ export function mountPolicyEditor({container, document, operations, operationNot
         status.textContent = 'Unsaved changes. Saved access remains in effect.';
         render();
     });
-    const addGroup = (group) => {
-        staged=operations.filter(operation=>operation.group===group).reduce((codes,operation)=>codes.includes(operation.code)?codes:[...codes,operation.code],staged).sort();
+    const toggleGroup = (/** @type {string} */ group) => {
+        const groupCodes=operations.filter(operation=>operation.group===group).map(operation=>operation.code);
+        const allSelected=groupCodes.length>0&&groupCodes.every(code=>staged.includes(code));
+        staged=(allSelected?staged.filter(code=>!groupCodes.includes(code)):[...staged,...groupCodes])
+            .filter((code,index,codes)=>codes.indexOf(code)===index).sort();
         invalidateReview();
         status.textContent='Unsaved changes. Saved access remains in effect.';
         render();
     };
-    allowRead.addEventListener('click',()=>addGroup('read'));
-    allowWrite.addEventListener('click',()=>addGroup('write'));
+    allowRead.textContent='Toggle Read';
+    allowWrite.textContent='Toggle Write';
+    allowRead.addEventListener('click',()=>toggleGroup('read'));
+    allowWrite.addEventListener('click',()=>toggleGroup('write'));
     readOnly.addEventListener('click',()=>{
         staged=operations.filter(operation=>operation.group==='read').map(operation=>operation.code).sort();
         invalidateReview();

@@ -5,6 +5,7 @@ export declare function createDeskRouter(options?:Readonly<{
     windowObject?:Window;
     documentObject?:Document;
     changed?:(event:RouteSnapshot & {source:string})=>void;
+    beforeNavigate?:(event:Readonly<{from:DeskRoute|null;to:DeskRoute|null;source:string}>)=>boolean;
 }>):Readonly<{
     start():RouteSnapshot;
     navigate(route:DeskRoute):Promise<Readonly<{status:string; code?:string; route:DeskRoute|null; revision:number}>>;

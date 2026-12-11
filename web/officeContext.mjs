@@ -16,13 +16,18 @@ export function resolveOfficeContext({hash='',attachments=[]}={}) {
 
 /** Reload a standalone Desk when its Office selector changes, including while its error screen is mounted.
  * @param {Window} windowObject
+ * @param {()=>boolean} [beforeChange]
  */
-export function createOfficeContextReloadGuard(windowObject=globalThis.window) {
+export function createOfficeContextReloadGuard(windowObject=globalThis.window, beforeChange=()=>true) {
     if(!windowObject?.location||typeof windowObject.addEventListener!=='function')throw Error('Invalid Desk Office context reload dependencies');
     let selectedHash=windowObject.location.hash??'',closed=false;
     const reloadIfChanged=()=>{
         const currentHash=windowObject.location.hash??'';
         if(closed||currentHash===selectedHash)return;
+        if(beforeChange()===false){
+            windowObject.history.replaceState(null,'',`${windowObject.location.pathname}${windowObject.location.search}${selectedHash}`);
+            return;
+        }
         selectedHash=currentHash;
         windowObject.location.reload();
     };

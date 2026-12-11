@@ -379,11 +379,11 @@ test('compact Policy editor renders one editable row per operation with changed-
 });
 
 test('Default policy uses the same reviewed editor and leaves unknown operations out of Read only',async()=>{
-    const calls=[];
+    /** @type {any[]} */ const calls=[];
     const record={kind:'default',context:{deskId:'desk-id',office:'office-a'},relationshipRevision:12,
         officeName:'Office A',policy:['unknown','read']};
     const container=new Element('main');
-    const editor=mountPolicyEditor({container,document,operations:[
+    const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),operations:[
         {code:'read',label:'Read records',description:'Read a record.',group:'read'},
         {code:'write',label:'Write records',description:'Write a record.',group:'write'},
     ],listPolicies:()=>[record],savePolicy:async input=>{calls.push(input);return {status:'saved',operationCodes:[...input.codes]};}});
@@ -409,7 +409,7 @@ test('identically named Consumers in one Office receive a neutral selector disam
         {...consumers[0],context:{...consumers[0].context,gate:'gate-b',account:'account-b',consumer:'access-b'},consumerName:'Shared name',officeName:'Office A'},
     ];
     const container=new Element('main');
-    const editor=mountPolicyEditor({container,document,operations,listPolicies:()=>records,
+    const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),operations,listPolicies:()=>records,
         savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
     await editor.ready;
     const options=descendants(container).find(item=>item.tag==='select')?.children??[];

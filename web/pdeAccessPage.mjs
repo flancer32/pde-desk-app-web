@@ -3,8 +3,8 @@ import {pageNode,pageStatus} from './pdePageView.mjs';
 /** @param {{document:Document;section:HTMLElement;capabilities:any;resource:any}} options */
 export function mountPdeAccessPage({document,section,capabilities,resource}) {
     const accessStatus=pageStatus(document,section,'Reading the active Desk Runtime…');
-    const officeLabel=pageNode(document,'label','Office');
-    const officeSelect=/** @type {HTMLSelectElement} */ (pageNode(document,'select',undefined,{'aria-label':'Office'}));
+    const officeLabel=pageNode(document,'label','Office',{'class':'pde-access-office'});
+    const officeSelect=/** @type {HTMLSelectElement} */ (pageNode(document,'select',undefined,{'aria-label':'Office','class':'pde-access-office-select'}));
     officeLabel.append(officeSelect);
     const policy=pageNode(document,'div',undefined,{class:'pde-settings-policy'});
     const policyUnavailable=pageNode(document,'p','Choose an Office to view its Policies.');
@@ -14,7 +14,7 @@ export function mountPdeAccessPage({document,section,capabilities,resource}) {
     const location=document.defaultView?.location;
 
     const selectedOffice=()=>new URLSearchParams(location?.hash?.replace(/^#/u,'')??'').get('office')??'';
-    const chooseOffice=(office)=>{
+    const chooseOffice=(/** @type {string} */ office)=>{
         if(policyEditor&&!policyEditor.prepareTargetChange()) {officeSelect.value=selectedOffice();return;}
         const currentHash=location?.hash??'';
         const params=new URLSearchParams(currentHash.startsWith('#')?currentHash.slice(1):currentHash);
@@ -32,16 +32,16 @@ export function mountPdeAccessPage({document,section,capabilities,resource}) {
     const refresh=async({resetSelection=false}={})=>{
         try {
             const state=await capabilities.readLocalInstallation();
-            const options=state?.officeOptions??state?.attachments??[];
+            const options=/** @type {any[]} */ (state?.officeOptions??state?.attachments??[]);
             const current=selectedOffice();
             officeSelect.replaceChildren();
-            const placeholder=pageNode(document,'option','Choose an Office');placeholder.value='';officeSelect.append(placeholder);
+            const placeholder=/** @type {HTMLOptionElement} */ (pageNode(document,'option','Choose an Office'));placeholder.value='';officeSelect.append(placeholder);
             for(const attachment of options){
-                const option=pageNode(document,'option',attachment.officeName||`Office name pending metadata · ${attachment.officeCode||options.indexOf(attachment)+1}`);
+                const option=/** @type {HTMLOptionElement} */ (pageNode(document,'option',attachment.officeName||`Office name pending metadata · ${options.indexOf(attachment)+1}`));
                 option.value=attachment.office;option.selected=attachment.office===current;officeSelect.append(option);
             }
             officeSelect.disabled=options.length===0;
-            const selected=options.find(item=>item.office===current);
+            const selected=options.find((/** @type {any} */ item)=>item.office===current);
             if(state?.status!=='available') {
                 accessStatus.textContent=state?.scope==='office'
                     ? 'The selected Office is unknown or its access state is unavailable. Choose a known Office to continue.'
@@ -67,5 +67,6 @@ export function mountPdeAccessPage({document,section,capabilities,resource}) {
         }
     };
     const refreshPolicies=()=>policyEditor?.refresh({preserveStaged:true});
-    return Object.freeze({refresh,refreshPolicies});
+    const prepareTargetChange=()=>policyEditor?.prepareTargetChange()??true;
+    return Object.freeze({refresh,refreshPolicies,prepareTargetChange});
 }

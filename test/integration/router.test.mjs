@@ -90,3 +90,17 @@ test('Office URL fragment survives standalone SPA route changes and history reco
     assert.deepEqual(router.state,{route:'/pde/activity',revision:2});
     router.close();
 });
+
+test('unsaved Access edits can cancel route navigation before history changes',async()=>{
+    const env=browser('/pde/access');
+    let allow=false;
+    const router=createDeskRouter(/** @type {any} */ ({...env,beforeNavigate:()=>allow}));
+    router.start();
+    assert.deepEqual(await router.navigate('/pde/connections'),
+        {status:'rejected',code:'unsaved-changes',route:'/pde/access',revision:0});
+    assert.deepEqual(env.writes,[]);
+    allow=true;
+    assert.deepEqual(await router.navigate('/pde/connections'),
+        {status:'applied',code:'ok',route:'/pde/connections',revision:1});
+    router.close();
+});
