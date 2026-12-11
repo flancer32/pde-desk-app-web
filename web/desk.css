@@ -30,7 +30,7 @@
 body{position:relative;isolation:isolate;display:flex;flex-direction:column;box-sizing:border-box;min-height:100vh;margin:0;background-color:var(--desk-bg);color:var(--desk-text);font:16px/1.55 system-ui,sans-serif}
 body::before{content:'';position:fixed;z-index:-1;inset:0;pointer-events:none;background:var(--desk-background-image) center/cover no-repeat}
 .desk-loading [role="alert"]{color:var(--desk-danger)}
-.desk-public,.pde-pages,#resource-app,#desk-loading,.desk-loading,#desk-owner-view{box-sizing:border-box;width:calc(100% - 2 * clamp(.75rem,2.2vw,2rem));max-width:76rem;margin:clamp(.75rem,2.2vw,2rem) auto;padding:clamp(1rem,3vw,2rem);border:1px solid var(--desk-line);border-radius:.75rem;background:var(--desk-surface)}
+.desk-public,.pde-pages,#resource-app,#desk-loading,.desk-loading,#desk-owner-view{box-sizing:border-box;width:calc(100% - 2 * clamp(.75rem,2.2vw,2rem));max-width:76rem;margin:clamp(.75rem,2.2vw,2rem) auto;padding:clamp(1rem,3vw,2rem);border:1px solid var(--desk-line);border-radius:.75rem;background:var(--desk-surface);backdrop-filter:blur(10px)}
 .desk-public h1{margin-top:0;font-size:clamp(2rem,6vw,3.2rem);line-height:1.1}.desk-public h2{margin-top:2rem;font-size:1.25rem}.desk-public p,.desk-public li{max-width:48rem}
 .desk-public a{display:inline-flex;align-items:center;min-height:2.75rem;color:var(--desk-accent);font-weight:650;text-underline-offset:.18em}
 .desk-public :is(a,button,summary):focus-visible{outline:3px solid var(--desk-focus);outline-offset:3px}
