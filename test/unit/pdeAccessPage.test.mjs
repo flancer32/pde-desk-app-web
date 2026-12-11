@@ -41,13 +41,15 @@ test('Access selects one known Office before mounting the shared editor',async()
     const section=new Element('section');
     /** @type {{current:any}} */ const editorOptions={current:null};
     /** @type {{current:any}} */ const editorRefreshOptions={current:null};
+    /** @type {string[]} */ const acceptedHashes=[];
     const state=()=>({status:'available',scope:location.hash?'office':'standalone',office:location.hash?'office-1':null,
         attachments:location.hash?[offices[0]]:offices,officeOptions:offices});
     const capabilities={readLocalInstallation:async()=>state(),mountPolicyEditor:(/** @type {any} */ options)=>{
         editorOptions.current=options;
         return {refresh:async(/** @type {any} */ refreshOptions)=>{editorRefreshOptions.current=refreshOptions;},prepareTargetChange:()=>true};
     }};
-    const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{}});
+    const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{},
+        officeContextSelectionChanged:(/** @type {string} */ hash)=>acceptedHashes.push(hash)});
     await page.refresh();
     const officeSelect=section.findAll('select')[0];
     assert.ok(officeSelect);
@@ -57,11 +59,13 @@ test('Access selects one known Office before mounting the shared editor',async()
     officeSelect.value='office-1';
     await officeSelect.listeners.change();
     assert.equal(location.hash,'#office=office-1');
+    assert.deepEqual(acceptedHashes,['#office=office-1']);
     assert.equal(/** @type {any} */ (editorOptions.current).includeDefaultPolicy,true);
 
     officeSelect.value='office-2';
     await officeSelect.listeners.change();
     assert.equal(location.hash,'#office=office-2');
+    assert.deepEqual(acceptedHashes,['#office=office-1','#office=office-2']);
     assert.equal(editorRefreshOptions.current.resetSelection,true);
 });
 
@@ -85,5 +89,27 @@ test('unknown initial Office selection stays blocked until explicit recovery',as
     officeSelect.value='office-2';
     await officeSelect.listeners.change();
     assert.equal(location.hash,'#office=office-2');
+    assert.equal(mounts,1);
+});
+
+test('duplicate Office fragments show an unselected recovery prompt even when one known Office matches',async()=>{
+    const offices=[{office:'office-1',officeName:'North Office'}];
+    const location={hash:'#office=office-1&office=unknown',pathname:'/pde/access',search:''};
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),
+        createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text}),
+        defaultView:{location,history:{replaceState:(_state,_title,/** @type {string} */ url)=>{location.hash=new URL(url,'https://desk.test').hash;}}}});
+    const section=new Element('section');
+    let mounts=0;
+    const capabilities={readLocalInstallation:async()=>location.hash==='#office=office-1'
+        ? {status:'available',scope:'office',attachments:offices,officeOptions:offices}
+        : {status:'unavailable',scope:'office',officeOptions:offices},
+    mountPolicyEditor:()=>{mounts++;return {refresh:async()=>{},prepareTargetChange:()=>true};}};
+    const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{}});
+    await page.refresh();
+    assert.equal(mounts,0);
+    assert.equal(section.findAll('select')[0]?.children[0]?.textContent,'Choose an Office');
+    section.findAll('select')[0].value='office-1';
+    await section.findAll('select')[0].listeners.change();
+    assert.equal(location.hash,'#office=office-1');
     assert.equal(mounts,1);
 });

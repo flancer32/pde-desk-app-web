@@ -7,7 +7,7 @@ import {mountPdeInstallationPage} from './pdeInstallationPage.mjs';
 
 /** Mount the route shell and delegate page behavior to its owning view. */
 /** @param {Pde_Desk_Web_PagesOptions} options @returns {Pde_Desk_Web_Pages} */
-export function mountPdePages({document,container,capabilities,resource,templateRoot}) {
+export function mountPdePages({document,container,capabilities,resource,templateRoot,officeContextSelectionChanged}) {
     if(!document?.createElement||!container?.replaceChildren||!capabilities||typeof resource?.name!=='string'||!templateRoot)
         throw Error('Invalid common PDE page dependencies');
     for(const name of ['readLocalInstallation','mountPolicyEditor','mountDiagnostics'])
@@ -26,7 +26,7 @@ export function mountPdePages({document,container,capabilities,resource,template
     for(const link of document.querySelectorAll('[data-resource-entry]'))link.setAttribute('href',resource.entrypoint||'/');
     document.body?.setAttribute('data-desk-context','pde');container.replaceChildren(root);
 
-    const access=mountPdeAccessPage({document,section:view(PDE_ADMIN_ROUTE.access),capabilities,resource});
+    const access=mountPdeAccessPage({document,section:view(PDE_ADMIN_ROUTE.access),capabilities,resource,officeContextSelectionChanged});
     const connections=mountPdeConnectionsPage({document,section:view(PDE_ADMIN_ROUTE.connections),capabilities});
     const activity=mountPdeActivityPage({document,section:view(PDE_ADMIN_ROUTE.activity),capabilities});
     const installation=mountPdeInstallationPage({document,section:view(PDE_ADMIN_ROUTE.installation),capabilities});

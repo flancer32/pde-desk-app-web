@@ -240,6 +240,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
             selected = records.find(record => contextKey(record) === previousKey) ?? (previousKey ? null : selectFirst ? records[0] : null);
             staged = selected ? keepDraft && contextKey(selected) === previousKey ? previousDraft : [...selected.policy] : previousDraft;
             if (reviewed && (!selected || contextKey(selected) !== reviewed.targetKey ||
+                selected.relationshipRevision!==reviewed.record.relationshipRevision ||
                 !sameCodes(selected.policy, reviewed.expected) || !sameCodes(staged, reviewed.codes))) invalidateReview();
             status.textContent = selected ? 'Current Policy state loaded from the Desk Runtime Owner.'
                 : records.length ? 'The previous Consumer relationship is unavailable. Choose a Consumer to continue.'

@@ -69,3 +69,19 @@ test('Office fragment changes preserve unsaved Access edits when the Person canc
     guard.close();
 });
 
+test('accepted Access selector changes establish the new Office baseline for a later cancelled hash change',()=>{
+    const listeners=new Map();let reloads=0;let restored='';
+    const location={hash:'#office='+officeA,pathname:'/pde/access',search:'',reload(){reloads++;}};
+    const windowObject={location,history:{replaceState:(_state,_title,/** @type {string} */ url)=>{restored=url;location.hash=url.split('#')[1]?`#${url.split('#')[1]}`:'';}},
+        addEventListener:(/** @type {string} */ name,/** @type {Function} */ listener)=>listeners.set(name,listener),
+        removeEventListener:(/** @type {string} */ name)=>listeners.delete(name)};
+    const guard=createOfficeContextReloadGuard(/** @type {any} */ (windowObject),()=>false);
+    location.hash=`#office=${officeB}`;
+    guard.setSelectedHash(location.hash);
+    location.hash=`#office=${officeA}`;listeners.get('hashchange')?.({});
+    assert.equal(restored,`/pde/access#office=${officeB}`);
+    assert.equal(location.hash,`#office=${officeB}`);
+    assert.equal(reloads,0);
+    guard.close();
+});
+

@@ -419,3 +419,25 @@ test('identically named Consumers in one Office receive a neutral selector disam
     ]);
     for(const option of options)assert.doesNotMatch(option.textContent,/gate-a|account-a|access-a|gate-b|account-b|access-b/);
 });
+
+test('a changed attachment revision invalidates Default and Consumer reviews after refresh',async()=>{
+    for(const initial of [
+        {kind:'default',context:{deskId:'desk-id',office:'office-a'},relationshipRevision:1,policy:['read']},
+        {...consumers[0],kind:'consumer',relationshipRevision:1,policy:['read']},
+    ]){
+        let current={...initial};
+        const container=new Element('main');
+        const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),
+            operations:[{code:'read',description:'Read data',group:'read'},{code:'write',description:'Change data',group:'write'}],
+            listPolicies:()=>[current],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+        await editor.ready;
+        const write=descendants(container).find(item=>item.tag==='input'&&item.value==='write');
+        assert.ok(write);write.checked=true;write.dispatch('change');
+        descendants(container).find(item=>item.tag==='button'&&item.textContent==='Review changes')?.dispatch('click');
+        assert.equal(descendants(container).find(item=>item.tag==='section'&&item.className==='pde-policy-review')?.hidden,false);
+        current={...current,relationshipRevision:2};
+        await editor.refresh({preserveStaged:true});
+        assert.equal(descendants(container).find(item=>item.tag==='section'&&item.className==='pde-policy-review')?.hidden,true);
+        assert.equal(descendants(container).find(item=>item.tag==='button'&&item.textContent==='Save changes')?.disabled,true);
+    }
+});

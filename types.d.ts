@@ -111,6 +111,7 @@ declare global {
         capabilities:any;
         resource:Pde_Desk_Web_ResourceIdentity;
         officeContext?:any;
+        officeContextSelectionChanged?:(hash:string)=>void;
         templateRoot?:HTMLElement;
     }
     interface Pde_Desk_Web_MountPdePages {
@@ -119,6 +120,8 @@ declare global {
     interface Pde_Desk_Web_PagesChange {route?:string|null;}
     interface Pde_Desk_Web_Pages {
         render(change?:Pde_Desk_Web_PagesChange):void;
+        beforeNavigate(change:Readonly<{from:string|null;to:string|null}>):boolean;
+        beforeOfficeContextChange():boolean;
         ready:Promise<unknown>;
         refreshAccess:()=>Promise<void>;
         refreshConnections:()=>Promise<void>;

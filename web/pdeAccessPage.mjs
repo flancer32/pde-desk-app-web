@@ -1,7 +1,7 @@
 import {pageNode,pageStatus} from './pdePageView.mjs';
 
 /** @param {{document:Document;section:HTMLElement;capabilities:any;resource:any}} options */
-export function mountPdeAccessPage({document,section,capabilities,resource}) {
+export function mountPdeAccessPage({document,section,capabilities,resource,officeContextSelectionChanged=()=>{}}) {
     const accessStatus=pageStatus(document,section,'Reading the active Desk Runtime…');
     const officeLabel=pageNode(document,'label','Office',{'class':'pde-access-office'});
     const officeSelect=/** @type {HTMLSelectElement} */ (pageNode(document,'select',undefined,{'aria-label':'Office','class':'pde-access-office-select'}));
@@ -13,7 +13,10 @@ export function mountPdeAccessPage({document,section,capabilities,resource}) {
     /** @type {any} */ let policyEditor=null;
     const location=document.defaultView?.location;
 
-    const selectedOffice=()=>new URLSearchParams(location?.hash?.replace(/^#/u,'')??'').get('office')??'';
+    const selectedOffice=()=>{
+        const values=new URLSearchParams(location?.hash?.replace(/^#/u,'')??'').getAll('office');
+        return values.length===1?values[0]:'';
+    };
     const chooseOffice=(/** @type {string} */ office)=>{
         if(policyEditor&&!policyEditor.prepareTargetChange()) {officeSelect.value=selectedOffice();return;}
         const currentHash=location?.hash??'';
@@ -24,6 +27,7 @@ export function mountPdeAccessPage({document,section,capabilities,resource}) {
         const pathname=location?.pathname??'/pde/access';
         const search=location?.search??'';
         document.defaultView?.history?.replaceState?.(null,'',`${pathname}${search}${hash?`#${hash}`:''}`);
+        officeContextSelectionChanged(location?.hash??'');
         if(!hash)officeSelect.value='';
         void refresh({resetSelection:true});
     };

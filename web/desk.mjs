@@ -89,8 +89,12 @@ function reportResourceLifecycleFailure(error) {
 
 async function startDesk() {
     const standalone=window.parent===window;
-    if(standalone)lifecycle.track(createOfficeContextReloadGuard(window,
-        ()=>applicationPresentation?.beforeOfficeContextChange?.()??true));
+    /** @type {any} */ let officeContextReloadGuard=null;
+    if(standalone){
+        officeContextReloadGuard=createOfficeContextReloadGuard(window,
+            ()=>applicationPresentation?.beforeOfficeContextChange?.()??true);
+        lifecycle.track(officeContextReloadGuard);
+    }
     const container = new Container({namespaces: [
         {prefix:'Pde_Desk_Web_', target:new URL('/pde/desk/src/', import.meta.url).href, defaultExt:'.mjs'},
         {prefix:'Pde_Desk_Web_Browser_', target:new URL('/pde/desk/', import.meta.url).href, defaultExt:'.mjs'},
@@ -189,6 +193,7 @@ async function startDesk() {
             resource:{name:resourceApplication.resourceName || 'Resource', version:resourceApplication.resourceVersion,
                 entrypoint:resourceApplication.resourceEntryPoint || '/', operations:adapters.flatMap((/** @type {any} */ adapter)=>adapter.operations),
                 policyPresentation:resourceApplication.policyPresentation},
+            officeContextSelectionChanged:(/** @type {string} */ hash)=>officeContextReloadGuard?.setSelectedHash(hash),
             route:router.state.route,officeContext,templateRoot:templateRoot.cloneNode(true)});
         if (typeof applicationPresentation?.render !== 'function')
             throw Error('Common PDE page mount must return a route renderer');
