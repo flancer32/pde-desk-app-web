@@ -488,7 +488,7 @@ test('local relationship recovery explanation appears in Relationship details',a
         listPolicies:()=>[consumers[0]],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
     await editor.ready;
     const details=descendants(container).find(item=>item.tag==='details'&&item.className==='pde-policy-administration');
-    assert.match(text(details??new Element('#missing-details')),/Removing this local relationship does not change Gate authority or deny Operations.*later valid Gate-admitted request can recreate the local relationship using the current Default Policy/);
+    assert.match(text(details??new Element('#missing-details')),/Removing this local relationship is separate from changing its Policy\. To deny Operations and keep the relationship, use Deny all\. A later valid Gate-admitted request can recreate the local relationship using the current Default Policy/);
 });
 
 test('the Policy editor reports unsaved drafts so the page can guard departure',async()=>{

@@ -70,7 +70,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
     const administration=document.createElement('details'); administration.className='pde-policy-administration';
     const administrationSummary=document.createElement('summary'); administrationSummary.textContent='Relationship details';
     const relationshipRecoveryNote=document.createElement('p');
-    relationshipRecoveryNote.textContent='Removing this local relationship does not change Gate authority or deny Operations. A later valid Gate-admitted request can recreate the local relationship using the current Default Policy.';
+    relationshipRecoveryNote.textContent='Removing this local relationship is separate from changing its Policy. To deny Operations and keep the relationship, use Deny all. A later valid Gate-admitted request can recreate the local relationship using the current Default Policy.';
     administration.append(administrationSummary,relationshipRecoveryNote,remove);
     form.append(consumerLabel, provenance, scope, effects, technicalDetails, readHeading, readList, writeHeading, writeList,
         otherHeading, otherList, buttons, saved, reviewPanel, administration);
