@@ -117,6 +117,16 @@ test('Desk Runtime Owner can revoke a saved Office attachment with explicit conf
     assert.deepEqual(await capabilities.removeOfficeAttachment({office:officeId,relationshipRevision:1}), {status:'cancelled'});
     assert.deepEqual(calls.detachedOffices, [officeId]);
 });
+test('unknown Office fragment fails closed for standalone Gate trust removal and installation reset',async()=>{
+    const office='11111111-1111-4111-8111-111111111111';
+    const {capabilities,calls,windowObject}=fixture({attached:true,selectedOffice:office});
+    windowObject.location.hash='#office=123e4567-e89b-42d3-a456-426614174099';
+    await assert.rejects(capabilities.removeGateTrust({gate:'gate-id'}),/selected Office context is unavailable/);
+    await assert.rejects(capabilities.resetDeskInstallation(),/selected Office context is unavailable/);
+    assert.deepEqual(calls.removedGates,[]);
+    assert.equal(calls.closed,undefined);
+    assert.equal(calls.resetDatabase,undefined);
+});
 test('embedded execution does not expose standalone administration', async() => {
     const {capabilities,calls,policyContext} = fixture({embedded:true});
     const availability = capabilities.getAdminAvailability();

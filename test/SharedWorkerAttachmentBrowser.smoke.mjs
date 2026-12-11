@@ -229,7 +229,7 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
           throw Error('The /echo route did not serve and mount the standalone Resource document: '+JSON.stringify(resourceState));
         const standalone=window.open('about:blank','worker-smoke-standalone');if(!standalone)throw Error('Standalone Desk tab was blocked');
         const standaloneReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Standalone view did not connect to SharedWorker')),10000);window.addEventListener('message',event=>{if(event.source!==standalone||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-ready'){clearTimeout(timer);resolve(event.data.deskId);}if(event.data?.type==='worker-smoke-fail'){clearTimeout(timer);reject(Error('Standalone Desk failed: '+event.data.kind));}});});
-        standalone.location.href='${deskOrigin}/pde/access?worker-smoke=standalone';
+        standalone.location.href='${deskOrigin}/pde/access?worker-smoke=standalone#office='+offices[0].id;
         const standaloneDeskId=await standaloneReady;if(standaloneDeskId!==deskIds[0])throw Error('Standalone Desk reached a different SharedWorker installation');
         const caseStatePromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo Resource state was not rendered')),5000);window.addEventListener('message',event=>{if(event.source!==resourceFrame.contentWindow||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-case-state'){clearTimeout(timer);resolve(event.data);}});});
         resourceFrame.contentWindow.postMessage({type:'worker-smoke-read-case'},'${deskOrigin}');

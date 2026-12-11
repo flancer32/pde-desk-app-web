@@ -34,7 +34,15 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
     const requireStandaloneOwner = () => {
         const application = requireRuntimeOwner();
         if (windowObject.parent !== windowObject) throw Error('Open this Desk directly to administer its local state');
+        requireAvailableOfficeContext(application);
         return application;
+    };
+
+    /** @param {any} application */
+    const requireAvailableOfficeContext = application => {
+        const selection=resolveOfficeContext({hash:windowObject.location?.hash??'',attachments:application.desk.snapshot().attachments});
+        if(selection.status!=='available')throw Error('The selected Office context is unavailable');
+        return selection;
     };
 
     /** Read this standalone Desk SharedWorker's bounded, volatile diagnostic collection. */
@@ -55,8 +63,7 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
 
     /** @param {any} application @param {string} office */
     const requireSelectedOffice= (application,office)=>{
-        const selection=resolveOfficeContext({hash:windowObject.location?.hash??'',attachments:application.desk.snapshot().attachments});
-        if(selection.status!=='available')throw Error('The selected Office context is unavailable');
+        const selection=requireAvailableOfficeContext(application);
         if(selection.scope==='office'&&selection.office!==office)throw Error('The selected Office context does not match this relationship');
     };
 
@@ -163,8 +170,7 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
                 const policies = application.desk.listConsumerPolicies();
                 if (policies.some((/** @type {any} */ policy) => policy.context.deskId !== application.desk.deskId))
                     throw Error('Desk Core returned a Policy for another Desk');
-                const selection=resolveOfficeContext({hash:windowObject.location?.hash??'',attachments:application.desk.snapshot().attachments});
-                if(selection.status!=='available')throw Error('The selected Office context is unavailable');
+                const selection=requireAvailableOfficeContext(application);
                 return selection.scope==='office'?policies.filter((/** @type {any} */ policy)=>policy.context.office===selection.office):policies;
             },
             /** @param {{context:any;expected:string[];codes:string[]}} input */
