@@ -66,9 +66,9 @@ function remoteApplication() {
             if(!Number.isSafeInteger(relationshipRevision)||relationshipRevision<0)throw Error('Office attachment revision is required');
             return runtimeClient.request('removeOfficeAttachment',{office,relationshipRevision,confirmed:true});
         },
-        /** @param {any} context @param {string[]} expected @param {string[]} operationCodes */
-        updateConsumerPolicy(context,expected,operationCodes){return runtimeClient.request('saveLocalPolicy',
-            {context,expectedPolicy:expected,operationCodes});},
+        /** @param {any} context @param {string[]} expected @param {string[]} operationCodes @param {number} expectedRelationshipRevision */
+        updateConsumerPolicy(context,expected,operationCodes,expectedRelationshipRevision){return runtimeClient.request('saveLocalPolicy',
+            {context,expectedPolicy:expected,operationCodes,expectedRelationshipRevision});},
         /** @param {any} context @param {any} [options] */
         removeConsumer(context,options={}){return runtimeClient.request('removeConsumer',{context,...options});},
     };
