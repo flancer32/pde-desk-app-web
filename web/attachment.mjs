@@ -62,6 +62,18 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
                 account:scope.account,office,desk:deskRoute,deskId,consumers});
         }
     };
+    /** Accept the installation scope offered over a verified offline Office channel.
+     * @param {any} binding @param {any} value
+     */
+    const acceptRelationshipMetadataScope=(binding,value)=>{
+        const {delivery,deskId}=binding,{office,desk:deskRoute}=delivery;
+        if(binding.offlineReconnect!==true||bindings.get(office)!==binding||value?.type!=='pde.relationship.metadata.scope'||value.v!==1||
+            !exact(value,'account,desk,deskId,gate,observedAt,office,type,v')||!validToken(value.gate)||!uuid(value.account)||
+            value.office!==office||value.desk!==deskRoute||value.deskId!==deskId||!Number.isSafeInteger(value.observedAt)||value.observedAt<0||
+            binding.gate!==undefined||binding.account!==undefined)return;
+        binding.gate=value.gate;binding.account=value.account;
+        requestRelationshipMetadata(binding);
+    };
     /** Apply one reply only while its exact channel generation is still active.
      * @param {any} binding @param {any} value
      */
@@ -87,6 +99,10 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
         binding.port.onmessage=async (/** @type {MessageEvent} */ received)=>{
             const value=received.data;
             if(closed||bindings.get(binding.delivery.office)!==binding)return;
+            if(value?.type==='pde.relationship.metadata.scope'){
+                try{acceptRelationshipMetadataScope(binding,value);}catch{}
+                return;
+            }
             if(value?.type==='pde.relationship.metadata'){
                 try{await applyRelationshipMetadata(binding,value);}catch{
                     log.warn?.('Office relationship metadata was not applied.',{stage:'relationship-metadata',outcome:'stale'});
@@ -384,7 +400,7 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
             attempt.committing=true;
             await desk.activateCommunication(delivery,{expectedRelationshipRevision:attempt.revision,validateCurrent:currentAttempt,publish(){
                 if(!currentAttempt())throw Error('Offline reconnect attempt expired before activation');
-                const binding={port,delivery,deskId:m.deskId,origin:event.origin,generation:++generation,clientId:attempt.clientId};
+                const binding={port,delivery,deskId:m.deskId,origin:event.origin,generation:++generation,clientId:attempt.clientId,offlineReconnect:true};
                 const previous=bindings.get(m.office);
                 bindings.set(m.office,binding);
                 installActivePortHandler(binding);

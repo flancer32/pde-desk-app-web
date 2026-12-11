@@ -307,7 +307,7 @@ test('offline pde.reconnect v1 challenges only the exact saved Office pin and le
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gateIdentity=await wire.createIdentity(),
         gate=await wire.thumbprint(gateIdentity.publicJwk),account=crypto.randomUUID(),/** @type {any[]} */ metadataUpdates=[],
         prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',origin:'https://office.test',officePublicJwk:office.publicJwk,
-            relationshipRevision:7,officeMetadata:[{gate,account,office:'11111111-1111-4111-8111-111111111111',officeCode:'work',source:'office-channel',observedAt:1}]},
+            relationshipRevision:7},
         subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
             initialAttachmentHistory:[{office:prior.office,desk:'echo',generation:7,state:'active'}],historyMode:'legacy-unknown',
             metadataEnabled:true,metadataUpdates,
@@ -339,6 +339,16 @@ test('offline pde.reconnect v1 challenges only the exact saved Office pin and le
     subject.port.onmessage({data:{type:'pde.reconnect.proof',v:1,...tuple,proof:officeProof}});
     await new Promise(resolve=>setTimeout(resolve,20));
     assert.ok(subject.sent.some(value=>value.type==='pde.reconnect.ready'));
+    assert.equal(subject.sent.some(value=>value.type==='pde.relationship.metadata.request'),false,
+        'a legacy Office relationship without saved metadata does not guess an account scope');
+    subject.port.onmessage({data:{type:'pde.relationship.metadata.scope',v:1,gate,account,office:crypto.randomUUID(),desk:'echo',deskId:subject.desk.deskId,
+        observedAt:Date.now()},ports:[]});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(subject.sent.some(value=>value.type==='pde.relationship.metadata.request'),false,
+        'the Office cannot offer metadata scope for a different Office attachment');
+    subject.port.onmessage({data:{type:'pde.relationship.metadata.scope',v:1,gate,account,office:prior.office,desk:'echo',deskId:subject.desk.deskId,
+        observedAt:Date.now()},ports:[]});
+    await new Promise(resolve=>setImmediate(resolve));
     const metadataRequest=subject.sent.find(value=>value.type==='pde.relationship.metadata.request');
     assert.ok(metadataRequest);assert.equal(metadataRequest.gate,gate);assert.equal(metadataRequest.account,account);
     subject.port.onmessage({data:{type:'pde.relationship.metadata',v:1,requestId:metadataRequest.requestId,gate,account,
