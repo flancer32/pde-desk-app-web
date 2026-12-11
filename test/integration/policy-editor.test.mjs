@@ -125,8 +125,9 @@ test('Policy choices and saved Operations use readable labels with technical ide
     assert.match(text(technical), /account-a/);
     assert.match(text(technical), /access-a/);
     assert.match(text(technical), /office-a/);
+    assert.match(text(technical), /Desk ID.*desk-id/);
     assert.match(text(technical), /desk/);
-    assert.match(text(technical), /Read: Read a record\./);
+    assert.match(text(technical), /read — Read: Read a record\./);
 });
 
 test('Operation selection preserves focused checkbox nodes and keyboard editing continuity', async() => {
@@ -377,6 +378,8 @@ test('compact Policy editor renders one editable row per operation with changed-
     assert.match(text(container), /Allow.*Send text/);
     assert.match(text(container), /Allow.*Send text.*sends a message/);
     assert.match(text(container), /Review these Resource changes before saving\./);
+    const reviewPanel=tree.find(item=>item.className==='pde-policy-review');
+    assert.match(text(reviewPanel??new Element('#missing-review')),/Target: Consumer name pending metadata · 1 · Office name pending metadata · 1/);
 });
 
 test('Default policy uses the same reviewed editor and leaves unknown operations out of Read only',async()=>{
@@ -441,6 +444,51 @@ test('a changed attachment revision invalidates Default and Consumer reviews aft
         assert.equal(descendants(container).find(item=>item.tag==='section'&&item.className==='pde-policy-review')?.hidden,true);
         assert.equal(descendants(container).find(item=>item.tag==='button'&&item.textContent==='Save changes')?.disabled,true);
     }
+});
+
+test('empty Read or Write groups do not expose no-op group toggles',async()=>{
+    for (const operations of /** @type {any[][]} */ ([
+        [{code:'read',description:'Read data',group:'read'}],
+        [{code:'write',description:'Write data',group:'write'}],
+        [{code:'other',description:'Other operation'}],
+    ])) {
+        const container=new Element('main');
+        const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),operations,
+            listPolicies:()=>[{...consumers[0],policy:[]}],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+        await editor.ready;
+        const tree=descendants(container);
+        const readToggle=tree.find(item=>item.tag==='button'&&item.textContent==='Toggle Read');
+        const writeToggle=tree.find(item=>item.tag==='button'&&item.textContent==='Toggle Write');
+        assert.equal(readToggle?.hidden,operations.every(operation=>operation.group!=='read'));
+        assert.equal(writeToggle?.hidden,operations.every(operation=>operation.group!=='write'));
+    }
+});
+
+test('review target identifies the captured Default or Consumer and Office',async()=>{
+    const records=[
+        {...consumers[0],kind:'consumer',consumerName:'Shared name',officeName:'Office A'},
+        {...consumers[0],context:{...consumers[0].context,gate:'gate-b',account:'account-b',consumer:'access-b'},kind:'consumer',consumerName:'Shared name',officeName:'Office A'},
+    ];
+    const container=new Element('main');
+    const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),
+        operations:[{code:'read',description:'Read data',group:'read'},{code:'write',description:'Write data',group:'write'}],
+        listPolicies:()=>records,savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+    await editor.ready;
+    const write=descendants(container).find(item=>item.tag==='input'&&item.value==='write');
+    assert.ok(write);write.checked=true;write.dispatch('change');
+    descendants(container).find(item=>item.tag==='button'&&item.textContent==='Review changes')?.dispatch('click');
+    const target=descendants(container).find(item=>item.className==='pde-policy-review-target');
+    assert.equal(target?.textContent,'Target: Shared name · Consumer relationship 1 · Office A');
+    assert.doesNotMatch(target?.textContent??'',/gate-a|account-a|access-a/);
+});
+
+test('local relationship recovery explanation appears in Relationship details',async()=>{
+    const container=new Element('main');
+    const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),operations,
+        listPolicies:()=>[consumers[0]],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+    await editor.ready;
+    const details=descendants(container).find(item=>item.tag==='details'&&item.className==='pde-policy-administration');
+    assert.match(text(details??new Element('#missing-details')),/Removing this local relationship does not change Gate authority or deny Operations.*later valid Gate-admitted request can recreate the local relationship using the current Default Policy/);
 });
 
 test('the Policy editor reports unsaved drafts so the page can guard departure',async()=>{

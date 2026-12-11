@@ -8,8 +8,7 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
     officeLabel.append(officeSelect);
     const policy=pageNode(document,'div',undefined,{class:'pde-settings-policy'});
     const policyUnavailable=pageNode(document,'p','Choose an Office to view its Policies.');
-    const removalNote=pageNode(document,'p','Removing a local Consumer relationship is separate from denying all Operations. Gate may create it again if the relationship is enrolled later.');
-    section.append(officeLabel,policyUnavailable,policy,removalNote);
+    section.append(officeLabel,policyUnavailable,policy);
     /** @type {any} */ let policyEditor=null;
     const location=document.defaultView?.location;
     const beforeUnload=(/** @type {BeforeUnloadEvent} */ event)=>{

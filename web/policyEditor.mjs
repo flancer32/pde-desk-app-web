@@ -61,13 +61,17 @@ export function mountPolicyEditor({container, document, operations, operationNot
     buttons.append(all, allowRead, allowWrite, readOnly, clear, review);
     const reviewPanel=document.createElement('section'); reviewPanel.className='pde-policy-review'; reviewPanel.hidden=true;
     const reviewHeading=document.createElement('h3'); reviewHeading.textContent='Review changes';
+    const reviewTarget=document.createElement('p'); reviewTarget.className='pde-policy-review-target';
     const reviewList=document.createElement('ul');
     const reviewWarningElement=document.createElement('p'); reviewWarningElement.textContent=reviewWarning;
     const save=document.createElement('button'); save.type='button'; save.textContent='Save changes';
     const cancel=document.createElement('button'); cancel.type='button'; cancel.textContent='Cancel';
-    reviewPanel.append(reviewHeading,reviewList,reviewWarningElement,save,cancel);
+    reviewPanel.append(reviewHeading,reviewTarget,reviewList,reviewWarningElement,save,cancel);
     const administration=document.createElement('details'); administration.className='pde-policy-administration';
-    const administrationSummary=document.createElement('summary'); administrationSummary.textContent='Relationship details'; administration.append(administrationSummary,remove);
+    const administrationSummary=document.createElement('summary'); administrationSummary.textContent='Relationship details';
+    const relationshipRecoveryNote=document.createElement('p');
+    relationshipRecoveryNote.textContent='Removing this local relationship does not change Gate authority or deny Operations. A later valid Gate-admitted request can recreate the local relationship using the current Default Policy.';
+    administration.append(administrationSummary,relationshipRecoveryNote,remove);
     form.append(consumerLabel, provenance, scope, effects, technicalDetails, readHeading, readList, writeHeading, writeList,
         otherHeading, otherList, buttons, saved, reviewPanel, administration);
     root.append(title, status, form);
@@ -182,11 +186,15 @@ export function mountPolicyEditor({container, document, operations, operationNot
         const available = Boolean(selected) && stateAvailable && !saving;
         review.disabled = !available;
         all.disabled = !available;
-        allowRead.disabled = !available;
-        allowWrite.disabled = !available;
+        const hasReadOperations=operations.some(operation=>operation.group==='read');
+        const hasWriteOperations=operations.some(operation=>operation.group==='write');
+        allowRead.hidden=!hasReadOperations;
+        allowWrite.hidden=!hasWriteOperations;
+        allowRead.disabled = !available || !hasReadOperations;
+        allowWrite.disabled = !available || !hasWriteOperations;
         readOnly.disabled = !available;
-        readHeading.hidden=!operations.some(operation=>operation.group==='read');
-        writeHeading.hidden=!operations.some(operation=>operation.group==='write');
+        readHeading.hidden=!hasReadOperations;
+        writeHeading.hidden=!hasWriteOperations;
         otherHeading.hidden=!operations.some(operation=>operation.group!=='read'&&operation.group!=='write');
         clear.disabled = !available;
         remove.disabled = !available || selected?.kind==='default' || typeof confirmRemoval !== 'function' || typeof removePolicy !== 'function';
@@ -220,12 +228,14 @@ export function mountPolicyEditor({container, document, operations, operationNot
             addDetail(technicalProvenance, 'Consumer', selected.context.consumer);
         }
         addDetail(technicalProvenance, 'Office', selected.context.office);
+        addDetail(technicalProvenance, 'Desk ID', selected.context.deskId ?? 'unavailable');
         addDetail(technicalProvenance, 'Desk route', selected.context.desk ?? 'unavailable');
         for (const operation of operations) {
             const item = document.createElement('li');
-            item.textContent = `${labelFor(operation)}: ${operation.description}`;
+            item.textContent = `${operation.code} — ${labelFor(operation)}: ${operation.description}`;
             technicalOperations.append(item);
         }
+        relationshipRecoveryNote.hidden=selected.kind==='default';
         const unchanged = sameCodes(staged, selected.policy);
         saved.textContent = `${unchanged ? 'Saved' : 'Unsaved changes. Saved access remains in effect.'}: ${selected.policy.length} of ${operations.length} allowed.`;
         administration.hidden = false;
@@ -295,14 +305,23 @@ export function mountPolicyEditor({container, document, operations, operationNot
     });
     review.addEventListener('click', () => {
         if (!selected || !stateAvailable || saving) return;
+        const selectedIndex=records.indexOf(selected);
+        const office=selected.officeName||`Office name pending metadata · ${selectedIndex+1}`;
+        const consumer=selected.consumerName||`Consumer name pending metadata · ${selectedIndex+1}`;
+        const duplicateName=selected.kind!=='default'&&records.some((candidate,candidateIndex)=>candidateIndex!==selectedIndex&&
+            candidate.kind!=='default'&&candidate.consumerName===selected.consumerName&&candidate.context.office===selected.context.office);
+        const targetLabel=selected.kind==='default'?`Default policy · ${office}`
+            :`${consumer}${duplicateName?` · Consumer relationship ${selectedIndex+1}`:''} · ${office}`;
         const reviewedSnapshot = snapshot({
             targetKey:contextKey(selected),
+            targetLabel,
             record:selected,
             context:selected.context,
             expected:[...selected.policy].sort(),
             codes:[...staged].sort(),
         });
         reviewed = reviewedSnapshot;
+        reviewTarget.textContent=`Target: ${reviewedSnapshot.targetLabel}`;
         reviewList.replaceChildren();
         for (const operation of operations) {
             const was = reviewedSnapshot.expected.includes(operation.code);

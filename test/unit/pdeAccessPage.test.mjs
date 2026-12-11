@@ -55,6 +55,7 @@ test('Access selects one known Office before mounting the shared editor',async()
     const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{},
         officeContextSelectionChanged:(/** @type {string} */ hash)=>acceptedHashes.push(hash)});
     await page.refresh();
+    assert.ok(!section.findAll('p').some(item=>/Gate may create it again/iu.test(item.textContent)));
     const officeSelect=section.findAll('select')[0];
     assert.ok(officeSelect);
     assert.deepEqual(officeSelect.children.slice(1).map(item=>item.textContent),['North Office','South Office']);
