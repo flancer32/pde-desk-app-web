@@ -142,6 +142,7 @@ test('shared editor exposes local Default targets and saves through the Runtime 
     assert.deepEqual(policies.map((/** @type {any} */ item)=>item.kind),['default','consumer']);
     assert.deepEqual(policies[0],{kind:'default',context:{deskId:'desk-id',office},deskLabel:'Echo',officeName:undefined,officeNames:[
         {...officeNames[0],gateLabel:'https://gate.example'},{...officeNames[1],gateLabel:'https://other.example'}],
+        officeDisplayName:'Office 1',
         relationshipRevision:7,policy:['call']});
     assert.equal(policies[1].relationshipRevision,7);
     assert.equal(policies[1].gateLabel,'https://gate.example');

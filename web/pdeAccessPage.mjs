@@ -1,4 +1,5 @@
 import {pageNode,pageStatus} from './pdePageView.mjs';
+import {getOfficeDisplayNames} from './officeLabels.mjs';
 
 /** @param {{document:Document;section:HTMLElement;capabilities:any;resource:any;officeContextSelectionChanged?:(hash:string)=>void}} options */
 export function mountPdeAccessPage({document,section,capabilities,resource,officeContextSelectionChanged=()=>{}}) {
@@ -45,15 +46,12 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
             const current=selectedOffice();
             officeSelect.replaceChildren();
             const placeholder=/** @type {HTMLOptionElement} */ (pageNode(document,'option','Choose an Office'));placeholder.value='';officeSelect.append(placeholder);
-            for(const attachment of options){
-                const names=[...new Set((attachment.officeNames??[]).map((/** @type {any} */ item)=>item.officeName).filter((/** @type {any} */ value)=>typeof value==='string'))];
-                const scopedNames=attachment.officeNames??[];
-                const gateAccounts=new Set(scopedNames.map((/** @type {any} */ item)=>JSON.stringify([item.gate,item.account])));
-                const label=attachment.officeName|| (names.length?`Office codes: ${names.join(', ')}${gateAccounts.size>1?` · ${gateAccounts.size} Gate accounts`:''}`
-                    :`Office name pending metadata · ${options.indexOf(attachment)+1}`);
+            const officeDisplayNames=getOfficeDisplayNames(options);
+            options.forEach((/** @type {any} */ attachment,/** @type {number} */ index)=>{
+                const label=attachment.officeDisplayName||officeDisplayNames[index];
                 const option=/** @type {HTMLOptionElement} */ (pageNode(document,'option',label));
                 option.value=attachment.office;option.selected=attachment.office===current;officeSelect.append(option);
-            }
+            });
             officeSelect.disabled=options.length===0;
             const selected=options.find((/** @type {any} */ item)=>item.office===current);
             if(state?.status!=='available') {
@@ -61,8 +59,10 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
                     ? 'The selected Office is unknown or its access state is unavailable. Choose a known Office to continue.'
                     : 'Desk access state is unavailable.';
                 policyUnavailable.hidden=false;
-                policy.replaceChildren();
-                if(policyEditor){policyEditor=null;}
+                if(state?.scope==='office'){
+                    policy.replaceChildren();
+                    policyEditor=null;
+                }else if(policyEditor)await policyEditor.refresh({preserveStaged:true});
                 return;
             }
             accessStatus.textContent='Policies are read from the active Desk Runtime Owner. Names describe relationships and do not determine their identity.';
@@ -78,6 +78,7 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
         } catch {
             accessStatus.textContent='Desk access state is unavailable.';
             policyUnavailable.hidden=false;
+            if(policyEditor)await policyEditor.refresh({preserveStaged:true});
         }
     };
     const refreshPolicies=()=>policyEditor?.refresh({preserveStaged:true});

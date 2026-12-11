@@ -140,9 +140,10 @@ export function mountPolicyEditor({container, document, operations, operationNot
     const labelFor = operation => operation.label || operation.code.replaceAll('_', ' ').replace(/\b\w/gu, (/** @type {string} */ letter) => letter.toUpperCase());
     /** @param {any} record @param {number} index */
     const officeLabelFor=(record,index)=>{
+        if(record.officeDisplayName)return record.officeDisplayName;
         if(record.officeName)return record.officeName;
         const names=[...new Set((record.officeNames??[]).map((/** @type {any} */ item)=>item.officeName??item.officeCode).filter((/** @type {any} */ value)=>typeof value==='string'))];
-        return names.length?`Office codes: ${names.join(', ')}`:`Office name pending metadata · ${index+1}`;
+        return names.length>1?`Office ${index+1}`:names.length===1?names[0]:`Office name pending metadata · ${index+1}`;
     };
     /** @param {any} record @param {number} index */
     const duplicateContextFor=(record,index)=>{

@@ -1,4 +1,5 @@
 // @ts-check
+import {getOfficeDisplayNames} from './officeLabels.mjs';
 
 /**
  * @namespace Pde_Desk_Web_Browser_capabilities
@@ -180,12 +181,19 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
                 const gateLabel=/** @param {string} gate @returns {string|undefined} */ gate=>{
                     const origins=[...(gateLabels.get(gate)??[])];return origins.length?origins.join(', '):undefined;
                 };
+                const officeLabelOptions=snapshot.attachments.map((/** @type {any} */ attachment)=>({
+                    officeNames:(attachment.officeMetadata??[]).map((/** @type {any} */ metadata)=>({officeName:metadata.officeCode})),
+                }));
+                const officeDisplayNames=getOfficeDisplayNames(officeLabelOptions);
+                const officeDisplayByRelationship=new Map(snapshot.attachments.map((/** @type {any} */ attachment,/** @type {number} */ index)=>[
+                    JSON.stringify([attachment.office,attachment.desk]),officeDisplayNames[index]]));
                 if (policies.some((/** @type {any} */ policy) => policy.context.deskId !== application.desk.deskId))
                     throw Error('Desk Core returned a Policy for another Desk');
                 const selection=requireAvailableOfficeContext(application);
                 const scopedPolicies=selection.scope==='office'?policies.filter((/** @type {any} */ policy)=>policy.context.office===selection.office):policies;
                 const consumers=scopedPolicies.map((/** @type {any} */ policy)=>({...policy,kind:'consumer',
                     gateLabel:gateLabel(policy.context.gate),
+                    officeDisplayName:officeDisplayByRelationship.get(JSON.stringify([policy.context.office,policy.context.desk])),
                     relationshipRevision:snapshot.attachments.find((/** @type {any} */ attachment)=>attachment.office===policy.context.office&&
                         attachment.desk===policy.context.desk)?.relationshipRevision}));
                 if(!includeDefaultPolicy)return consumers;
@@ -195,6 +203,7 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
                     const officeNames=[...new Set(officeMetadata.map((/** @type {any} */ metadata)=>metadata.officeCode))];
                     return {kind:'default',context:{deskId:application.desk.deskId,office:attachment.office},
                         deskLabel:attachment.label,officeName:officeNames.length===1?officeNames[0]:undefined,
+                        officeDisplayName:officeDisplayByRelationship.get(JSON.stringify([attachment.office,attachment.desk])),
                         officeNames:officeMetadata,
                         relationshipRevision:attachment.relationshipRevision,policy:[...(attachment.defaultExposition??[])]};
                 });

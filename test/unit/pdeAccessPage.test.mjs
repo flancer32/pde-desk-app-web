@@ -97,7 +97,42 @@ test('Office selector names multiple scoped Office Codes without choosing one',a
         mountPolicyEditor:()=>({refresh:async()=>{},prepareTargetChange:()=>true})};
     const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{}});
     await page.refresh();
-    assert.equal(section.findAll('select')[0]?.children[1]?.textContent,'Office codes: work, archive · 2 Gate accounts');
+    assert.equal(section.findAll('select')[0]?.children[1]?.textContent,'Office 1');
+});
+
+test('duplicate unambiguous Office Codes receive neutral attachment labels',async()=>{
+    const offices=[{office:'office-1',officeName:'work'},{office:'office-2',officeName:'work'}];
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),
+        createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text}),
+        defaultView:{location:{hash:'',pathname:'/pde/access',search:''},history:{replaceState(){}},addEventListener(){}}});
+    const section=new Element('section');
+    const capabilities={readLocalInstallation:async()=>({status:'available',scope:'standalone',officeOptions:offices,attachments:offices})};
+    const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{}});
+    await page.refresh();
+    assert.deepEqual(section.findAll('select')[0]?.children.slice(1).map(item=>item.textContent),['work · Office 1','work · Office 2']);
+});
+
+test('temporary Runtime unavailability keeps the staged Access draft guarded',async()=>{
+    const office='office-1',location={hash:'#office=office-1',pathname:'/pde/access',search:''};
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),
+        createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text}),
+        defaultView:{location,history:{replaceState(){}},addEventListener:(/** @type {string} */ _name,/** @type {Function} */ listener)=>windowListeners.beforeunload=listener}});
+    const section=new Element('section'),officeOptions=[{office,officeName:'work'}];
+    /** @type {Record<string,Function>} */ const windowListeners={};
+    let status='available',dirty=true,mounts=0,refreshes=0;
+    const capabilities={readLocalInstallation:async()=>status==='available'
+        ?{status:'available',scope:'office',office,officeOptions,attachments:officeOptions}
+        :{status:'unavailable'},
+    mountPolicyEditor:()=>{mounts++;return {refresh:async()=>{refreshes++;},prepareTargetChange:()=>true,hasUnsavedChanges:()=>dirty};}};
+    const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{}});
+    await page.refresh();
+    status='unavailable';
+    await page.refresh();
+    assert.equal(mounts,1);
+    assert.equal(refreshes,1);
+    let prevented=false;
+    windowListeners.beforeunload?.({preventDefault(){prevented=true;},returnValue:undefined});
+    assert.equal(prevented,true);
 });
 
 test('unknown initial Office selection stays blocked until explicit recovery',async()=>{

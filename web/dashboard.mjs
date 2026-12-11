@@ -1,4 +1,5 @@
 // @ts-check
+import {getOfficeDisplayNames} from './officeLabels.mjs';
 
 /**
  * @namespace Pde_Desk_Web_Browser_dashboard
@@ -39,6 +40,8 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
                     officeName:distinctNames.length===1?distinctNames[0]:undefined,officeNames,
                     relationshipRevision:item.relationshipRevision};
             });
+            const officeDisplayNames=getOfficeDisplayNames(officeOptions);
+            officeOptions.forEach((/** @type {any} */ item,/** @type {number} */ index)=>item.officeDisplayName=officeDisplayNames[index]);
             if(officeContext.status!=='available')return freezeTree({status:'unavailable',scope:'office',office:officeContext.office,
                 officeOptions,source:'runtime-owner-local-snapshot',observedAt:now()});
             const attachments=officeContext.scope==='office'?

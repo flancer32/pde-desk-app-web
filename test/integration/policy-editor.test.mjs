@@ -447,7 +447,7 @@ test('Default policy preserves multiple scoped Office Codes in its label and tec
         listPolicies:()=>[record],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
     await editor.ready;
     const select=descendants(container).find(item=>item.tag==='select');
-    assert.equal(select?.children[0]?.textContent,'Default policy · Office codes: work, archive');
+    assert.equal(select?.children[0]?.textContent,'Default policy · Office 1');
     const technical=descendants(container).find(item=>item.tag==='details');
     assert.match(text(technical??new Element('#missing-technical')),/Office Code.*work/);
     assert.match(text(technical??new Element('#missing-technical')),/Office Code.*archive/);
