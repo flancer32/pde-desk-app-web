@@ -34,7 +34,7 @@ test('optional Resource document lifecycle accepts stateless applications and va
 test('embedded Desk documents start the optional Resource lifecycle independently of standalone Resource pages',async()=>{
     const source=await fs.readFile(new URL('../../web/desk.mjs',import.meta.url),'utf8');
     const startup=source.slice(source.indexOf('async function startDesk()'));
-    const hook=startup.indexOf('resourceLifecycle.start('),runtime=startup.indexOf('deskComponents.connectRuntime('),embeddedReturn=startup.indexOf('if(!standalone)');
+    const hook=startup.indexOf('resourceLifecycle.start('),runtime=startup.indexOf('const client=await connectRuntime('),embeddedReturn=startup.indexOf('if(!standalone)');
     assert.ok(hook>=0&&runtime>=0&&embeddedReturn>=0);
     assert.ok(hook<runtime&&hook<embeddedReturn);
     assert.match(startup,/if\(!standalone&&resourceApplication\.resourceLifecycle\)/);
@@ -59,7 +59,7 @@ test('Desk installs bootstrap before initialization and responds as soon as Core
     const source = await fs.readFile(new URL('../../web/desk.mjs', import.meta.url), 'utf8');
     const startup = source.slice(source.indexOf('async function startDesk()'));
     assert.ok(source.indexOf('createDeskBootstrapResponder(') < source.indexOf('async function startDesk()'));
-    const runtimeIndex=startup.indexOf('deskComponents.connectRuntime('), identityIndex=startup.indexOf('bootstrapResponder.runtimeReady(application.desk.deskId)'), mountIndex=startup.indexOf('deskComponents.mountPdePages(');
+    const runtimeIndex=startup.indexOf('const client=await connectRuntime('), identityIndex=startup.indexOf('bootstrapResponder.runtimeReady(application.desk.deskId)'), mountIndex=startup.indexOf('deskComponents.mountPdePages(');
     assert.ok(runtimeIndex>=0&&identityIndex>=0&&mountIndex>=0);
     assert.ok(runtimeIndex < mountIndex);
     assert.ok(identityIndex < mountIndex);

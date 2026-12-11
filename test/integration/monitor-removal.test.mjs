@@ -31,7 +31,7 @@ test('Desk bootstrap delegates application composition through bounded capabilit
     assert.match(startup, /deskComponents\.createCapabilities/);
     assert.match(startup, /deskComponents\.mountPdePages\(/);
     assert.doesNotMatch(startup, /presentation\.mount\(/);
-    assert.match(startup, /deskComponents\.connectRuntime\(\{adapters,defaultExposition/);
+    assert.match(startup, /const client=await connectRuntime\(\{setDiagnosticRelay,adapters,defaultExposition/);
     assert.doesNotMatch(startup, /Pde_Desk_Core_|Pde_Wire_|openInstallation/,
         'document presentation does not compose Core, Wire or installation storage');
     const worker = await readFile(new URL('web/runtime-worker.mjs', root), 'utf8');
@@ -81,7 +81,7 @@ test('PDE page presentation failures remain distinct and preserve an initialized
     assert.match(presentationFailure, /deskFailure:'presentation'/);
     assert.doesNotMatch(presentationFailure, /application\??\.close\(/);
     assert.match(startup, /createDocumentLifecycle\(window,\s*\{[\s\S]*?onRetire:/);
-    assert.match(startup, /lifecycle\.acquire\(async\(\)\s*=>\s*\{\s*const client=await deskComponents\.connectRuntime/);
+    assert.match(startup, /lifecycle\.acquire\(async\(\)\s*=>\s*\{\s*const client=await connectRuntime/);
     assert.match(startup, /if \(lifecycle\.retired\) return/);
     assert.match(startup, /if \(deskReady\) window\.__pdeDeskFail\?\.\('presentation-late'\)/);
     assert.match(html, /PDE view could not be displayed\. The Runtime and in-flight work remain active\./);
