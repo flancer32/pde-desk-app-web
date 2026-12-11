@@ -35,7 +35,7 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
                 const officeNames=(item.officeMetadata??[]).map((/** @type {any} */ metadata)=>({gate:metadata.gate,account:metadata.account,
                     officeName:metadata.officeCode,source:metadata.source,observedAt:metadata.observedAt}));
                 const distinctNames=[...new Set(officeNames.map((/** @type {any} */ metadata)=>metadata.officeName))];
-                return {office:item.office,desk:item.desk,deskLabel:item.label,officeCode:item.office,
+                return {office:item.office,desk:item.desk,deskLabel:item.label,
                     officeName:distinctNames.length===1?distinctNames[0]:undefined,officeNames,
                     relationshipRevision:item.relationshipRevision};
             });

@@ -129,8 +129,12 @@ test('shared editor exposes local Default targets and saves through the Runtime 
     assert.deepEqual(policies.map((/** @type {any} */ item)=>item.kind),['default','consumer']);
     assert.deepEqual(policies[0],{kind:'default',context:{deskId:'desk-id',office},deskLabel:'Echo',officeName:'Work',
         relationshipRevision:7,policy:['call']});
-    await editorOptions.savePolicy({record:policies[0],context:policies[0].context,expected:['call'],codes:[]});
+    assert.deepEqual(await editorOptions.savePolicy({record:policies[0],context:policies[0].context,expected:['call'],codes:[]}),
+        {status:'saved',operationCodes:[]});
     assert.deepEqual(records,[[office,[],['call'],7]]);
+    await assert.rejects(editorOptions.savePolicy({record:{...policies[0],context:{...policies[0].context,deskId:'another-desk'}},
+        context:{...policies[0].context,deskId:'another-desk'},expected:['call'],codes:[]}),/Reviewed Default Policy target changed/);
+    assert.equal(records.length,1,'foreign reviewed Desk target never reaches Core');
 });
 
 test('Desk Runtime Owner can revoke a saved Office attachment with explicit confirmation', async() => {

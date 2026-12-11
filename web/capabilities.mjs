@@ -131,7 +131,7 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
         if(!attachment||attachment.relationshipRevision!==expectedRelationshipRevision||
             JSON.stringify([...(attachment.defaultExposition??[])].sort())!==JSON.stringify([...expected].sort()))
             throw Error('Default Exposition changed');
-        if(!windowObject.confirm(`Save Default Exposition for Office ${office}? This affects newly initialized Consumer Policies only.`))
+        if(!windowObject.confirm('Save Default Exposition for the selected Office? This affects newly initialized Consumer Policies only.'))
             return Object.freeze({status:'cancelled'});
         await application.desk.setDefaultExposition(office,codes,expected,expectedRelationshipRevision);
         return Object.freeze({status:'saved',office,defaultExposition:Object.freeze([...codes])});
@@ -160,7 +160,8 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
         const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
             code:operation.code,
             label:operationLabels[operation.code] ?? operation.definition.document.title,
-            group:operationGroups[operation.code],
+            group:operationGroups[operation.code] ?? (operation.definition.document.readOnlyHint===true?'read':
+                operation.definition.document.readOnlyHint===false?'write':undefined),
             effect:operationEffects[operation.code],
             description:operation.definition.document.description,
         })));
@@ -186,10 +187,13 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
             /** @param {{record?:any;context:any;expected:string[];codes:string[]}} input */
             savePolicy:async ({record,context, expected, codes}) => {
                 if(record?.kind==='default'){
-                    if(record.context?.deskId!==context?.deskId||record.context?.office!==context?.office)
+                    const application=requireRuntimeOwner();
+                    if(record.context?.deskId!==application.desk.deskId||record.context?.deskId!==context?.deskId||
+                        record.context?.office!==context?.office)
                         throw Error('Reviewed Default Policy target changed');
-                    return saveDefaultExposition({office:context.office,expected,codes,
+                    const saved=await saveDefaultExposition({office:context.office,expected,codes,
                         expectedRelationshipRevision:record.relationshipRevision});
+                    return saved.status==='saved'?Object.freeze({status:'saved',operationCodes:saved.defaultExposition}):saved;
                 }
                 return saveLocalPolicy({context, expectedPolicy:expected, operationCodes:codes});
             },
