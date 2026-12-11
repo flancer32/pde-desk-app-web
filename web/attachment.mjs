@@ -44,18 +44,28 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
         if(typeof desk.listConsumerPolicies!=='function'||typeof desk.updateRelationshipMetadata!=='function')return;
         const {delivery,deskId}=binding,{office,desk:deskRoute}=delivery;
         const policies=desk.listConsumerPolicies().filter((/** @type {any} */ item)=>item.context?.deskId===deskId&&
-            item.context?.gate===binding.gate&&item.context?.account===binding.account&&item.context?.office===office&&item.context?.desk===deskRoute);
-        const consumers=[...new Set(policies.map((/** @type {any} */ item)=>item.context.consumer))];
-        const requestId=crypto.randomUUID();
-        binding.metadataRequest={requestId,gate:binding.gate,account:binding.account,consumers:new Set(consumers)};
-        binding.port.postMessage({type:'pde.relationship.metadata.request',v:1,requestId,gate:binding.gate,
-            account:binding.account,office,desk:deskRoute,deskId,consumers});
+            item.context?.office===office&&item.context?.desk===deskRoute);
+        const scopes=new Map();
+        if(binding.gate&&binding.account)scopes.set(JSON.stringify([binding.gate,binding.account]),{gate:binding.gate,account:binding.account});
+        for(const item of policies)scopes.set(JSON.stringify([item.context.gate,item.context.account]),{gate:item.context.gate,account:item.context.account});
+        if(!scopes.size){
+            const attachment=desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===office&&item.desk===deskRoute);
+            for(const item of attachment?.officeMetadata??[])scopes.set(JSON.stringify([item.gate,item.account]),{gate:item.gate,account:item.account});
+        }
+        binding.metadataRequests??=new Map();
+        for(const scope of scopes.values()){
+            const consumers=[...new Set(policies.filter((/** @type {any} */ item)=>item.context.gate===scope.gate&&item.context.account===scope.account)
+                .map((/** @type {any} */ item)=>item.context.consumer))],requestId=crypto.randomUUID();
+            binding.metadataRequests.set(requestId,{requestId,gate:scope.gate,account:scope.account,consumers:new Set(consumers)});
+            binding.port.postMessage({type:'pde.relationship.metadata.request',v:1,requestId,gate:scope.gate,
+                account:scope.account,office,desk:deskRoute,deskId,consumers});
+        }
     };
     /** Apply one reply only while its exact channel generation is still active.
      * @param {any} binding @param {any} value
      */
     const applyRelationshipMetadata=async(binding,value)=>{
-        const pending=binding.metadataRequest,delivery=binding.delivery,{office,desk:deskRoute}=delivery;
+        const pending=binding.metadataRequests?.get(value?.requestId),delivery=binding.delivery,{office,desk:deskRoute}=delivery;
         if(!pending||bindings.get(office)!==binding||value?.type!=='pde.relationship.metadata'||value.v!==1||
             value.requestId!==pending.requestId||value.gate!==pending.gate||value.account!==pending.account||value.office!==office||
             value.desk!==deskRoute||value.deskId!==binding.deskId||typeof value.officeCode!=='string'||!/^[a-z][a-z0-9_]{0,31}$/.test(value.officeCode)||
@@ -64,7 +74,7 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
             value.consumers.some((/** @type {any} */ item)=>!item||Object.keys(item).sort().join(',')!=='consumer,name,observedAt'||!pending.consumers.has(item.consumer)||
             item.name!==null&&typeof item.name!=='string'||!Number.isSafeInteger(item.observedAt)||item.observedAt<0)||
             new Set(value.consumers.map((/** @type {any} */ item)=>item.consumer)).size!==value.consumers.length)return;
-        binding.metadataRequest=null;
+        binding.metadataRequests.delete(value.requestId);
         await desk.updateRelationshipMetadata({delivery,gate:pending.gate,account:pending.account,office,desk:deskRoute,deskId:binding.deskId,
             officeCode:value.officeCode,officeObservedAt:value.officeObservedAt,
             consumers:value.consumers.map((/** @type {any} */ item)=>({consumer:item.consumer,name:item.name,observedAt:item.observedAt}))});
@@ -276,7 +286,9 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
             const value=received.data;
             if(closed||bindings.get(m.office)!==binding)return;
             if(value?.type==='pde.relationship.metadata'){
-                try{await applyRelationshipMetadata(binding,value);}catch{}
+                try{await applyRelationshipMetadata(binding,value);}catch{
+                    log.warn?.('Office relationship metadata was not applied.',{stage:'relationship-metadata',outcome:'stale'});
+                }
                 return;
             }
             if(typeof value?.id!=='string'||typeof value.content!=='string')return;
@@ -380,6 +392,7 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
                 if(previous){onBindingClose({delivery:previous.delivery,clientId:previous.clientId});
                     notifyOfficeOfClosedChannel(previous);previous.port.close();}
                 onBindingOpen({delivery,clientId:binding.clientId});
+                try{requestRelationshipMetadata(binding);}catch{}
                 offlineReconnectDiagnostic('channel','activated',details,event);
             }});
         } catch(error) {

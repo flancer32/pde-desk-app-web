@@ -32,10 +32,16 @@ function currentState(candidate) {
         gates:state.gates.map((/** @type {any} */ item)=>({gate:item.gate,publicJwk:publicKey(item.publicJwk)})),
         gateOrigins:(state.gateOrigins??[]).map((/** @type {any} */ item)=>copy(item)),
         consumers:state.consumers.map((/** @type {any} */ item)=>copy(item))};
-    const consumerPolicies=policies.map((/** @type {any} */ item)=>({context:{deskId:runtime.desk.deskId,gate:item.gate,account:item.account,
-        consumer:item.consumer,office:item.office,desk:item.desk},
-        officeLabel:state.attachments.find((/** @type {any} */ attachment)=>attachment.office===item.office)?.label ?? item.desk,
-        gateOAuthStatus:'unknown',policy:[...item.policy]}));
+    const consumerPolicies=policies.map((/** @type {any} */ item)=>{
+        const attachment=state.attachments.find((/** @type {any} */ candidate)=>candidate.office===item.office&&candidate.desk===item.desk),
+            officeMetadata=attachment?.officeMetadata?.find((/** @type {any} */ metadata)=>metadata.gate===item.gate&&metadata.account===item.account);
+        return {context:{deskId:runtime.desk.deskId,gate:item.gate,account:item.account,
+            consumer:item.consumer,office:item.office,desk:item.desk},deskLabel:attachment?.label??item.desk,
+            officeName:officeMetadata?.officeCode,consumerName:item.consumerMetadata?.name,
+            officeMetadata:officeMetadata?copy(officeMetadata):undefined,
+            consumerMetadata:item.consumerMetadata?copy(item.consumerMetadata):undefined,
+            gateOAuthStatus:'unknown',policy:[...item.policy]};
+    });
     return {
         status:'available',source:'runtime-owner-local-snapshot',observedAt:new Date().toISOString(),
         installation:{id:runtime.desk.deskId,publicKey:publicKey(runtime.desk.publicJwk)},

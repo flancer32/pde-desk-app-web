@@ -123,12 +123,18 @@ test('shared editor exposes local Default targets and saves through the Runtime 
     const capabilities=createDeskCapabilities({createDashboardReader:()=>()=>({status:'available'}),getAdminAvailability:()=>({}),
         mountPolicyEditorView:(/** @type {any} */ input)=>(mounted=input),mountDeskDiagnostics:()=>({}),
         resolveOfficeContext:(/** @type {any} */ {attachments})=>({status:'available',scope:'office',office,attachment:attachments[0]}),
-        getLifecycle:()=>({status:'available'}),getApplication:()=>application,getAdapters:()=>[],windowObject});
+        getLifecycle:()=>({status:'available'}),getApplication:()=>application,getAdapters:()=>[{operations:[
+            {code:'read-op',definition:{document:{title:'Read',description:'Read only',annotations:{readOnlyHint:true}}}},
+            {code:'write-op',definition:{document:{title:'Write',description:'Writes',annotations:{readOnlyHint:false}}}},
+            {code:'unknown-op',definition:{document:{title:'Other',description:'Unclassified'}}},
+        ]}],windowObject});
     capabilities.mountPolicyEditor({container:/** @type {any} */ ({}),document:/** @type {any} */ ({}),includeDefaultPolicy:true});
     const editorOptions=/** @type {any} */ (mounted),policies=editorOptions.listPolicies();
+    assert.deepEqual(editorOptions.operations.map((/** @type {any} */ operation)=>operation.group),['read','write',undefined]);
     assert.deepEqual(policies.map((/** @type {any} */ item)=>item.kind),['default','consumer']);
     assert.deepEqual(policies[0],{kind:'default',context:{deskId:'desk-id',office},deskLabel:'Echo',officeName:'Work',
         relationshipRevision:7,policy:['call']});
+    assert.equal(policies[1].relationshipRevision,7);
     assert.deepEqual(await editorOptions.savePolicy({record:policies[0],context:policies[0].context,expected:['call'],codes:[]}),
         {status:'saved',operationCodes:[]});
     assert.deepEqual(records,[[office,[],['call'],7]]);

@@ -13,7 +13,7 @@ const wire = createWire({crypto:globalThis.crypto});
 /** @param {any} options
  * @returns {{bridge:any;desk:any;identity:any;events:any[];deliveries:any[];sent:any[];received:string[];port:any;event:any;
  * trustCalls:any[];attachments:any[];attachmentHistory:any[];gateHistory:any[];gates:any[];gateOrigins:any[];consumers:any[];
- * receive:(value:any)=>void;setAttachmentRevision:(value:number)=>void;portClosed:boolean}} */
+ * receive:(value:any)=>void;setAttachmentRevision:(value:number)=>void;metadataUpdates:any[];portClosed:boolean}} */
 function setup(options) {
     const {identity, officePublicJwk, approve = async () => true, prior = null,logger,clientId = null,wireService=wire,
     cryptoObject=globalThis.crypto,onBindingOpen=()=>{},onBindingClose=()=>{},postMessage,
@@ -215,8 +215,10 @@ test('explicit F7 Add reuses a matching active attachment and Gate trust without
 });
 
 test('active Office channel returns metadata only for known exact Consumer relationships',async()=>{
-    const officeIdentity=await wire.createIdentity(),gateIdentity=await wire.createIdentity(),consumer=crypto.randomUUID(),metadataUpdates=[],metadataPolicies=[],
-        subject=setup({identity:await wire.createIdentity(),officePublicJwk:officeIdentity.publicJwk,metadataEnabled:true,metadataPolicies,metadataUpdates}),
+    const officeIdentity=await wire.createIdentity(),gateIdentity=await wire.createIdentity(),consumer=crypto.randomUUID();
+    /** @type {any[]} */ const metadataUpdates=[];
+    /** @type {any[]} */ const metadataPolicies=[];
+    const subject=setup({identity:await wire.createIdentity(),officePublicJwk:officeIdentity.publicJwk,metadataEnabled:true,metadataPolicies,metadataUpdates}),
         gate=await wire.thumbprint(gateIdentity.publicJwk),account=crypto.randomUUID(),office=subject.event.data.office,
         deskId=subject.event.data.deskId,desk=subject.event.data.desk;
     subject.event.data={...subject.event.data,gate,account};

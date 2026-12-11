@@ -160,8 +160,8 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
         const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
             code:operation.code,
             label:operationLabels[operation.code] ?? operation.definition.document.title,
-            group:operationGroups[operation.code] ?? (operation.definition.document.readOnlyHint===true?'read':
-                operation.definition.document.readOnlyHint===false?'write':undefined),
+            group:operationGroups[operation.code] ?? (operation.definition.document.annotations?.readOnlyHint===true?'read':
+                operation.definition.document.annotations?.readOnlyHint===false?'write':undefined),
             effect:operationEffects[operation.code],
             description:operation.definition.document.description,
         })));
@@ -173,7 +173,9 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
                     throw Error('Desk Core returned a Policy for another Desk');
                 const selection=requireAvailableOfficeContext(application);
                 const scopedPolicies=selection.scope==='office'?policies.filter((/** @type {any} */ policy)=>policy.context.office===selection.office):policies;
-                const consumers=scopedPolicies.map((/** @type {any} */ policy)=>({...policy,kind:'consumer'}));
+                const consumers=scopedPolicies.map((/** @type {any} */ policy)=>({...policy,kind:'consumer',
+                    relationshipRevision:snapshot.attachments.find((/** @type {any} */ attachment)=>attachment.office===policy.context.office&&
+                        attachment.desk===policy.context.desk)?.relationshipRevision}));
                 if(!includeDefaultPolicy)return consumers;
                 const attachments=selection.scope==='office'?snapshot.attachments.filter((/** @type {any} */ item)=>item.office===selection.office):snapshot.attachments;
                 const defaults=attachments.map((/** @type {any} */ attachment)=>{
