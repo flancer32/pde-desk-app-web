@@ -1,7 +1,7 @@
 # Web Package Boundary Verification
 
 - Path: `ctx/docs/verification/architecture/scaffold.md`
-- Changed: `20261125`
+- Changed: `20261211`
 
 Primary target: [browser composition](../../architecture/overview.md); secondary target: [integration](../../architecture/integration.md). Apply the selected package and paired checks described below after installing the project dependencies. Observations are bounded to the selected checks and runtime.
 
@@ -27,3 +27,5 @@ Primary target: [standalone trust integration](../../architecture/integration.md
 ### Implementation qualification for the selected protocol
 
 Verify standard URLs, optional Office selector, no opener dependency and owner-scoped post-factum trust inspection. Check automatic Add proof, changed identity refusal, atomic trust commit and unknown result handling. Paired browser smoke exercises the hidden iframe and standalone tab; it does not establish cross-site storage continuity.
+
+Verify `/pde/access#office=<UUID>` selects only a locally verified attachment and remains selected across PDE navigation and reload. Absent selection is unscoped; malformed or unknown selection must be reported and must not broaden reads or permit mutation. Verify independent Resource root, no opener, and execution through the hidden bridge after closing the standalone tab. Do not infer cross-partition continuity.

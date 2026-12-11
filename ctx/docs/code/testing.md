@@ -2,7 +2,7 @@
 
 - Path: `ctx/docs/code/testing.md`
 - Template Version: `20261104`
-- Changed: `20261205`
+- Changed: `20261211`
 
 Focused attachment checks exercise fresh proofs, key pins, tuple and relationship revisions. Paired Office/Desk tests cover bootstrap source, origin, request correlation and candidate UUID, automatic Add and separate no-write offline reconnect. Verify hidden execution with failed UI initialization and originating-iframe routing. Browser smoke covers standalone routes and selector; simulated browser wrappers do not establish deployed key custody or lifecycle.
 
@@ -23,3 +23,5 @@ Apply the [canonical diagnostic and test visibility contract](https://github.com
 ## Verification Target Boundary
 
 Keep executable test organization, framework conventions, fixtures, and isolation at the code level. A durable specification under `ctx/docs/verification/` states its primary declared target, observable expectation, applicability, interpretation limits, and blind spots. Distinguish project health checks from product verification; use the project-specific scope and limits above and the `adsm-ctx` testing and verification guidance.
+
+For the accepted selector target, verify direct `/pde/access#office=<UUID>`, matching owner evidence, PDE navigation and reload, absent unscoped selection, and invalid or unknown selection without broadened reads or mutations. Verify a standalone tab may close while hidden bridge execution remains usable. These are required checks, not a claim of implementation or a passing run.

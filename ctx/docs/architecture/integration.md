@@ -2,13 +2,13 @@
 
 - Path: `ctx/docs/architecture/integration.md`
 - Template Version: `20260605`
-- Changed: `20261209`
+- Changed: `20261211`
 
 Desk supports standard standalone URLs and a hidden execution iframe. Follow the [connection bootstrap](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/protocols/browser.md#office-initiated-desk-connection-bootstrap): install the listener before asynchronous initialization, validate exact parent and origin, and return candidate identity after Runtime readiness independently of presentation. Automatic Add uses F7 v2 and current Gate proof; offline reconnect does not write authority. Standalone trust inspection uses owner state and does not require an Office opener or relay.
 
 Browser paths use Desk Core, Wire and TeqFW DI; there is no Office Runtime dependency. Node delivery components resolve through their owning DI namespace, while genuine browser asset delivery has a separate loading boundary. Development host accepts only explicit loopback origins; production retains exact HTTPS configuration and ancestor restrictions. Resource-owned assets enter through a closed asset map. Coordinate consumers and tests with DI; do not retain public runtime component entrypoints for existing imports.
 
-Resource applications may provide `presentation.settings` using the public Resource Presentation context. The host mounts that Resource view on its own Resource route outside `/pde/*` in each eligible browser presentation. Resource configuration, storage and execution remain application-owned and separate from Desk identity, authority and Policies; navigation adds no authorization. An embedded view and a standalone tab may have partitioned storage, so no shared-storage assumption is made.
+Resource applications may provide `presentation.settings` using the public Resource Presentation context. The host mounts that Resource view on its own Resource route outside `/pde/*` in each eligible browser presentation. Resource configuration, storage and execution remain application-owned and separate from Desk identity, authority and Policies; navigation adds no authorization. An execution iframe and a standalone tab may have partitioned storage, so no shared-storage assumption is made.
 
 ## SharedWorker Runtime integration
 
