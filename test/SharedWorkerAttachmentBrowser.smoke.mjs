@@ -64,10 +64,8 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         .replace('{% block document_head %}{% endblock %}',templateBlock(deskTemplate,'document_head'))
         .replace('{% block document_body %}{% endblock %}',templateBlock(deskTemplate,'document_body').replace('{% include "pages.html" %}',pagesTemplate))
         .replace(/{{\s*resourceEntryPoint\s*}}/g,'/echo').replace(/{{\s*resourceLabel\s*}}/g,'Echo')
-        .replace(/{%[\s\S]*?%}/g,'')
-        .replace(
-        'window.__pdeDeskReady = () => {',
-        `window.confirm=()=>true;if(localStorage.getItem('pde-desk-echo:textCase')===null)localStorage.setItem('pde-desk-echo:textCase','upper');`+
+        .replace(/{%[\s\S]*?%}/g,'');
+    const workerSmokeProxy=`window.confirm=()=>true;if(localStorage.getItem('pde-desk-echo:textCase')===null)localStorage.setItem('pde-desk-echo:textCase','upper');`+
         `window.__workerSmokeErrors=[];const error=console.error.bind(console);console.error=(...args)=>{window.__workerSmokeErrors.push(args.map(String).join(' '));error(...args);};`+
         `window.addEventListener('error',event=>window.__workerSmokeErrors.push(String(event.message||event.error||'browser error')));`+
         `window.addEventListener('unhandledrejection',event=>window.__workerSmokeErrors.push(String(event.reason||'unhandled rejection')));`+
@@ -78,7 +76,8 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         `(window.opener||window.parent).postMessage({type:'worker-smoke-ready',deskId:event.data.state?.installation?.id},'${officeOrigin}');}`+
         `if(event.data?.type==='endpoint-dispatch'){(window.opener||window.parent).postMessage({type:'worker-smoke-endpoint',operation:event.data.operation,invocationId:event.data.executionContext?.invocationId},'${officeOrigin}');`+
         `if(window.__workerSmokeFailNextEndpoint){window.__workerSmokeFailNextEndpoint=false;target.postMessage({type:'endpoint-result',requestId:event.data.requestId,error:'test endpoint failure'});return;}}`+
-        `return value?.call(target,event);};else target[key]=value;return true;}});worker.port.addEventListener('message',event=>{if(event.data?.type==='reset')(window.opener||window.parent).postMessage({type:'worker-smoke-reset-complete'},'${officeOrigin}');});window.__workerSmokeWorker=worker;return {port,addEventListener:worker.addEventListener.bind(worker)};};window.__workerSmokeFailNextEndpoint=false;window.__pdeDeskReady = view => {`)
+        `return value?.call(target,event);};else target[key]=value;return true;}});worker.port.addEventListener('message',event=>{if(event.data?.type==='reset')(window.opener||window.parent).postMessage({type:'worker-smoke-reset-complete'},'${officeOrigin}');});window.__workerSmokeWorker=worker;return {port,addEventListener:worker.addEventListener.bind(worker)};};window.__workerSmokeFailNextEndpoint=false;`;
+    document=document.replace('window.__pdeDeskReady = () => {',`${workerSmokeProxy}window.__pdeDeskReady = () => {`)
         .replace('window.__pdeDeskFail = kind => {',
             `window.__pdeDeskFail = kind => {(window.opener||window.parent).postMessage({type:'worker-smoke-fail',kind,errors:window.__workerSmokeErrors},'${officeOrigin}');`);
     const resourceTemplate=await readFile(`${projectRoot}/tmpl/web/resource-document.html`,'utf8');
@@ -136,8 +135,20 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
             `<script>if(localStorage.getItem('pde-desk-echo:textCase')===null)localStorage.setItem('pde-desk-echo:textCase','upper');</script><script type="module" src="/pde/desk/resource-entry.mjs">`)
         .replace('</body>',trustHook+'</body>');
     document=document.replace('</body>',trustHook+'</body>');
+    const bridgeDocument=await provider.bridgeDocument();
+    const bridgeTestHook=`<script>window.addEventListener('message',event=>{
+      if(event.origin!=='${officeOrigin}'||event.source!==window.parent)return;
+      if(event.data?.type==='worker-smoke-ui-probe')window.parent.postMessage({type:'worker-smoke-ui-state',deskAppHidden:true,trustViewAbsent:true},'${officeOrigin}');
+      if(event.data?.type==='worker-smoke-fail-next-endpoint')window.__workerSmokeFailNextEndpoint=true;
+    });
+    window.addEventListener('storage',event=>{if(event.key==='pde-desk-echo:textCase'||event.key===null)
+      setTimeout(()=>window.parent.postMessage({type:'worker-smoke-storage-observed',value:localStorage.getItem('pde-desk-echo:textCase')},'${officeOrigin}'),0);});
+    </script>`;
+    const bridgeHtml=Buffer.from(bridgeDocument).toString('utf8').replace('</body>',
+        `<script>${workerSmokeProxy}window.__pdeDeskFail=kind=>(window.opener||window.parent).postMessage({type:'worker-smoke-fail',kind,errors:window.__workerSmokeErrors},'${officeOrigin}');</script>${bridgeTestHook}</body>`);
     const host=await container.get('Pde_Desk_Web_DevelopmentHost$');
     const routeDocuments=new Map(/** @type {Array<[string,Uint8Array]>} */ ([['/',Buffer.from(document)],['/help/',Buffer.from('<main>Help</main>')],['/echo',Buffer.from(resourceDocument)],
+      ['/pde/bridge',Buffer.from(bridgeHtml)],
       ...['/legal/','/contacts/','/pde/access','/pde/connections','/pde/activity','/pde/installation'].map(route=>[route,Buffer.from(document)])]));
     desk=await host.startDevelopment({host:'127.0.0.1',port:deskPort,assets,documents:routeDocuments,resourceRoutes:['/echo'],trustedOfficeOrigins:[officeOrigin]});
     deskProxy=createHttpsServer(tls,(req,res)=>{
