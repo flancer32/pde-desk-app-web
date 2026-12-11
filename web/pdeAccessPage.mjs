@@ -12,6 +12,12 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
     section.append(officeLabel,policyUnavailable,policy,removalNote);
     /** @type {any} */ let policyEditor=null;
     const location=document.defaultView?.location;
+    const beforeUnload=(/** @type {BeforeUnloadEvent} */ event)=>{
+        if(!policyEditor?.hasUnsavedChanges?.())return;
+        event.preventDefault();
+        event.returnValue='';
+    };
+    document.defaultView?.addEventListener('beforeunload',beforeUnload);
 
     const selectedOffice=()=>{
         const values=new URLSearchParams(location?.hash?.replace(/^#/u,'')??'').getAll('office');

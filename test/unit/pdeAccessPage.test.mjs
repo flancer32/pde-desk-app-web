@@ -35,18 +35,22 @@ class Element {
 test('Access selects one known Office before mounting the shared editor',async()=>{
     const offices=[{office:'office-1',officeName:'North Office'},{office:'office-2',officeName:'South Office'}];
     const location={hash:'',pathname:'/pde/access',search:''};
+    /** @type {Record<string,Function>} */ const windowListeners={};
     const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),
         createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text}),
-        defaultView:{location,history:{replaceState:(/** @type {any} */ _state,/** @type {string} */ _title,/** @type {string} */ url)=>{location.hash=new URL(url,'https://desk.test').hash;}}}});
+        defaultView:{location,history:{replaceState:(/** @type {any} */ _state,/** @type {string} */ _title,/** @type {string} */ url)=>{location.hash=new URL(url,'https://desk.test').hash;}},
+            addEventListener:(/** @type {string} */ name,/** @type {Function} */ listener)=>windowListeners[name]=listener}});
     const section=new Element('section');
     /** @type {{current:any}} */ const editorOptions={current:null};
     /** @type {{current:any}} */ const editorRefreshOptions={current:null};
     /** @type {string[]} */ const acceptedHashes=[];
+    let dirty=false;
     const state=()=>({status:'available',scope:location.hash?'office':'standalone',office:location.hash?'office-1':null,
         attachments:location.hash?[offices[0]]:offices,officeOptions:offices});
     const capabilities={readLocalInstallation:async()=>state(),mountPolicyEditor:(/** @type {any} */ options)=>{
         editorOptions.current=options;
-        return {refresh:async(/** @type {any} */ refreshOptions)=>{editorRefreshOptions.current=refreshOptions;},prepareTargetChange:()=>true};
+        return {refresh:async(/** @type {any} */ refreshOptions)=>{editorRefreshOptions.current=refreshOptions;},
+            prepareTargetChange:()=>true,hasUnsavedChanges:()=>dirty};
     }};
     const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{},
         officeContextSelectionChanged:(/** @type {string} */ hash)=>acceptedHashes.push(hash)});
@@ -61,7 +65,14 @@ test('Access selects one known Office before mounting the shared editor',async()
     assert.equal(location.hash,'#office=office-1');
     assert.deepEqual(acceptedHashes,['#office=office-1']);
     assert.equal(/** @type {any} */ (editorOptions.current).includeDefaultPolicy,true);
+    dirty=true;
+    let prevented=false;
+    const leaveEvent={preventDefault(){prevented=true;},returnValue:undefined};
+    windowListeners.beforeunload?.(leaveEvent);
+    assert.equal(prevented,true);
+    assert.equal(leaveEvent.returnValue,'');
 
+    dirty=false;
     officeSelect.value='office-2';
     await officeSelect.listeners.change();
     assert.equal(location.hash,'#office=office-2');
@@ -74,7 +85,7 @@ test('unknown initial Office selection stays blocked until explicit recovery',as
     const location={hash:'#office=unknown',pathname:'/pde/access',search:''};
     const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),
         createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text}),
-        defaultView:{location,history:{replaceState:(/** @type {any} */ _state,/** @type {string} */ _title,/** @type {string} */ url)=>{location.hash=new URL(url,'https://desk.test').hash;}}}});
+        defaultView:{location,history:{replaceState:(/** @type {any} */ _state,/** @type {string} */ _title,/** @type {string} */ url)=>{location.hash=new URL(url,'https://desk.test').hash;}},addEventListener:()=>{}}});
     const section=new Element('section');
     let mounts=0;
     const capabilities={readLocalInstallation:async()=>location.hash==='#office=unknown'
@@ -97,7 +108,7 @@ test('duplicate Office fragments show an unselected recovery prompt even when on
     const location={hash:'#office=office-1&office=unknown',pathname:'/pde/access',search:''};
     const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),
         createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text}),
-        defaultView:{location,history:{replaceState:(/** @type {any} */ _state,/** @type {string} */ _title,/** @type {string} */ url)=>{location.hash=new URL(url,'https://desk.test').hash;}}}});
+        defaultView:{location,history:{replaceState:(/** @type {any} */ _state,/** @type {string} */ _title,/** @type {string} */ url)=>{location.hash=new URL(url,'https://desk.test').hash;}},addEventListener:()=>{}}});
     const section=new Element('section');
     let mounts=0;
     const capabilities={readLocalInstallation:async()=>location.hash==='#office=office-1'

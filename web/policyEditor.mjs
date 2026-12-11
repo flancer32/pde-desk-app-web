@@ -6,7 +6,7 @@
  * operationNotes?:Record<string,string>;scopeDescription?:string;effectsDescription?:string;reviewWarning?:string;
  * listPolicies:()=>any[];confirmRemoval?:(context:any)=>boolean;removePolicy?:(context:any)=>Promise<void>;
  * savePolicy:(input:{record:any;context:any;expected:string[];codes:string[]})=>Promise<{status:'saved';operationCodes:readonly string[]}|{status:'cancelled'}>}} options
- * @returns {{ready:Promise<{available:boolean;selected:any}>;refresh:(options?:{selectFirst?:boolean;preserveStaged?:boolean;resetSelection?:boolean})=>Promise<{available:boolean;selected:any}>;prepareTargetChange:()=>boolean}} */
+ * @returns {{ready:Promise<{available:boolean;selected:any}>;refresh:(options?:{selectFirst?:boolean;preserveStaged?:boolean;resetSelection?:boolean})=>Promise<{available:boolean;selected:any}>;prepareTargetChange:()=>boolean;hasUnsavedChanges:()=>boolean}} */
 export function mountPolicyEditor({container, document, operations, operationNotes = {},
     scopeDescription = 'This Policy controls which Operations the selected Consumer relationship can use.',
     effectsDescription = 'Operation descriptions and listed effects help explain what access allows.',
@@ -388,5 +388,6 @@ export function mountPolicyEditor({container, document, operations, operationNot
         render();
         return true;
     };
-    return Object.freeze({ready, refresh, prepareTargetChange});
+    const hasUnsavedChanges=()=>Boolean(selected&&!sameCodes(staged,selected.policy));
+    return Object.freeze({ready, refresh, prepareTargetChange,hasUnsavedChanges});
 }

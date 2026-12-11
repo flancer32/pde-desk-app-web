@@ -442,3 +442,17 @@ test('a changed attachment revision invalidates Default and Consumer reviews aft
         assert.equal(descendants(container).find(item=>item.tag==='button'&&item.textContent==='Save changes')?.disabled,true);
     }
 });
+
+test('the Policy editor reports unsaved drafts so the page can guard departure',async()=>{
+    const container=new Element('main');
+    const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),
+        operations:[{code:'read',description:'Read data',group:'read'},{code:'write',description:'Change data',group:'write'}],
+        listPolicies:()=>[consumers[0]],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+    await editor.ready;
+    assert.equal(editor.hasUnsavedChanges(),false);
+    const write=descendants(container).find(item=>item.tag==='input'&&item.value==='write');
+    assert.ok(write);write.checked=true;write.dispatch('change');
+    assert.equal(editor.hasUnsavedChanges(),true);
+    descendants(container).find(item=>item.tag==='button'&&item.textContent==='Cancel')?.dispatch('click');
+    assert.equal(editor.hasUnsavedChanges(),false);
+});
