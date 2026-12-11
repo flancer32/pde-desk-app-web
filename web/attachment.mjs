@@ -79,6 +79,29 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
             officeCode:value.officeCode,officeObservedAt:value.officeObservedAt,
             consumers:value.consumers.map((/** @type {any} */ item)=>({consumer:item.consumer,name:item.name,observedAt:item.observedAt}))});
     };
+    /** One active handler serves Gate Wire and relationship metadata on both reconnect paths.
+     * @param {any} binding
+     */
+    const installActivePortHandler=binding=>{
+        binding.port.onmessage=async (/** @type {MessageEvent} */ received)=>{
+            const value=received.data;
+            if(closed||bindings.get(binding.delivery.office)!==binding)return;
+            if(value?.type==='pde.relationship.metadata'){
+                try{await applyRelationshipMetadata(binding,value);}catch{
+                    log.warn?.('Office relationship metadata was not applied.',{stage:'relationship-metadata',outcome:'stale'});
+                }
+                return;
+            }
+            if(typeof value?.id!=='string'||typeof value.content!=='string')return;
+            try {const content=await desk.receive(value.content,binding.delivery);if(content!==undefined&&bindings.get(binding.delivery.office)===binding)
+                binding.port.postMessage({id:value.id,content});}
+            catch(error){if(bindings.get(binding.delivery.office)===binding){
+                log.error('Gate request was rejected by Desk.',{stage:'desk.receive',office:binding.delivery.office,desk:binding.delivery.desk,
+                    type:'invalid',outcome:'rejected',errorName:error instanceof Error?error.name:'Error'});
+                binding.port.postMessage({id:value.id,error:'Desk request could not be completed'});
+            }}
+        };
+    };
     /** @param {ArrayBuffer | Uint8Array} bytes */ const encodeSignature = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
     /** @param {any} value */ const decodeSignature = value => {
         if (typeof value!=='string'||!/^[A-Za-z0-9_-]{86}$/.test(value)) throw Error('Attachment signature invalid');
@@ -282,22 +305,7 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
         if(!binding||bindings.get(m.office)!==binding)throw Error('Desk channel publication was not retained');
         if(previous&&previous!==binding){desk.closeCommunication(previous.delivery);
             onBindingClose({delivery:previous.delivery,clientId:previous.clientId});notifyOfficeOfClosedChannel(previous);previous.port.close();}
-        port.onmessage=async (/** @type {MessageEvent} */ received)=>{
-            const value=received.data;
-            if(closed||bindings.get(m.office)!==binding)return;
-            if(value?.type==='pde.relationship.metadata'){
-                try{await applyRelationshipMetadata(binding,value);}catch{
-                    log.warn?.('Office relationship metadata was not applied.',{stage:'relationship-metadata',outcome:'stale'});
-                }
-                return;
-            }
-            if(typeof value?.id!=='string'||typeof value.content!=='string')return;
-            try {const content=await desk.receive(value.content,delivery);if(content!==undefined&&bindings.get(m.office)===binding)port.postMessage({id:value.id,content});}
-            catch (error) {if(bindings.get(m.office)===binding){
-                log.error('Gate request was rejected by Desk.',{stage:'desk.receive',office:m.office,desk:m.desk,type:'invalid',outcome:'rejected',errorName:error instanceof Error?error.name:'Error'});
-                port.postMessage({id:value.id,error:'Desk request could not be completed'});
-            }}
-        };
+        installActivePortHandler(binding);
         try{requestRelationshipMetadata(binding);}catch{}
     };
     /** Accept only an existing owner-local attachment; this path never reads or writes Gate trust.
@@ -378,15 +386,7 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
                 const binding={port,delivery,deskId:m.deskId,origin:event.origin,generation:++generation,clientId:attempt.clientId};
                 const previous=bindings.get(m.office);
                 bindings.set(m.office,binding);
-                port.onmessage=async received=>{
-                    const value=received.data;
-                    if(closed||bindings.get(m.office)!==binding||typeof value?.id!=='string'||typeof value.content!=='string')return;
-                    try {const content=await desk.receive(value.content,delivery);if(content!==undefined&&bindings.get(m.office)===binding)port.postMessage({id:value.id,content});}
-                    catch (error) {if(bindings.get(m.office)===binding){
-                        log.error('Gate request was rejected by Desk.',{stage:'desk.receive',office:m.office,desk:m.desk,type:'invalid',outcome:'rejected',errorName:error instanceof Error?error.name:'Error'});
-                        port.postMessage({id:value.id,error:'Desk request could not be completed'});
-                    }}
-                };
+                installActivePortHandler(binding);
                 try {port.postMessage({type:'pde.reconnect.ready',v:1,...common});}
                 catch(error){if(previous)bindings.set(m.office,previous);else bindings.delete(m.office);throw error;}
                 if(previous){onBindingClose({delivery:previous.delivery,clientId:previous.clientId});

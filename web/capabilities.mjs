@@ -112,12 +112,12 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
     };
 
     /** Save one Policy only when the selected Consumer still has the expected Policy.
-     * @param {{context:any;expectedPolicy:string[];operationCodes:string[]}} input */
-    const saveLocalPolicy = async ({context, expectedPolicy, operationCodes}) => {
+     * @param {{context:any;expectedPolicy:string[];operationCodes:string[];expectedRelationshipRevision?:number}} input */
+    const saveLocalPolicy = async ({context, expectedPolicy, operationCodes, expectedRelationshipRevision}) => {
         const application = requireStandaloneOwner();
         if (context?.deskId !== application.desk.deskId) throw Error('The selected Policy belongs to another Desk');
         requireSelectedOffice(application,context.office);
-        await application.desk.updateConsumerPolicy(context, expectedPolicy, operationCodes);
+        await application.desk.updateConsumerPolicy(context, expectedPolicy, operationCodes, expectedRelationshipRevision);
         return Object.freeze({status:'saved', operationCodes:Object.freeze([...operationCodes])});
     };
 
@@ -197,7 +197,12 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
                         expectedRelationshipRevision:record.relationshipRevision});
                     return saved.status==='saved'?Object.freeze({status:'saved',operationCodes:saved.defaultExposition}):saved;
                 }
-                return saveLocalPolicy({context, expectedPolicy:expected, operationCodes:codes});
+                if(record&& (record.context?.deskId!==context?.deskId||record.context?.office!==context?.office||
+                    record.context?.consumer!==context?.consumer||record.context?.gate!==context?.gate||record.context?.account!==context?.account||
+                    record.context?.desk!==context?.desk||!Number.isSafeInteger(record.relationshipRevision)))
+                    throw Error('Reviewed Consumer Policy target changed');
+                return saveLocalPolicy({context, expectedPolicy:expected, operationCodes:codes,
+                    expectedRelationshipRevision:record?.relationshipRevision});
             },
             confirmRemoval:()=>windowObject.confirm('Remove the selected local Consumer relationship from this Desk? Gate may still retain its authority.'),
             /** @param {any} context */

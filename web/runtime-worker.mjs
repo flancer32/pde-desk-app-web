@@ -194,7 +194,7 @@ async function command(action,args,client) {
             return {status:'removed',office:args.office,relationshipRevision:args.relationshipRevision};
         }
         case 'saveLocalPolicy':
-            await desk.updateConsumerPolicy(args.context,args.expectedPolicy,args.operationCodes);
+            await desk.updateConsumerPolicy(args.context,args.expectedPolicy,args.operationCodes,args.expectedRelationshipRevision);
             return {status:'saved',operationCodes:[...args.operationCodes]};
         case 'saveDefaultExposition': {
             const attachment=desk.snapshot().attachments.find((/** @type {any} */ item)=>item.office===args?.office);

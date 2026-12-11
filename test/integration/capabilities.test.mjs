@@ -115,7 +115,8 @@ test('shared editor exposes local Default targets and saves through the Runtime 
     const desk={deskId:'desk-id',snapshot:()=>({attachments:[attachment]}),listConsumerPolicies:()=>[
         {context:{deskId:'desk-id',gate:'gate-id',account:'account-id',consumer:'consumer-id',office,desk:'echo'},
             deskLabel:'Echo',officeName:'Work',consumerName:'Person',policy:['call']}],
-        updateConsumerPolicy:async()=>{},
+        /** @param {any} context @param {string[]} expected @param {string[]} codes @param {number} revision */
+        updateConsumerPolicy:async(context,expected,codes,revision)=>records.push(['consumer',context,expected,codes,revision]),
         /** @param {string} office @param {string[]} codes @param {string[]} expected @param {number} revision */
         setDefaultExposition:async(office,codes,expected,revision)=>records.push([office,codes,expected,revision])};
     const application={desk};let mounted=null;
@@ -141,6 +142,9 @@ test('shared editor exposes local Default targets and saves through the Runtime 
     await assert.rejects(editorOptions.savePolicy({record:{...policies[0],context:{...policies[0].context,deskId:'another-desk'}},
         context:{...policies[0].context,deskId:'another-desk'},expected:['call'],codes:[]}),/Reviewed Default Policy target changed/);
     assert.equal(records.length,1,'foreign reviewed Desk target never reaches Core');
+    await editorOptions.savePolicy({record:policies[1],context:policies[1].context,expected:['call'],codes:[]});
+    assert.deepEqual(records[1],['consumer',policies[1].context,['call'],[],7],
+        'Consumer save carries the exact reviewed attachment revision into Desk Core');
 });
 
 test('Desk Runtime Owner can revoke a saved Office attachment with explicit confirmation', async() => {

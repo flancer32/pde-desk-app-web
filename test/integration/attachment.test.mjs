@@ -302,11 +302,13 @@ test('failed attached confirmation rolls back the newly published Desk binding',
 });
 
 test('offline pde.reconnect v1 challenges only the exact saved Office pin and leaves authority unchanged',async()=>{
-    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gateIdentity=await wire.createIdentity(),
+        gate=await wire.thumbprint(gateIdentity.publicJwk),account=crypto.randomUUID(),/** @type {any[]} */ metadataUpdates=[],
         prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',origin:'https://office.test',officePublicJwk:office.publicJwk,
-            relationshipRevision:7},
+            relationshipRevision:7,officeMetadata:[{gate,account,office:'11111111-1111-4111-8111-111111111111',officeCode:'work',source:'office-channel',observedAt:1}]},
         subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
             initialAttachmentHistory:[{office:prior.office,desk:'echo',generation:7,state:'active'}],historyMode:'legacy-unknown',
+            metadataEnabled:true,metadataUpdates,
             approve:async()=>{assert.fail('offline reconnect must not prompt');},
             initialGates:[],initialGateOrigins:[]}),
         beforeAttachments=structuredClone(subject.attachments),beforeGates=structuredClone(subject.gates),beforeGateOrigins=structuredClone(subject.gateOrigins),
@@ -334,7 +336,14 @@ test('offline pde.reconnect v1 challenges only the exact saved Office pin and le
     const officeProof=Buffer.from(await crypto.subtle.sign('Ed25519',office.privateKey,transcript('office'))).toString('base64url');
     subject.port.onmessage({data:{type:'pde.reconnect.proof',v:1,...tuple,proof:officeProof}});
     await new Promise(resolve=>setTimeout(resolve,20));
-    assert.equal(subject.sent.at(-1)?.type,'pde.reconnect.ready');
+    assert.ok(subject.sent.some(value=>value.type==='pde.reconnect.ready'));
+    const metadataRequest=subject.sent.find(value=>value.type==='pde.relationship.metadata.request');
+    assert.ok(metadataRequest);assert.equal(metadataRequest.gate,gate);assert.equal(metadataRequest.account,account);
+    subject.port.onmessage({data:{type:'pde.relationship.metadata',v:1,requestId:metadataRequest.requestId,gate,account,
+        office:prior.office,desk:'echo',deskId:subject.desk.deskId,officeCode:'work',officeObservedAt:2,consumers:[]}});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(metadataUpdates.length,1,'offline active handler applies scoped last-known metadata');
+    assert.equal(metadataUpdates[0].officeCode,'work');
     assert.equal(subject.deliveries.length,1,'Desk activates only after verifying the pinned Office proof');
     assert.deepEqual(subject.attachments,beforeAttachments);
     assert.deepEqual(subject.gates,beforeGates);
