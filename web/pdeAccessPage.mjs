@@ -46,7 +46,12 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
             officeSelect.replaceChildren();
             const placeholder=/** @type {HTMLOptionElement} */ (pageNode(document,'option','Choose an Office'));placeholder.value='';officeSelect.append(placeholder);
             for(const attachment of options){
-                const option=/** @type {HTMLOptionElement} */ (pageNode(document,'option',attachment.officeName||`Office name pending metadata · ${options.indexOf(attachment)+1}`));
+                const names=[...new Set((attachment.officeNames??[]).map((/** @type {any} */ item)=>item.officeName).filter((/** @type {any} */ value)=>typeof value==='string'))];
+                const scopedNames=attachment.officeNames??[];
+                const gateAccounts=new Set(scopedNames.map((/** @type {any} */ item)=>JSON.stringify([item.gate,item.account])));
+                const label=attachment.officeName|| (names.length?`Office codes: ${names.join(', ')}${gateAccounts.size>1?` · ${gateAccounts.size} Gate accounts`:''}`
+                    :`Office name pending metadata · ${options.indexOf(attachment)+1}`);
+                const option=/** @type {HTMLOptionElement} */ (pageNode(document,'option',label));
                 option.value=attachment.office;option.selected=attachment.office===current;officeSelect.append(option);
             }
             officeSelect.disabled=options.length===0;

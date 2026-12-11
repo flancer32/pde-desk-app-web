@@ -2,7 +2,7 @@
 /** @namespace Pde_Desk_Web_Browser_policyEditor @description Mounts the owner-local Policy editor. */
 
 /** Mount the replaceable, owner-local Consumer Policy editor. */
-/** @param {{container:HTMLElement;document:Document;operations:readonly {code:string;description:string;label?:string;group?:string;effect?:string}[];
+/** @param {{container:HTMLElement;document:Document;operations:readonly {code:string;description:string;purpose?:string;inputSchema?:any;outputSchema?:any;label?:string;group?:string;effect?:string}[];
  * operationNotes?:Record<string,string>;scopeDescription?:string;effectsDescription?:string;reviewWarning?:string;
  * listPolicies:()=>any[];confirmRemoval?:(context:any)=>boolean;removePolicy?:(context:any)=>Promise<void>;
  * savePolicy:(input:{record:any;context:any;expected:string[];codes:string[]})=>Promise<{status:'saved';operationCodes:readonly string[]}|{status:'cancelled'}>}} options
@@ -138,6 +138,33 @@ export function mountPolicyEditor({container, document, operations, operationNot
     /** @type {Map<string,HTMLInputElement>} */ const checkboxes = new Map();
     /** @param {{code:string;label?:string}} operation */
     const labelFor = operation => operation.label || operation.code.replaceAll('_', ' ').replace(/\b\w/gu, (/** @type {string} */ letter) => letter.toUpperCase());
+    /** @param {any} record @param {number} index */
+    const officeLabelFor=(record,index)=>{
+        if(record.officeName)return record.officeName;
+        const names=[...new Set((record.officeNames??[]).map((/** @type {any} */ item)=>item.officeName??item.officeCode).filter((/** @type {any} */ value)=>typeof value==='string'))];
+        return names.length?`Office codes: ${names.join(', ')}`:`Office name pending metadata · ${index+1}`;
+    };
+    /** @param {any} record @param {number} index */
+    const duplicateContextFor=(record,index)=>{
+        if(record.kind==='default')return '';
+        const matches=records.map((candidate,candidateIndex)=>({candidate,candidateIndex})).filter(({candidate})=>candidate.kind!=='default'&&
+            candidate.consumerName===record.consumerName&&candidate.context.office===record.context.office);
+        if(matches.length<2)return '';
+        const gatePeers=matches.filter(({candidate})=>candidate.context.gate===record.context.gate);
+        const accounts=[...new Set(gatePeers.map(({candidate})=>candidate.context.account))];
+        return [record.gateLabel?`Gate ${record.gateLabel}`:'',accounts.length>1?`Account relationship ${accounts.indexOf(record.context.account)+1}`:'',
+            `Consumer relationship ${matches.findIndex(({candidate})=>contextKey(candidate)===contextKey(record))+1||index+1}`].filter(Boolean).join(' · ');
+    };
+    /** @param {any} record @param {number} index */
+    const policyTargetLabel=(record,index)=>record.kind==='default'?`Default policy · ${officeLabelFor(record,index)}`
+        :`${record.consumerName||`Consumer name pending metadata · ${index+1}`}${duplicateContextFor(record,index)?` · ${duplicateContextFor(record,index)}`:''} · ${officeLabelFor(record,index)}`;
+    /** @param {any} value */
+    const observedAtLabel=value=>{
+        if(Number.isSafeInteger(value)&&value>=0)return new Date(value).toISOString();
+        return typeof value==='string'?value:'unavailable';
+    };
+    /** @param {any} metadata */
+    const metadataObservationLabel=metadata=>metadata?`Last observed from ${metadata.source||'source unavailable'} at ${observedAtLabel(metadata.observedAt)}`:'No cached metadata';
     for (const operation of operations) {
         const item = document.createElement('li');
         const label = document.createElement('label');
@@ -166,12 +193,9 @@ export function mountPolicyEditor({container, document, operations, operationNot
         records.forEach((record, index) => {
             const option = document.createElement('option');
             option.value = String(index);
-            const office = record.officeName || `Office name pending metadata · ${index + 1}`;
-            const consumer = record.consumerName || `Consumer name pending metadata · ${index + 1}`;
-            const duplicateName=record.kind!=='default'&&records.some((candidate,candidateIndex)=>candidateIndex!==index&&
-                candidate.kind!=='default'&&candidate.consumerName===record.consumerName&&candidate.context.office===record.context.office);
+            const office = officeLabelFor(record,index);
             option.textContent = record.kind==='default' ? `Default policy · ${office}`
-                : `${consumer}${duplicateName?` · Consumer relationship ${index+1}`:''} · ${office}`;
+                : `${record.consumerName||`Consumer name pending metadata · ${index+1}`}${duplicateContextFor(record,index)?` · ${duplicateContextFor(record,index)}`:''} · ${office}`;
             option.selected = record === selected;
             consumerSelect.append(option);
         });
@@ -220,19 +244,35 @@ export function mountPolicyEditor({container, document, operations, operationNot
         if(selected.kind==='default') addDetail(provenance, 'Policy', 'Default policy');
         else addDetail(provenance, 'Consumer', selected.consumerName || `Consumer name pending metadata · ${selectedIndex + 1}`);
         addDetail(provenance, 'Office', office);
-        if(selected.kind!=='default') addDetail(provenance, 'Gate Account', selected.gateLabel || 'unavailable');
+        if(selected.kind!=='default') addDetail(provenance, 'Gate origin', selected.gateLabel || 'unavailable');
         if(selected.kind!=='default' && selected.gateOAuthStatus) addDetail(provenance, 'Gate Consent', selected.gateOAuthStatus);
         if(selected.kind!=='default') {
             addDetail(technicalProvenance, 'Gate', selected.context.gate);
             addDetail(technicalProvenance, 'Account', selected.context.account);
             addDetail(technicalProvenance, 'Consumer', selected.context.consumer);
+            addDetail(technicalProvenance, 'Gate origin', selected.gateLabel || 'unavailable');
         }
         addDetail(technicalProvenance, 'Office', selected.context.office);
         addDetail(technicalProvenance, 'Desk ID', selected.context.deskId ?? 'unavailable');
         addDetail(technicalProvenance, 'Desk route', selected.context.desk ?? 'unavailable');
+        const officeMetadata=selected.kind==='default'?(selected.officeNames??[]):selected.officeMetadata?[selected.officeMetadata]:[];
+        if(officeMetadata.length){
+            officeMetadata.forEach((/** @type {any} */ metadata,/** @type {number} */ index)=>{
+                const context=`${metadata.gateLabel||metadata.gate||'Gate unavailable'} / ${metadata.account||'Account unavailable'}`;
+                addDetail(technicalProvenance, officeMetadata.length>1?`Office Code · ${context}`:'Office Code',metadata.officeCode||'unset');
+                addDetail(technicalProvenance, officeMetadata.length>1?`Office Code provenance · ${index+1}`:'Office metadata source · observed',metadataObservationLabel(metadata));
+            });
+        }else addDetail(technicalProvenance,'Office metadata','No cached metadata');
+        addDetail(technicalProvenance,'Consumer name provenance',metadataObservationLabel(selected.consumerMetadata));
         for (const operation of operations) {
             const item = document.createElement('li');
-            item.textContent = `${operation.code} — ${labelFor(operation)}: ${operation.description}`;
+            const name=document.createElement('strong');name.textContent=`${operation.code} — ${labelFor(operation)}`;
+            const catalog=document.createElement('dl');
+            addDetail(catalog,'Purpose',operation.purpose||operation.description);
+            addDetail(catalog,'Inputs',operation.inputSchema?JSON.stringify(operation.inputSchema):'No input schema declared.');
+            addDetail(catalog,'Outputs',operation.outputSchema?JSON.stringify(operation.outputSchema):'No output schema declared.');
+            addDetail(catalog,'Effects',operation.effect||operationNotes[operation.code]||'No effect description supplied.');
+            item.append(name,catalog);
             technicalOperations.append(item);
         }
         relationshipRecoveryNote.hidden=selected.kind==='default';
@@ -306,12 +346,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
     review.addEventListener('click', () => {
         if (!selected || !stateAvailable || saving) return;
         const selectedIndex=records.indexOf(selected);
-        const office=selected.officeName||`Office name pending metadata · ${selectedIndex+1}`;
-        const consumer=selected.consumerName||`Consumer name pending metadata · ${selectedIndex+1}`;
-        const duplicateName=selected.kind!=='default'&&records.some((candidate,candidateIndex)=>candidateIndex!==selectedIndex&&
-            candidate.kind!=='default'&&candidate.consumerName===selected.consumerName&&candidate.context.office===selected.context.office);
-        const targetLabel=selected.kind==='default'?`Default policy · ${office}`
-            :`${consumer}${duplicateName?` · Consumer relationship ${selectedIndex+1}`:''} · ${office}`;
+        const targetLabel=policyTargetLabel(selected,selectedIndex);
         const reviewedSnapshot = snapshot({
             targetKey:contextKey(selected),
             targetLabel,

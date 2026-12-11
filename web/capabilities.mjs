@@ -160,6 +160,9 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
         const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
             code:operation.code,
             label:operationLabels[operation.code] ?? operation.definition.document.title,
+            purpose:operation.definition.document.description,
+            inputSchema:operation.definition.document.inputSchema,
+            outputSchema:operation.definition.document.outputSchema ?? null,
             group:operationGroups[operation.code] ?? (operation.definition.document.annotations?.readOnlyHint===true?'read':
                 operation.definition.document.annotations?.readOnlyHint===false?'write':undefined),
             effect:operationEffects[operation.code],
@@ -169,19 +172,30 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
             listPolicies:() => {
                 const application = requireRuntimeOwner();
                 const snapshot=application.desk.snapshot(),policies = application.desk.listConsumerPolicies();
+                const gateLabels=new Map();
+                for(const item of snapshot.gateOrigins??[]){
+                    if(typeof item?.gate!=='string'||typeof item?.origin!=='string')continue;
+                    const origins=gateLabels.get(item.gate)??new Set();origins.add(item.origin);gateLabels.set(item.gate,origins);
+                }
+                const gateLabel=/** @param {string} gate @returns {string|undefined} */ gate=>{
+                    const origins=[...(gateLabels.get(gate)??[])];return origins.length?origins.join(', '):undefined;
+                };
                 if (policies.some((/** @type {any} */ policy) => policy.context.deskId !== application.desk.deskId))
                     throw Error('Desk Core returned a Policy for another Desk');
                 const selection=requireAvailableOfficeContext(application);
                 const scopedPolicies=selection.scope==='office'?policies.filter((/** @type {any} */ policy)=>policy.context.office===selection.office):policies;
                 const consumers=scopedPolicies.map((/** @type {any} */ policy)=>({...policy,kind:'consumer',
+                    gateLabel:gateLabel(policy.context.gate),
                     relationshipRevision:snapshot.attachments.find((/** @type {any} */ attachment)=>attachment.office===policy.context.office&&
                         attachment.desk===policy.context.desk)?.relationshipRevision}));
                 if(!includeDefaultPolicy)return consumers;
                 const attachments=selection.scope==='office'?snapshot.attachments.filter((/** @type {any} */ item)=>item.office===selection.office):snapshot.attachments;
                 const defaults=attachments.map((/** @type {any} */ attachment)=>{
-                    const officeNames=[...new Set((attachment.officeMetadata??[]).map((/** @type {any} */ metadata)=>metadata.officeCode))];
+                    const officeMetadata=(attachment.officeMetadata??[]).map((/** @type {any} */ metadata)=>({...metadata,gateLabel:gateLabel(metadata.gate)}));
+                    const officeNames=[...new Set(officeMetadata.map((/** @type {any} */ metadata)=>metadata.officeCode))];
                     return {kind:'default',context:{deskId:application.desk.deskId,office:attachment.office},
                         deskLabel:attachment.label,officeName:officeNames.length===1?officeNames[0]:undefined,
+                        officeNames:officeMetadata,
                         relationshipRevision:attachment.relationshipRevision,policy:[...(attachment.defaultExposition??[])]};
                 });
                 return [...defaults,...consumers];

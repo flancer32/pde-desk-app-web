@@ -114,7 +114,7 @@ test('Policy choices and saved Operations use readable labels with technical ide
     }
     const currentPolicy = tree.find(item => item.attributes.role === 'status');
     assert.match(text(container), /Saved: 1 of 2 allowed/);
-    assert.match(text(provenance ?? new Element('#missing-provenance')), /Gate Account.*unavailable/);
+    assert.match(text(provenance ?? new Element('#missing-provenance')), /Gate origin.*unavailable/);
     const operationLabels = tree.filter(item => item.tag === 'label').map(text);
     assert.ok(operationLabels.some(label => /Read/.test(label)));
     assert.doesNotMatch(operationLabels.join(' '), /(?:^|\s)(?:read|send):/);
@@ -127,7 +127,7 @@ test('Policy choices and saved Operations use readable labels with technical ide
     assert.match(text(technical), /office-a/);
     assert.match(text(technical), /Desk ID.*desk-id/);
     assert.match(text(technical), /desk/);
-    assert.match(text(technical), /read — Read: Read a record\./);
+    assert.match(text(technical), /read — Read.*Purpose.*Read a record\./);
 });
 
 test('Operation selection preserves focused checkbox nodes and keyboard editing continuity', async() => {
@@ -407,10 +407,17 @@ test('Default policy uses the same reviewed editor and leaves unknown operations
     assert.deepEqual(calls[0].codes,['read']);
 });
 
-test('identically named Consumers in one Office receive a neutral selector disambiguator',async()=>{
+test('identically named Consumers include Gate and Account context without exposing identifiers',async()=>{
     const records=[
-        {...consumers[0],consumerName:'Shared name',officeName:'Office A'},
-        {...consumers[0],context:{...consumers[0].context,gate:'gate-b',account:'account-b',consumer:'access-b'},consumerName:'Shared name',officeName:'Office A'},
+        {...consumers[0],consumerName:'Shared name',officeName:'Office A',gateLabel:'https://north.example',
+            officeMetadata:{gate:'gate-a',account:'account-a',officeCode:'work',source:'office-channel',observedAt:100},
+            consumerMetadata:{name:'Shared name',source:'gate-account-api',observedAt:200}},
+        {...consumers[0],context:{...consumers[0].context,gate:'gate-a',account:'account-b',consumer:'access-b'},consumerName:'Shared name',officeName:'Office A',
+            gateLabel:'https://north.example',officeMetadata:{gate:'gate-a',account:'account-b',officeCode:'work',source:'office-channel',observedAt:101},
+            consumerMetadata:{name:'Shared name',source:'gate-account-api',observedAt:201}},
+        {...consumers[0],context:{...consumers[0].context,gate:'gate-b',account:'account-c',consumer:'access-c'},consumerName:'Shared name',officeName:'Office A',
+            gateLabel:'https://south.example',officeMetadata:{gate:'gate-b',account:'account-c',officeCode:'work',source:'office-channel',observedAt:102},
+            consumerMetadata:{name:'Shared name',source:'gate-account-api',observedAt:202}},
     ];
     const container=new Element('main');
     const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),operations,listPolicies:()=>records,
@@ -418,10 +425,36 @@ test('identically named Consumers in one Office receive a neutral selector disam
     await editor.ready;
     const options=descendants(container).find(item=>item.tag==='select')?.children??[];
     assert.deepEqual(options.map(option=>option.textContent),[
-        'Shared name · Consumer relationship 1 · Office A',
-        'Shared name · Consumer relationship 2 · Office A',
+        'Shared name · Gate https://north.example · Account relationship 1 · Consumer relationship 1 · Office A',
+        'Shared name · Gate https://north.example · Account relationship 2 · Consumer relationship 2 · Office A',
+        'Shared name · Gate https://south.example · Consumer relationship 3 · Office A',
     ]);
-    for(const option of options)assert.doesNotMatch(option.textContent,/gate-a|account-a|access-a|gate-b|account-b|access-b/);
+    for(const option of options)assert.doesNotMatch(option.textContent,/gate-a|account-a|access-a|gate-b|account-b|access-b|account-c|access-c/);
+    const technical=descendants(container).find(item=>item.tag==='details');
+    assert.match(text(technical??new Element('#missing-technical')),/Last observed from gate-account-api at 1970-01-01T00:00:00\.200Z/);
+    assert.match(text(technical??new Element('#missing-technical')),/Last observed from office-channel at 1970-01-01T00:00:00\.100Z/);
+});
+
+test('Default policy preserves multiple scoped Office Codes in its label and technical details',async()=>{
+    const record={kind:'default',context:{deskId:'desk-id',office:'office-a'},officeNames:[
+        {gate:'gate-a',account:'account-a',gateLabel:'https://north.example',officeCode:'work',source:'office-channel',observedAt:100},
+        {gate:'gate-b',account:'account-b',gateLabel:'https://south.example',officeCode:'archive',source:'office-channel',observedAt:200},
+    ],relationshipRevision:1,policy:['read']};
+    const container=new Element('main');
+    const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),
+        operations:[{code:'read',description:'Read data',inputSchema:{type:'object',properties:{query:{type:'string'}}},
+            outputSchema:{type:'object',properties:{items:{type:'array'}}},effect:'Returns matching items.'}],
+        listPolicies:()=>[record],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+    await editor.ready;
+    const select=descendants(container).find(item=>item.tag==='select');
+    assert.equal(select?.children[0]?.textContent,'Default policy · Office codes: work, archive');
+    const technical=descendants(container).find(item=>item.tag==='details');
+    assert.match(text(technical??new Element('#missing-technical')),/Office Code.*work/);
+    assert.match(text(technical??new Element('#missing-technical')),/Office Code.*archive/);
+    assert.match(text(technical??new Element('#missing-technical')),/Purpose.*Read data/);
+    assert.match(text(technical??new Element('#missing-technical')),/Inputs.*query/);
+    assert.match(text(technical??new Element('#missing-technical')),/Outputs.*items/);
+    assert.match(text(technical??new Element('#missing-technical')),/Effects.*Returns matching items/);
 });
 
 test('a changed attachment revision invalidates Default and Consumer reviews after refresh',async()=>{

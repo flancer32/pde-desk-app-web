@@ -32,6 +32,8 @@ test('Desk bootstrap delegates application composition through bounded capabilit
     assert.match(startup, /deskComponents\.mountPdePages\(/);
     assert.doesNotMatch(startup, /presentation\.mount\(/);
     assert.match(startup, /const client=await connectRuntime\(\{setDiagnosticRelay,adapters,defaultExposition/);
+    assert.match(startup, /applicationPresentation\?\.refreshAccess\?\.\(\)/,
+        'SharedWorker state updates refresh Office labels as well as Policy rows');
     assert.doesNotMatch(startup, /Pde_Desk_Core_|Pde_Wire_|openInstallation/,
         'document presentation does not compose Core, Wire or installation storage');
     const worker = await readFile(new URL('web/runtime-worker.mjs', root), 'utf8');

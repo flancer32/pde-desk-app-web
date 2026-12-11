@@ -79,6 +79,25 @@ test('Access selects one known Office before mounting the shared editor',async()
     assert.equal(location.hash,'#office=office-2');
     assert.deepEqual(acceptedHashes,['#office=office-1','#office=office-2']);
     assert.equal(editorRefreshOptions.current.resetSelection,true);
+    offices[0].officeName='Renamed Office';
+    await page.refresh();
+    assert.equal(officeSelect.children[1]?.textContent,'Renamed Office','Runtime metadata updates refresh the Office selector');
+});
+
+test('Office selector names multiple scoped Office Codes without choosing one',async()=>{
+    const offices=[{office:'office-1',officeNames:[
+        {officeName:'work',gate:'gate-a',account:'account-a',source:'office-channel',observedAt:1},
+        {officeName:'archive',gate:'gate-b',account:'account-b',source:'office-channel',observedAt:2},
+    ]}];
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),
+        createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text}),
+        defaultView:{location:{hash:'',pathname:'/pde/access',search:''},history:{replaceState(){}},addEventListener(){}}});
+    const section=new Element('section');
+    const capabilities={readLocalInstallation:async()=>({status:'available',scope:'standalone',officeOptions:offices,attachments:offices}),
+        mountPolicyEditor:()=>({refresh:async()=>{},prepareTargetChange:()=>true})};
+    const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{}});
+    await page.refresh();
+    assert.equal(section.findAll('select')[0]?.children[1]?.textContent,'Office codes: work, archive · 2 Gate accounts');
 });
 
 test('unknown initial Office selection stays blocked until explicit recovery',async()=>{

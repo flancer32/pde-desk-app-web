@@ -110,11 +110,16 @@ test('diagnostic capability is standalone-only and turns a failed read into unav
 
 test('shared editor exposes local Default targets and saves through the Runtime Owner',async()=>{
     const office='11111111-1111-4111-8111-111111111111',/** @type {any[]} */ records=[];
-    const attachment={office,desk:'echo',label:'Echo',relationshipRevision:7,defaultExposition:['call'],officeMetadata:[
-        {gate:'gate-id',account:'account-id',office,officeCode:'Work',source:'office-channel',observedAt:10}]};
-    const desk={deskId:'desk-id',snapshot:()=>({attachments:[attachment]}),listConsumerPolicies:()=>[
+    const officeNames=[
+        {gate:'gate-id',account:'account-id',office,officeCode:'Work',source:'office-channel',observedAt:10},
+        {gate:'gate-other',account:'account-other',office,officeCode:'Archive',source:'office-channel',observedAt:11},
+    ];
+    const attachment={office,desk:'echo',label:'Echo',relationshipRevision:7,defaultExposition:['call'],officeMetadata:officeNames};
+    const desk={deskId:'desk-id',snapshot:()=>({attachments:[attachment],gateOrigins:[{gate:'gate-id',origin:'https://gate.example'},
+        {gate:'gate-other',origin:'https://other.example'}]}),listConsumerPolicies:()=>[
         {context:{deskId:'desk-id',gate:'gate-id',account:'account-id',consumer:'consumer-id',office,desk:'echo'},
-            deskLabel:'Echo',officeName:'Work',consumerName:'Person',policy:['call']}],
+            deskLabel:'Echo',officeName:'Work',consumerName:'Person',officeMetadata:officeNames[0],
+            consumerMetadata:{name:'Person',source:'gate-account-api',observedAt:12},policy:['call']}],
         /** @param {any} context @param {string[]} expected @param {string[]} codes @param {number} revision */
         updateConsumerPolicy:async(context,expected,codes,revision)=>records.push(['consumer',context,expected,codes,revision]),
         /** @param {string} office @param {string[]} codes @param {string[]} expected @param {number} revision */
@@ -125,17 +130,27 @@ test('shared editor exposes local Default targets and saves through the Runtime 
         mountPolicyEditorView:(/** @type {any} */ input)=>(mounted=input),mountDeskDiagnostics:()=>({}),
         resolveOfficeContext:(/** @type {any} */ {attachments})=>({status:'available',scope:'office',office,attachment:attachments[0]}),
         getLifecycle:()=>({status:'available'}),getApplication:()=>application,getAdapters:()=>[{operations:[
-            {code:'read-op',definition:{document:{title:'Read',description:'Read only',annotations:{readOnlyHint:true}}}},
+            {code:'read-op',definition:{document:{title:'Read',description:'Read only',inputSchema:{type:'object',properties:{query:{type:'string'}}},
+                outputSchema:{type:'object',properties:{items:{type:'array'}}},annotations:{readOnlyHint:true}}}},
             {code:'write-op',definition:{document:{title:'Write',description:'Writes',annotations:{readOnlyHint:false}}}},
             {code:'unknown-op',definition:{document:{title:'Other',description:'Unclassified'}}},
         ]}],windowObject});
-    capabilities.mountPolicyEditor({container:/** @type {any} */ ({}),document:/** @type {any} */ ({}),includeDefaultPolicy:true});
+    capabilities.mountPolicyEditor({container:/** @type {any} */ ({}),document:/** @type {any} */ ({}),includeDefaultPolicy:true,
+        operationEffects:{'read-op':'Reads local data without external changes.'}});
     const editorOptions=/** @type {any} */ (mounted),policies=editorOptions.listPolicies();
     assert.deepEqual(editorOptions.operations.map((/** @type {any} */ operation)=>operation.group),['read','write',undefined]);
     assert.deepEqual(policies.map((/** @type {any} */ item)=>item.kind),['default','consumer']);
-    assert.deepEqual(policies[0],{kind:'default',context:{deskId:'desk-id',office},deskLabel:'Echo',officeName:'Work',
+    assert.deepEqual(policies[0],{kind:'default',context:{deskId:'desk-id',office},deskLabel:'Echo',officeName:undefined,officeNames:[
+        {...officeNames[0],gateLabel:'https://gate.example'},{...officeNames[1],gateLabel:'https://other.example'}],
         relationshipRevision:7,policy:['call']});
     assert.equal(policies[1].relationshipRevision,7);
+    assert.equal(policies[1].gateLabel,'https://gate.example');
+    assert.equal(policies[1].consumerMetadata.source,'gate-account-api');
+    assert.equal(policies[1].officeMetadata.officeCode,'Work');
+    assert.equal(editorOptions.operations[0].purpose,'Read only');
+    assert.deepEqual(editorOptions.operations[0].inputSchema,{type:'object',properties:{query:{type:'string'}}});
+    assert.deepEqual(editorOptions.operations[0].outputSchema,{type:'object',properties:{items:{type:'array'}}});
+    assert.equal(editorOptions.operations[0].effect,'Reads local data without external changes.');
     assert.deepEqual(await editorOptions.savePolicy({record:policies[0],context:policies[0].context,expected:['call'],codes:[]}),
         {status:'saved',operationCodes:[]});
     assert.deepEqual(records,[[office,[],['call'],7]]);
