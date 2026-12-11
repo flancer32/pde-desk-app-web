@@ -73,8 +73,9 @@ export function mountPolicyEditor({container, document, operations, operationNot
     let stateAvailable = false;
     let saving = false;
     let reviewChanged = false;
+    /** @type {{targetKey:string;context:any;expected:readonly string[];codes:readonly string[]}|null} */ let reviewed = null;
     /** @param {any} record */
-    const contextKey = record => JSON.stringify([record.context.gate, record.context.account,
+    const contextKey = record => JSON.stringify([record.context.deskId, record.context.gate, record.context.account,
         record.context.consumer, record.context.office, record.context.desk]);
     /** @param {HTMLElement} parent @param {string} label @param {string} value */
     const addDetail = (parent, label, value) => {
@@ -101,11 +102,28 @@ export function mountPolicyEditor({container, document, operations, operationNot
             list.append(item);
         }
     };
-    /** @param {string[]} left @param {string[]} right */
+    /** @param {readonly string[]} left @param {readonly string[]} right */
     const sameCodes = (left, right) => {
         const a = [...left].sort();
         const b = [...right].sort();
         return a.length === b.length && a.every((code, index) => code === b[index]);
+    };
+    /** @param {any} value */
+    const snapshot = value => {
+        const copy = JSON.parse(JSON.stringify(value));
+        const freeze = /** @param {any} item */ item => {
+            if (item && typeof item === 'object' && !Object.isFrozen(item)) {
+                for (const child of Object.values(item)) freeze(child);
+                Object.freeze(item);
+            }
+            return item;
+        };
+        return freeze(copy);
+    };
+    const invalidateReview = () => {
+        reviewed = null;
+        reviewChanged = false;
+        reviewPanel.hidden = true;
     };
     /** @type {Map<string,HTMLInputElement>} */ const checkboxes = new Map();
     /** @param {{code:string;label?:string}} operation */
@@ -119,6 +137,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
         checkbox.addEventListener('change', () => {
             staged = checkbox.checked ? [...staged, operation.code] : staged.filter(code => code !== operation.code);
             staged.sort();
+            invalidateReview();
             status.textContent = 'Edits are staged locally and have not been saved.';
             render();
         });
@@ -151,6 +170,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
         }
         consumerSelect.disabled = !stateAvailable || saving || records.length === 0;
         const available = Boolean(selected) && stateAvailable && !saving;
+        review.disabled = !available;
         all.disabled = !available;
         clear.disabled = !available;
         remove.disabled = !available || typeof confirmRemoval !== 'function' || typeof removePolicy !== 'function';
@@ -199,6 +219,8 @@ export function mountPolicyEditor({container, document, operations, operationNot
             stateAvailable = true;
             selected = records.find(record => contextKey(record) === previousKey) ?? (previousKey ? null : selectFirst ? records[0] : null);
             staged = selected ? keepDraft && contextKey(selected) === previousKey ? previousDraft : [...selected.policy] : previousDraft;
+            if (reviewed && (!selected || contextKey(selected) !== reviewed.targetKey ||
+                !sameCodes(selected.policy, reviewed.expected) || !sameCodes(staged, reviewed.codes))) invalidateReview();
             status.textContent = selected ? 'Local Consumer relationships refreshed.'
                 : records.length ? 'The previous Consumer relationship is unavailable. Choose a Consumer to continue.'
                     : 'No local Consumer relationships are available.';
@@ -212,36 +234,43 @@ export function mountPolicyEditor({container, document, operations, operationNot
     consumerSelect.addEventListener('change', () => {
         selected = consumerSelect.value === '' ? null : records[Number(consumerSelect.value)] ?? null;
         staged = selected ? [...selected.policy] : [];
-        reviewChanged = false;
-        reviewPanel.hidden = true;
+        invalidateReview();
         status.textContent = selected ? 'Review the selected Consumer Policy and Operations before saving.'
             : 'Choose a Consumer relationship Access to review its Policy.';
         render();
     });
     all.addEventListener('click', () => {
         staged = operations.map(operation => operation.code).sort();
-        reviewPanel.hidden = true;
+        invalidateReview();
         status.textContent = 'Unsaved changes. Saved access remains in effect.';
         render();
     });
     clear.addEventListener('click', () => {
         staged = [];
-        reviewPanel.hidden = true;
+        invalidateReview();
         status.textContent = 'Unsaved changes. Saved access remains in effect.';
         render();
     });
     review.addEventListener('click', () => {
+        if (!selected || !stateAvailable || saving) return;
+        const reviewedSnapshot = snapshot({
+            targetKey:contextKey(selected),
+            context:selected.context,
+            expected:[...selected.policy].sort(),
+            codes:[...staged].sort(),
+        });
+        reviewed = reviewedSnapshot;
         reviewList.replaceChildren();
         for (const operation of operations) {
-            const was = selected?.policy.includes(operation.code) ?? false;
-            const now = staged.includes(operation.code);
+            const was = reviewedSnapshot.expected.includes(operation.code);
+            const now = reviewedSnapshot.codes.includes(operation.code);
             if (was === now) continue;
             const item = document.createElement('li'); item.textContent = `${now ? 'Allow' : 'Deny'} ${labelFor(operation)}${now && operation.effect ? ` — ${operation.effect}` : ''}`; reviewList.append(item);
         }
-        reviewChanged = !sameCodes(staged, selected?.policy ?? []);
-        reviewPanel.hidden = false; save.disabled = !reviewChanged;
+        reviewChanged = !sameCodes(reviewedSnapshot.codes, reviewedSnapshot.expected);
+        reviewPanel.hidden = false; save.disabled = !stateAvailable || saving || !reviewChanged;
     });
-    cancel.addEventListener('click', () => {if (selected) staged = [...selected.policy]; reviewChanged = false; reviewPanel.hidden = true; render();});
+    cancel.addEventListener('click', () => {if (selected) staged = [...selected.policy]; invalidateReview(); render();});
     remove.addEventListener('click', async () => {
         if (!selected || !stateAvailable || saving || typeof removePolicy !== 'function' ||
             typeof confirmRemoval !== 'function' || !confirmRemoval(selected.context)) return;
@@ -262,34 +291,41 @@ export function mountPolicyEditor({container, document, operations, operationNot
         }
     });
     save.addEventListener('click', async () => {
-        if (!selected || !stateAvailable || saving) return;
-        const submitted = [...staged].sort();
-        const target = selected;
+        const reviewedSnapshot = reviewed;
+        if (!selected || !stateAvailable || saving || !reviewChanged || !reviewedSnapshot || contextKey(selected) !== reviewedSnapshot.targetKey ||
+            !sameCodes(staged, reviewedSnapshot.codes)) return;
+        const submitted = [...reviewedSnapshot.codes];
+        const targetKey = reviewedSnapshot.targetKey;
+        const targetContext = reviewedSnapshot.context;
+        const expected = [...reviewedSnapshot.expected];
         saving = true;
         status.textContent = 'Saving through the active Desk Runtime Owner…';
         render();
         try {
-            const result = await savePolicy({context:target.context, expected:[...target.policy], codes:submitted});
+            const result = await savePolicy({context:targetContext, expected, codes:submitted});
             if (result.status === 'cancelled') {
                 status.textContent = 'Save cancelled. The staged edits remain unsaved.';
                 return;
             }
+            const target = records.find(record => contextKey(record) === targetKey);
+            if (!target) throw Error('Reviewed Policy target is no longer available');
             const savedRecord = {...target, policy:[...result.operationCodes]};
-            records = records.map(record => contextKey(record) === contextKey(target) ? savedRecord : record);
+            records = records.map(record => contextKey(record) === targetKey ? savedRecord : record);
             selected = savedRecord;
             staged = [...result.operationCodes];
+            invalidateReview();
             status.textContent = 'Policy saved by the Desk Runtime Owner.';
         } catch {
             const observed = await refresh({selectFirst:false, preserveStaged:true});
             if (!observed.available) {
                 status.textContent = 'Save result is unknown. Policy state is unavailable; the staged edits remain local and were not retried.';
             } else {
-                const current = records.find(record => contextKey(record) === contextKey(target));
+                const current = records.find(record => contextKey(record) === targetKey);
                 if (!current) {
                     status.textContent = 'The selected Consumer is no longer available. Its staged edits remain isolated; choose another Consumer deliberately.';
                 } else if (sameCodes(current.policy, submitted)) {
                     status.textContent = 'Save result is unconfirmed. The current Policy matches the staged edits; review the state before any deliberate retry.';
-                } else if (!sameCodes(current.policy, target.policy)) {
+                } else if (!sameCodes(current.policy, expected)) {
                     status.textContent = 'The selected Policy changed while saving. Current state is shown; the submitted edits remain staged for review before any deliberate retry.';
                 } else {
                     status.textContent = 'Save failed. The current Policy is unchanged; the staged edits remain available for a deliberate retry.';

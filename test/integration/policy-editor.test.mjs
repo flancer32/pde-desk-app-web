@@ -154,6 +154,87 @@ test('Operation selection preserves focused checkbox nodes and keyboard editing 
     assert.deepEqual(saves[0].codes, ['send']);
 });
 
+test('changing staged Operations invalidates review and saving uses the next reviewed selection', async() => {
+    const container = new Element('main');
+    /** @type {any[]} */ const saves = [];
+    const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
+        listPolicies:() => consumers,
+        savePolicy:async input => {saves.push(input); return {status:'saved', operationCodes:[...input.codes]};}});
+    await editor.ready;
+    const tree = descendants(container);
+    const send = tree.find(item => item.tag === 'input' && item.value === 'send');
+    assert.ok(send);
+    send.checked = true;
+    send.dispatch('change');
+    tree.find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
+    const reviewPanel = descendants(container).find(item => item.tag === 'section' &&
+        item.children.some(child => child.textContent === 'Review changes') &&
+        item.children.some(child => child.textContent === 'Save changes'));
+    assert.ok(reviewPanel);
+    assert.equal(reviewPanel.hidden, false);
+
+    send.checked = false;
+    send.dispatch('change');
+    assert.equal(reviewPanel.hidden, true);
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, true);
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
+    assert.equal(saves.length, 0);
+
+    send.checked = true;
+    send.dispatch('change');
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
+    assert.deepEqual(saves.map(input => ({context:input.context, expected:input.expected, codes:input.codes})), [
+        {context:consumers[0].context, expected:['read'], codes:['read','send']},
+    ]);
+});
+
+test('changing the selected Consumer invalidates reviewed target before save', async() => {
+    const container = new Element('main');
+    /** @type {any[]} */ const saves = [];
+    const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
+        listPolicies:() => consumers,
+        savePolicy:async input => {saves.push(input); return {status:'saved', operationCodes:[...input.codes]};}});
+    await editor.ready;
+    const tree = descendants(container);
+    const send = tree.find(item => item.tag === 'input' && item.value === 'send');
+    assert.ok(send);
+    send.checked = true;
+    send.dispatch('change');
+    tree.find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
+    const select = descendants(container).find(item => item.tag === 'select');
+    assert.ok(select);
+    select.value = '1';
+    select.dispatch('change');
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, true);
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
+    assert.equal(saves.length, 0);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, false]);
+});
+
+test('Policy targets from different Desk installations remain isolated by desk identity', async() => {
+    const container = new Element('main');
+    const records = [consumers[0], {...consumers[0], context:{...consumers[0].context, deskId:'another-desk'}, policy:[]}];
+    /** @type {any[]} */ const saves = [];
+    const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document), operations,
+        listPolicies:() => records,
+        savePolicy:async input => {saves.push(input); return {status:'saved', operationCodes:[...input.codes]};}});
+    await editor.ready;
+    const select = descendants(container).find(item => item.tag === 'select');
+    assert.ok(select);
+    select.value = '1';
+    select.dispatch('change');
+    descendants(container).find(item => item.tag === 'button' && item.textContent === 'Allow all')?.dispatch('click');
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
+    await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
+    assert.equal(saves.length, 1);
+    assert.equal(saves[0].context.deskId, 'another-desk');
+
+    select.value = '0';
+    select.dispatch('change');
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, false]);
+});
+
 test('confirmed stale Policy refresh keeps the submitted draft for deliberate conditional retry', async() => {
     const container = new Element('main');
     let reads = 0;
@@ -169,8 +250,10 @@ test('confirmed stale Policy refresh keeps the submitted draft for deliberate co
     await tree.find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /Policy changed/);
     assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
-    assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, false);
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, true,
+        'a refreshed Policy invalidates the previous review until the current state is reviewed again');
     await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, false);
     await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     assert.deepEqual(saves.map(input => input.expected), [['read'], ['send']]);
 });
@@ -234,7 +317,8 @@ test('a matching refreshed Policy does not turn a lost save acknowledgment into 
     await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
     await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /result is unconfirmed.*matches the staged edits/);
-    assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, false);
+    assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, true,
+        'a refreshed Policy requires a fresh review after an unconfirmed save result');
 });
 
 test('persistence failure and unavailable refresh report only observed state and retain staged edits', async() => {
