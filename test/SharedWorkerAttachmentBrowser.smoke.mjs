@@ -286,10 +286,11 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         resetPopup.location.href='${deskOrigin}/pde/installation?worker-smoke=reset';
         const resetDeskId=await resetOwnerReady;if(resetDeskId!==deskIds[0])throw Error('Reset owner did not share the active installation');
         const resetDone=new Promise((resolve,reject)=>{const seen=new Set();const timer=setTimeout(()=>reject(Error('Confirmed reset did not close both Desk views: '+JSON.stringify([...seen]))),10000);const listener=event=>{if(event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-reset-complete')return;const key=event.source===resetPopup?'standalone':event.source===frames[0].contentWindow?'iframe':null;if(!key)return;seen.add(key);if(seen.size===2){clearTimeout(timer);window.removeEventListener('message',listener);resolve();}};window.addEventListener('message',listener);});
-        resetPopup.postMessage({type:'worker-smoke-reset'},'${deskOrigin}');await resetDone;resetPopup.close();
+        resetPopup.postMessage({type:'worker-smoke-reset'},'${deskOrigin}');await resetDone;
         const recreatedReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Desk did not initialize after confirmed reset')),10000);const listener=event=>{if(event.source!==frames[0].contentWindow||event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-ready')return;clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data.deskId);};window.addEventListener('message',listener);});
         frames[0].src='${deskOrigin}/pde/bridge?after-reset='+Date.now();
         const recreatedDeskId=await recreatedReady;if(recreatedDeskId===deskIds[0])throw Error('Confirmed reset retained the previous Desk identity');
+        resetPopup.close();
         await report('PASS:two shared Desk views; distinct Echo/Echo2 identities and settings; Gate trust; upper/lower/as-is; originating Office routing/no fallback; close/restart persistence; confirmed reset and fresh identity');
       }catch(error){await report('FAIL:'+progress+':'+String(error?.stack??error));}
     </script>`;

@@ -283,7 +283,7 @@ scope.onconnect=(/** @type {MessageEvent} */ event)=>{
                 try {const client=requireConnectedClient(clients,clientId,port);
                     requireCommandAuthority(client,message.action,message.args);
                     const value=await command(message.action,message.args,clientId);port.postMessage({type:'response',requestId:message.requestId,value});
-                    if(message.action==='resetDeskInstallation' && resetState==='complete'){port.postMessage({type:'reset'});port.close();if(clientId)clients.delete(clientId);}}
+                    if(message.action==='resetDeskInstallation' && resetState==='complete'){port.postMessage({type:'reset'});port.close();if(clientId)clients.delete(clientId);scope.close();}}
                 catch(error){port.postMessage({type:'error',requestId:message.requestId,message:error instanceof Error?error.message:'Desk Runtime command failed'});}
                 return;
             }
