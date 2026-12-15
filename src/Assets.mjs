@@ -29,7 +29,7 @@ function cacheControl(url) {
 /** @returns {Pde_Desk_Web_AssetUrlInventory} */
 function assetUrls() {
     return new Map([
-        ...['menu.mjs','desk-entry.mjs','desk.mjs','deskComponents.mjs','capabilities.mjs','dashboard.mjs','diagnostics.mjs','diagnosticsView.mjs','bootstrap.mjs','officeContext.mjs','officeLabels.mjs','readiness.mjs','adminAvailability.mjs','policyEditor.mjs','gateTrust.mjs','pdePages.mjs','pdePageView.mjs','pdeAccessPage.mjs','pdeConnectionsPage.mjs','pdeActivityPage.mjs','pdeInstallationPage.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs','resource-entry.mjs',
+        ...['menu.mjs','desk-entry.mjs','desk.mjs','deskComponents.mjs','capabilities.mjs','dashboard.mjs','diagnostics.mjs','diagnosticsView.mjs','bootstrap.mjs','officeContext.mjs','officeLabels.mjs','readiness.mjs','adminAvailability.mjs','policyEditor.mjs','gateTrust.mjs','pdePages.mjs','pdePageView.mjs','pdeOverviewPage.mjs','pdeAccessPage.mjs','pdeConnectionsPage.mjs','pdeActivityPage.mjs','pdeInstallationPage.mjs','Application.mjs','attachment.mjs','storage.mjs','router.mjs','resource-entry.mjs',
             'runtimeClient.mjs','runtime-worker.mjs','runtime-command-admission.mjs','resource-composition.mjs','document-lifecycle.mjs',
             'desk-config.mjs','desk.css'].map(name => /** @type {[string,URL]} */ (['/pde/desk/' + name, new URL('../web/' + name, import.meta.url)])),
         ...['bg-light.webp','bg-dark.webp','teqcms.ico'].map(name => /** @type {[string,URL]} */ (['/pde/desk/img/' + name,new URL('../web/assets/img/' + name,import.meta.url)])),

@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mountPdeOverviewPage} from '../../web/pdeOverviewPage.mjs';
+
+class Element {
+    /** @type {string} */ tag;
+    /** @type {Element[]} */ children=[];
+    /** @type {Record<string,string>} */ attributes={};
+    /** @type {Record<string,Function>} */ listeners={};
+    /** @type {any} */ textContent='';
+    /** @type {any} */ value='';
+    /** @param {string} tag */ constructor(tag){this.tag=tag;}
+    /** @param {string} name @param {string} value */ setAttribute(name,value){this.attributes[name]=value;}
+    /** @param {string} name */ getAttribute(name){return this.attributes[name]??null;}
+    /** @param {...Element} children */ append(...children){this.children.push(...children);}
+    /** @param {...Element} children */ replaceChildren(...children){this.children=[...children];}
+    /** @param {string} name @param {Function} listener */ addEventListener(name,listener){this.listeners[name]=listener;}
+    /** @param {string} selector */ querySelector(selector){return this.find(item=>selector==='[data-pde-status]'&&item.getAttribute('data-pde-status')!==null);}
+    /** @returns {Element[]} */ walk(){return [this,...this.children.flatMap(item=>item.walk())];}
+    /** @param {(item:Element)=>boolean} predicate */ find(predicate){return this.walk().find(predicate)??null;}
+}
+
+test('overview shows scoped local state without exposing attachment identity or implying live authority',async()=>{
+    const office='123e4567-e89b-42d3-a456-426614174000';
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),defaultView:null});
+    const section=new Element('section');
+    const page=mountPdeOverviewPage({document,section:/** @type {any} */ (section),resource:{name:'Echo'},capabilities:{
+        readLocalInstallation:async()=>({status:'available',scope:'office',office,attachments:[{office,desk:'echo',label:'Private desk label'}],
+            policies:{activeEntries:2,configuredOperationAssignments:5},observations:{invocations:'unavailable'}}),
+    }});
+    await page.refresh();
+    const visible=section.walk().map(item=>item.textContent).filter(value=>typeof value==='string').join(' ');
+    assert.match(visible,/Echo PDE overview/);
+    assert.match(visible,/saved Office relationship/);
+    assert.match(visible,/2 active local Consumer Policies with 5 configured Operation choices/);
+    assert.match(visible,/Gate Permission, live Office connectivity and Resource readiness are separate/);
+    assert.doesNotMatch(visible,new RegExp(office));
+    assert.doesNotMatch(visible,/Private desk label/,'the Desk-assigned label is not an Office name');
+});
+
+test('invalid Office selection offers explicit recovery from saved Office choices only',async()=>{
+    const office='123e4567-e89b-42d3-a456-426614174001';
+    const location={hash:'#office=unknown',pathname:'/pde/overview',search:''};
+    const view={location,history:{replaceState(/** @type {any} */ _state,/** @type {string} */ _title,/** @type {string} */ url){location.hash=new URL(url,'https://desk.test').hash;}}};
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),defaultView:view});
+    const section=new Element('section');
+    /** @type {string[]} */ const changed=[];
+    let recover=false;
+    const page=mountPdeOverviewPage({document,section:/** @type {any} */ (section),resource:{name:'Echo'},
+        officeContextSelectionChanged:hash=>changed.push(hash),capabilities:{readLocalInstallation:async()=>recover
+            ?{status:'available',scope:'office',office,attachments:[{office}],policies:{activeEntries:0,configuredOperationAssignments:0}}
+            :{status:'unavailable',scope:'office',officeOptions:[{office,officeName:'Work'}]},
+        }});
+    await page.refresh();
+    const select=section.walk().find(item=>item.tag==='select');
+    assert.ok(select);
+    assert.deepEqual(select.children.map(option=>option.textContent),['Choose a saved Office','Work']);
+    assert.match(section.walk().map(item=>item.textContent).join(' '),/not confirmed as an attachment/);
+    recover=true;
+    select.value=office;
+    select.listeners.change();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(location.hash,`#office=${office}`);
+    assert.deepEqual(changed,[`#office=${office}`]);
+});

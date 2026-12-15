@@ -1,4 +1,4 @@
-export type DeskRoute = '/pde/access' | '/pde/connections' | '/pde/activity' | '/pde/installation';
+export type DeskRoute = '/pde/overview' | '/pde/access' | '/pde/connections' | '/pde/activity' | '/pde/installation';
 export type RouteSnapshot = Readonly<{route:DeskRoute|null; revision:number}>;
 export declare const DESK_ROUTES:readonly DeskRoute[];
 export declare function createDeskRouter(options?:Readonly<{

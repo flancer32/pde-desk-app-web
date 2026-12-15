@@ -6,7 +6,7 @@ const {startDevelopment} = await container.get('Pde_Desk_Web_DevelopmentHost$');
 test('public development host starts the closed Browser app graph and restricts delivery',async()=>{
     const documents = new Map(/** @type {Array<[string,Uint8Array]>} */ ([
         ['/',Buffer.from('<main>Public page</main>')],['/echo',Buffer.from('<main>Resource page</main>')],
-        ...['/pde/access','/pde/connections','/pde/activity','/pde/installation'].map(route=>[route,Buffer.from('<main>PDE page<script>window.pdeReady=true;</script></main>')]),
+        ...['/pde/overview','/pde/access','/pde/connections','/pde/activity','/pde/installation'].map(route=>[route,Buffer.from('<main>PDE page<script>window.pdeReady=true;</script></main>')]),
     ]));
     const host=await startDevelopment({documents,trustedOfficeOrigins:['http://127.0.0.1:3000'],resourceRoutes:['/echo']});
     try {
@@ -16,7 +16,7 @@ test('public development host starts the closed Browser app graph and restricts 
         assert.doesNotMatch(html.headers.get('content-security-policy') ?? '',/sha256-/,'public content has no inline runtime bootstrap');
         for (const route of ['/settings/','/about/','/help/','/legal/','/contacts/'])
             assert.equal((await fetch(host.origin+route)).status,404,`${route} may be omitted by this Desk`);
-        for (const route of ['/pde/access','/pde/connections','/pde/activity','/pde/installation'])
+        for (const route of ['/pde/overview','/pde/access','/pde/connections','/pde/activity','/pde/installation'])
             assert.match(await (await fetch(host.origin+route,{redirect:'manual'})).text(),/PDE page/,route);
         const resourceEntry=await fetch(host.origin+'/echo',{redirect:'manual'});
         assert.equal(resourceEntry.status,200,'configured Resource entry');
@@ -48,7 +48,7 @@ test('public development host starts the closed Browser app graph and restricts 
     await assert.rejects(startDevelopment({host:'0.0.0.0'}));
     await assert.rejects(startDevelopment({resourceRoutes:['/echo'],documents:new Map(/** @type {Array<[string,Uint8Array]>} */ ([
         ['/',Buffer.from('root')],['/echo',Buffer.from('resource')],
-        ...['/pde/access','/pde/connections','/pde/activity','/pde/installation'].map(route=>[route,Buffer.from('PDE')]),
+        ...['/pde/overview','/pde/access','/pde/connections','/pde/activity','/pde/installation'].map(route=>[route,Buffer.from('PDE')]),
         ['/pde/desk/desk-config.mjs',Buffer.from('shadow')],
     ]))}),/Rendered documents/,'document routes cannot shadow Desk assets');
     await assert.rejects(startDevelopment({resourceRoutes:['/echo'],document:Buffer.from('legacy')}),/Rendered documents/,

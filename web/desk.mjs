@@ -134,8 +134,8 @@ async function startDesk() {
         runtimeClient = await lifecycle.acquire(async() => {
             const client=await connectRuntime({setDiagnosticRelay,adapters,defaultExposition,logger:diagnosticLog,onState:(/** @type {{status:string}} */ state)=>{
                 dashboardLifecycle={status:state.status==='available'?'available':state.status==='initializing'?'initializing':'unavailable'};
-                applicationPresentation?.refreshInstallation?.();
-                applicationPresentation?.refreshAccess?.();
+                const route=router?.state?.route;
+                if(typeof route==='string')applicationPresentation?.render?.({route});
             }});
             const relay=(/** @type {MessageEvent} */ event)=>client.forwardOfficeMessage(event,window.parent,config.trustedOfficeOrigins);
             window.addEventListener('message',relay);

@@ -15,9 +15,9 @@
 <details class="desk-menu"><summary aria-label="Menu"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></summary><nav aria-label="Desk pages">
 <div class="desk-nav-primary" role="group" aria-label="Main pages"><span class="desk-nav-heading">Pages</span>
 <a href="{{ resourceEntryPoint }}" data-resource-entry {% if currentRoute == resourceEntryPoint %}aria-current="page"{% endif %}>{{ resourceLabel }}</a>
-<a href="/pde/access" data-desk-route="/pde/access" data-desk-section="pde" {% if pageContext == 'pde' %}aria-current="location"{% endif %}>PDE</a></div>
-<div class="desk-nav-pde" role="group" aria-label="PDE pages"><span class="desk-nav-heading">PDE pages</span>
-<a href="/pde/access" data-desk-route="/pde/access">Access</a><a href="/pde/connections" data-desk-route="/pde/connections">Connections</a>
+<a href="/pde/overview" data-desk-route="/pde/overview" {% if currentRoute == '/pde/overview' %}aria-current="page"{% endif %}>PDE overview</a></div>
+<div class="desk-nav-pde" role="group" aria-label="PDE administration"><span class="desk-nav-heading">PDE administration</span>
+<a href="/pde/access" data-desk-route="/pde/access">Access</a><a href="/pde/connections" data-desk-route="/pde/connections">Settings</a>
 <a href="/pde/activity" data-desk-route="/pde/activity">Activity</a><a href="/pde/installation" data-desk-route="/pde/installation">Installation</a></div>
 <div class="desk-nav-context" role="group" aria-label="Current page links">{% block context_links %}{% endblock %}</div>
 </nav></details></div></header>

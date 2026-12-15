@@ -65,8 +65,11 @@ export interface DeskWebDashboardReadModel {
     status:'initializing'|'available'|'initialization-failed'|'another-runtime-owner'|'unavailable';
     source:'browser-runtime'|'runtime-owner-local-snapshot';
     observedAt:string;
+    scope?:'standalone'|'office';
+    office?:string|null;
+    officeOptions?:ReadonlyArray<{office:string;officeDisplayName?:string}>;
     installation?:{id:string;publicKey:{kty:string;crv:string;x:string}|null};
-    attachments?:ReadonlyArray<{office:string;desk:string;label:string;publicKey:{kty:string;crv:string;x:string}|null}>;
+    attachments?:ReadonlyArray<{office:string;desk:string;label:string;officeDisplayName?:string;publicKey:{kty:string;crv:string;x:string}|null}>;
     trustedGates?:ReadonlyArray<{id:string;publicKey:{kty:string;crv:string;x:string}|null}>;
     policies?:{activeEntries:number;removedEntries:number;configuredOperationAssignments:number};
     operationCatalogSource?:'application-adapters';
@@ -127,6 +130,7 @@ declare global {
         refreshConnections:()=>Promise<void>;
         refreshActivity:()=>Promise<void>;
         refreshInstallation:()=>Promise<void>;
+        refreshOverview:()=>Promise<void>;
         refreshPolicies:()=>Promise<unknown>;
     }
 }

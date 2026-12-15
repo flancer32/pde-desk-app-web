@@ -26,7 +26,7 @@ test('production browser namespace resolves the actual Desk Web components', asy
 
     assert.equal(typeof createDeskRouter, 'function');
     assert.equal(typeof createDeskBootstrapResponder, 'function');
-    assert.deepEqual(routes, ['/pde/access', '/pde/connections', '/pde/activity', '/pde/installation']);
+    assert.deepEqual(routes, ['/pde/overview', '/pde/access', '/pde/connections', '/pde/activity', '/pde/installation']);
     assert.equal(typeof openInstallation, 'function');
     assert.equal(typeof installOfficeBridge, 'function');
     assert.equal(typeof createDeskApplication, 'function');

@@ -1,0 +1,60 @@
+import {pageNode,pageStatus,mountOfficeRecoverySelector} from './pdePageView.mjs';
+import {getOfficeDisplayNames} from './officeLabels.mjs';
+
+/** @param {{document:Document;section:HTMLElement;capabilities:any;resource:any;officeContextSelectionChanged?:(hash:string)=>void}} options */
+export function mountPdeOverviewPage({document,section,capabilities,resource,officeContextSelectionChanged=()=>{}}) {
+    const status=pageStatus(document,section,'Reading the local Desk state…');
+    const selection=pageNode(document,'div',undefined,{class:'pde-overview-selection'});
+    const facts=pageNode(document,'div',undefined,{class:'pde-overview-facts'});
+    const links=pageNode(document,'nav',undefined,{'aria-label':'Desk administration'});
+    const resourceLink=pageNode(document,'a',`Open ${resource?.name||'Resource'}`,{'href':resource?.entrypoint||'/','data-resource-entry':''});
+    links.append(
+        resourceLink,
+        pageNode(document,'a','Manage access',{'href':'/pde/access','data-desk-route':'/pde/access'}),
+        pageNode(document,'a','Settings',{'href':'/pde/connections','data-desk-route':'/pde/connections'}),
+        pageNode(document,'a','Activity',{'href':'/pde/activity','data-desk-route':'/pde/activity'}),
+    );
+    section.append(selection,facts,links);
+
+    const refresh=async()=>{
+        selection.replaceChildren();facts.replaceChildren();
+        try {
+            const state=await capabilities.readLocalInstallation();
+            if(state?.status!=='available'){
+                if(state?.scope==='office'){
+                    status.textContent='Desk state is blocked until a saved Office is explicitly selected.';
+                    const recovery=mountOfficeRecoverySelector({document,state,officeContextSelectionChanged,onSelect:()=>void refresh()});
+                    if(recovery)selection.append(recovery);
+                }else if(state?.status==='initializing')status.textContent='The local Desk state is still loading.';
+                else status.textContent='Local Desk state is unavailable. No attachment, Policy or Resource state can be confirmed here.';
+                return;
+            }
+
+            const resourceName=typeof resource?.name==='string'&&resource.name?resource.name:'this Resource';
+            const officeOptions=state.officeOptions??[];
+            const officeIndex=officeOptions.findIndex((/** @type {any} */ item)=>item.office===state.office);
+            const officeLabel=officeIndex>=0?(officeOptions[officeIndex].officeDisplayName||getOfficeDisplayNames(officeOptions)[officeIndex]):'selected Office';
+            const scope=state.scope==='office'?`Office ${officeLabel}`:'this Desk installation';
+            const relationships=state.attachments??[];
+            const policies=state.policies;
+            status.textContent=`${resourceName} PDE overview · local state for ${scope}.`;
+            const attachmentCount=relationships.length;
+            facts.append(pageNode(document,'h3','Desk access state'));
+            facts.append(pageNode(document,'p',attachmentCount
+                ?`A saved Office relationship is present for ${scope}. A saved relationship does not establish a live connection or Resource availability.`
+                :'No Office relationship is saved for this Desk. Add this Desk from Office to establish one.'));
+            if(policies&&Number.isSafeInteger(policies.activeEntries)){
+                facts.append(pageNode(document,'p',`${policies.activeEntries} active local Consumer ${policies.activeEntries===1?'Policy':'Policies'}${Number.isSafeInteger(policies.configuredOperationAssignments)?` with ${policies.configuredOperationAssignments} configured Operation choices`:''}.`));
+            }else{
+                facts.append(pageNode(document,'p','Local Consumer Policy state is unavailable.'));
+            }
+            facts.append(pageNode(document,'p','Gate Permission, live Office connectivity and Resource readiness are separate facts and are not confirmed by this local Desk view.'));
+            const observedAt=Date.parse(state.observedAt);
+            const observationTime=Number.isFinite(observedAt)?new Date(observedAt).toLocaleString():'time unavailable';
+            facts.append(pageNode(document,'p',`Source: Desk Runtime Owner · Observed ${observationTime}.`));
+        }catch{
+            status.textContent='Local Desk state is unavailable. No attachment or Policy state can be confirmed here.';
+        }
+    };
+    return Object.freeze({refresh});
+}

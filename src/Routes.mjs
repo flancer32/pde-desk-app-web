@@ -4,8 +4,9 @@
  * @description Shares the canonical common PDE administration routes.
  */
 /** Canonical common PDE administration routes. */
-/** @type {Record<'access'|'connections'|'activity'|'installation',string>} */
+/** @type {Record<'overview'|'access'|'connections'|'activity'|'installation',string>} */
 export const PDE_ADMIN_ROUTE = Object.freeze({
+    overview:'/pde/overview',
     access:'/pde/access',
     connections:'/pde/connections',
     activity:'/pde/activity',

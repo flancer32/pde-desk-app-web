@@ -1,5 +1,6 @@
 // @ts-check
 import {DESK_ROUTES,PDE_ADMIN_ROUTE} from '../src/Routes.mjs';
+import {mountPdeOverviewPage} from './pdeOverviewPage.mjs';
 import {mountPdeAccessPage} from './pdeAccessPage.mjs';
 import {mountPdeConnectionsPage} from './pdeConnectionsPage.mjs';
 import {mountPdeActivityPage} from './pdeActivityPage.mjs';
@@ -26,21 +27,19 @@ export function mountPdePages({document,container,capabilities,resource,template
     for(const link of document.querySelectorAll('[data-resource-entry]'))link.setAttribute('href',resource.entrypoint||'/');
     document.body?.setAttribute('data-desk-context','pde');container.replaceChildren(root);
 
+    const overview=mountPdeOverviewPage({document,section:view(PDE_ADMIN_ROUTE.overview),capabilities,resource,officeContextSelectionChanged});
     const access=mountPdeAccessPage({document,section:view(PDE_ADMIN_ROUTE.access),capabilities,resource,officeContextSelectionChanged});
-    const connections=mountPdeConnectionsPage({document,section:view(PDE_ADMIN_ROUTE.connections),capabilities});
-    const activity=mountPdeActivityPage({document,section:view(PDE_ADMIN_ROUTE.activity),capabilities});
-    const installation=mountPdeInstallationPage({document,section:view(PDE_ADMIN_ROUTE.installation),capabilities});
-    const refreshers=new Map([[PDE_ADMIN_ROUTE.access,access.refresh],[PDE_ADMIN_ROUTE.connections,connections.refresh],
+    const connections=mountPdeConnectionsPage({document,section:view(PDE_ADMIN_ROUTE.connections),capabilities,officeContextSelectionChanged});
+    const activity=mountPdeActivityPage({document,section:view(PDE_ADMIN_ROUTE.activity),capabilities,officeContextSelectionChanged});
+    const installation=mountPdeInstallationPage({document,section:view(PDE_ADMIN_ROUTE.installation),capabilities,officeContextSelectionChanged});
+    const refreshers=new Map([[PDE_ADMIN_ROUTE.overview,overview.refresh],[PDE_ADMIN_ROUTE.access,access.refresh],[PDE_ADMIN_ROUTE.connections,connections.refresh],
         [PDE_ADMIN_ROUTE.activity,activity.refresh],[PDE_ADMIN_ROUTE.installation,installation.refresh]]);
     /** @param {{route?:string|null}} [change] */
     const render=({route}={})=>{
         for(const [path,section] of views)section.hidden=path!==route;
         for(const link of document.querySelectorAll('[data-desk-route]')){
             const target=link.getAttribute('data-desk-route');
-            if(link.getAttribute('data-desk-section')==='pde'){
-                if(typeof route==='string'&&DESK_ROUTES.includes(route))link.setAttribute('aria-current','location');
-                else link.removeAttribute('aria-current');
-            }else if(target===route)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
+            if(target===route)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
         }
         if(typeof route==='string')refreshers.get(route)?.();
     };
@@ -48,7 +47,7 @@ export function mountPdePages({document,container,capabilities,resource,template
     const beforeNavigate=({from,to})=>from!==PDE_ADMIN_ROUTE.access||to===PDE_ADMIN_ROUTE.access||access.prepareTargetChange();
     return Object.freeze({render,beforeNavigate,beforeOfficeContextChange:access.prepareTargetChange,
         ready:Promise.resolve(),refreshAccess:access.refresh,refreshConnections:connections.refresh,
-        refreshActivity:activity.refresh,refreshInstallation:installation.refresh,refreshPolicies:access.refreshPolicies});
+        refreshActivity:activity.refresh,refreshInstallation:installation.refresh,refreshOverview:overview.refresh,refreshPolicies:access.refreshPolicies});
 }
 
 export const __deps__=Object.freeze({mountPdePages:Object.freeze({})});
