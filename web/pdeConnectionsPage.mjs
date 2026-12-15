@@ -19,8 +19,12 @@ export function mountPdeConnectionsPage({document,section,capabilities,officeCon
     });
     section.append(selection,installation,diagnosticDisclosure);
     gates.append(pageNode(document,'h3','Gate trust'));attachments.append(pageNode(document,'h3','Office relationships'));section.append(gates,attachments);
+    let refreshGeneration=0;
     const refresh=async()=>{
+        const generation=++refreshGeneration;
+        connectionStatus.textContent='Reading saved relationships…';
         try{const state=await capabilities.readLocalInstallation();
+            if(generation!==refreshGeneration)return;
             if(state?.status!=='available'){
                 gates.hidden=true;attachments.hidden=true;selection.replaceChildren();
                 diagnosticDisclosure.open=false;diagnosticContainer.replaceChildren();diagnosticsView=null;
@@ -56,7 +60,7 @@ export function mountPdeConnectionsPage({document,section,capabilities,officeCon
             if(!(state.trustedGates??[]).length)gates.append(pageNode(document,'p','No Gate trust records.'));
             if(!(state.attachments??[]).length)attachments.append(pageNode(document,'p','No Office relationships.'));
             if(diagnosticDisclosure.open&&diagnosticsView)void diagnosticsView.refresh();
-        }catch{connectionStatus.textContent='Saved relationship details are unavailable from the active Desk Runtime Owner.';}
+        }catch{if(generation!==refreshGeneration)return;connectionStatus.textContent='Saved relationship details are unavailable from the active Desk Runtime Owner.';}
     };
     return Object.freeze({refresh});
 }

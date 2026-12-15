@@ -54,3 +54,17 @@ test('Activity never presents partition-wide observations as selected Office act
     assert.equal(diagnosticsRead,0);
     assert.match(section.walk().map(item=>item.textContent).join(' '),/do not verify their Office attribution/);
 });
+
+test('overlapping Activity refreshes keep only the latest local observations',async()=>{
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),defaultView:null});
+    const section=new Element('section');
+    /** @type {((value:any)=>void)[]} */ const resolves=[];
+    const page=mountPdeActivityPage({document,section:/** @type {any} */ (section),capabilities:{
+        readLocalInstallation:()=>new Promise(resolve=>resolves.push(resolve)),
+        readLocalDiagnostics:async()=>({status:'available',records:[{component:'desk.runtime',stage:'resource.result',outcome:'success',time:'2026-12-01T10:00:00.000Z'}]}),
+    }});
+    const first=page.refresh(),second=page.refresh();
+    resolves[1]({status:'available',scope:'standalone'});await second;
+    resolves[0]({status:'available',scope:'standalone'});await first;
+    assert.equal(section.walk().filter(item=>item.tag==='li').length,1);
+});

@@ -15,11 +15,15 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
         pageNode(document,'a','Activity',{'href':'/pde/activity','data-desk-route':'/pde/activity'}),
     );
     section.append(selection,facts,links);
+    let refreshGeneration=0;
 
     const refresh=async()=>{
+        const generation=++refreshGeneration;
+        status.textContent='Reading the local Desk state…';
         selection.replaceChildren();facts.replaceChildren();
         try {
             const state=await capabilities.readLocalInstallation();
+            if(generation!==refreshGeneration)return;
             if(state?.status!=='available'){
                 if(state?.scope==='office'){
                     status.textContent='Desk state is blocked until a saved Office is explicitly selected.';
@@ -53,6 +57,7 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
             const observationTime=Number.isFinite(observedAt)?new Date(observedAt).toLocaleString():'time unavailable';
             facts.append(pageNode(document,'p',`Source: Desk Runtime Owner · Observed ${observationTime}.`));
         }catch{
+            if(generation!==refreshGeneration)return;
             status.textContent='Local Desk state is unavailable. No attachment or Policy state can be confirmed here.';
         }
     };

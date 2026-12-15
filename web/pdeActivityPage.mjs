@@ -8,10 +8,14 @@ export function mountPdeActivityPage({document,section,capabilities,officeContex
     const records=pageNode(document,'ol',undefined,{'aria-label':'Desk execution observations'});
     const settings=pageNode(document,'a','Open technical settings',{href:'/pde/connections','data-desk-route':'/pde/connections'});
     section.append(selection,details,records,settings);
+    let refreshGeneration=0;
     const refresh=async()=>{
+        const generation=++refreshGeneration;
+        activityStatus.textContent='Checking available Desk activity…';
         selection.replaceChildren();records.replaceChildren();
         try{
             const state=await capabilities.readLocalInstallation();
+            if(generation!==refreshGeneration)return;
             if(state?.status!=='available'){
                 if(state?.scope==='office'){
                     activityStatus.textContent='Desk activity is blocked until a saved Office is explicitly selected.';
@@ -27,6 +31,7 @@ export function mountPdeActivityPage({document,section,capabilities,officeContex
                 return;
             }
             const snapshot=await capabilities.readLocalDiagnostics();
+            if(generation!==refreshGeneration)return;
             if(snapshot?.status!=='available'&&snapshot?.status!=='empty'){
                 activityStatus.textContent='Desk execution observations are unavailable.';
                 details.textContent='This view reports only Desk-confirmed Resource outcomes available in the local observation window.';
@@ -50,6 +55,7 @@ export function mountPdeActivityPage({document,section,capabilities,officeContex
                 :'No retained Desk execution outcomes are available. This does not establish that no earlier work occurred.';
             details.textContent=`Up to 30 recent owner-confirmed outcomes are shown; earlier or unobserved work is absent. Consumer and Operation attribution is unavailable.${observed.length>visible.length?' Older available observations are omitted from this view.':''}`;
         }catch{
+            if(generation!==refreshGeneration)return;
             activityStatus.textContent='Desk activity is unavailable from the active Runtime Owner.';
             details.textContent='No activity is inferred from saved relationships.';
         }

@@ -63,3 +63,21 @@ test('invalid Office selection offers explicit recovery from saved Office choice
     assert.equal(location.hash,`#office=${office}`);
     assert.deepEqual(changed,[`#office=${office}`]);
 });
+
+test('overlapping Overview reads cannot restore an older invalid scope',async()=>{
+    const office='123e4567-e89b-42d3-a456-426614174003';
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),defaultView:null});
+    const section=new Element('section');
+    /** @type {((value:any)=>void)[]} */ const resolves=[];
+    const page=mountPdeOverviewPage({document,section:/** @type {any} */ (section),resource:{name:'Echo'},capabilities:{
+        readLocalInstallation:()=>new Promise(resolve=>resolves.push(resolve)),
+    }});
+    const first=page.refresh(),second=page.refresh();
+    resolves[1]({status:'available',scope:'office',office,officeOptions:[{office,officeName:'Work'}],attachments:[{office}],
+        policies:{activeEntries:1,configuredOperationAssignments:2},observedAt:'2026-12-01T10:00:00.000Z'});
+    await second;
+    resolves[0]({status:'unavailable',scope:'office',officeOptions:[{office,officeName:'Work'}]});
+    await first;
+    assert.equal(section.walk().some(item=>item.tag==='select'),false);
+    assert.match(section.walk().map(item=>item.textContent).join(' '),/saved Office relationship/);
+});
