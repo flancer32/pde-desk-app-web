@@ -10,8 +10,9 @@
 {% block document_head %}{% endblock %}
 {% set resourceLabel = resourceLabel|default('Resource') %}
 {% set resourceEntryPoint = resourceEntryPoint|default('/') %}
+{% set brandHref = brandHref|default(resourceEntryPoint) %}
 {% set deskName = deskName|default(resourceLabel|default('Desk')) %}
-</head><body {% if pageContext == 'pde' %}data-desk-context="pde"{% endif %}><header class="desk-header"><div class="desk-header-inner"><a class="desk-brand" href="{{ resourceEntryPoint }}">{% block brand_mark %}{% endblock %}<span>{{ deskName }}</span></a>
+</head><body {% if pageContext == 'pde' %}data-desk-context="pde"{% endif %}><header class="desk-header"><div class="desk-header-inner"><a class="desk-brand" href="{{ brandHref }}">{% block brand_mark %}{% endblock %}<span>{{ deskName }}</span></a>
 <details class="desk-menu"><summary aria-label="Menu"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></summary><nav aria-label="Desk pages">
 <div class="desk-nav-primary" role="group" aria-label="Main pages"><span class="desk-nav-heading">Pages</span>
 <a href="{{ resourceEntryPoint }}" data-resource-entry {% if currentRoute == resourceEntryPoint %}aria-current="page"{% endif %}>{{ resourceLabel }}</a>
