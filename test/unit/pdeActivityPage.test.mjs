@@ -37,6 +37,7 @@ test('Activity shows only bounded Desk outcome observations without attribution 
     const rows=section.walk().filter(item=>item.tag==='li');
     assert.equal(rows.length,2,'only Desk resource.result observations are shown');
     const visible=section.walk().map(item=>item.textContent).filter(value=>typeof value==='string').join(' ');
+    assert.match(visible,/2026\/12\/01 11:00:00 UTC/);
     assert.match(visible,/unknown outcome/);
     assert.match(visible,/completed successfully/);
     assert.match(visible,/Consumer and Operation attribution is unavailable/);

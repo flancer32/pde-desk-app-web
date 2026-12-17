@@ -25,11 +25,12 @@ test('overview shows scoped local state without exposing attachment identity or 
     const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),defaultView:null});
     const section=new Element('section');
     const page=mountPdeOverviewPage({document,section:/** @type {any} */ (section),resource:{name:'Echo'},capabilities:{
-        readLocalInstallation:async()=>({status:'available',scope:'office',office,attachments:[{office,desk:'echo',label:'Private desk label'}],
+        readLocalInstallation:async()=>({status:'available',scope:'office',office,observedAt:'2026-12-01T10:00:00Z',attachments:[{office,desk:'echo',label:'Private desk label'}],
             policies:{activeEntries:2,configuredOperationAssignments:5},observations:{invocations:'unavailable'}}),
     }});
     await page.refresh();
     const visible=section.walk().map(item=>item.textContent).filter(value=>typeof value==='string').join(' ');
+    assert.match(visible,/2026\/12\/01 10:00:00 UTC/);
     assert.match(visible,/Echo PDE overview/);
     assert.match(visible,/saved Office relationship/);
     assert.match(visible,/2 active local Consumer Policies with 5 configured Operation choices/);

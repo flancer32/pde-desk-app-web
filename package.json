@@ -19,7 +19,8 @@
   "exports": {
     ".": {
       "types": "./types.d.ts"
-    }
+    },
+    "./format-time": "./web/formatTime.mjs"
   },
   "types": "types.d.ts",
   "repository": {

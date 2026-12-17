@@ -1,3 +1,4 @@
+import {formatTime} from './formatTime.mjs';
 import {pageNode,pageStatus,mountOfficeRecoverySelector} from './pdePageView.mjs';
 
 /** @param {{document:Document;section:HTMLElement;capabilities:any;officeContextSelectionChanged?:(hash:string)=>void}} options */
@@ -45,7 +46,7 @@ export function mountPdeActivityPage({document,section,capabilities,officeContex
             for(const item of visible){
                 const row=pageNode(document,'li');
                 const time=Date.parse(item.time);
-                const when=Number.isFinite(time)?new Date(time).toLocaleString():'Time unavailable';
+                const when=Number.isFinite(time)?formatTime(time):'Time unavailable';
                 row.append(pageNode(document,'time',when,Number.isFinite(time)?{datetime:new Date(time).toISOString()}:{}),
                     pageNode(document,'span',` · Desk execution ${outcomes.get(item.outcome)}.`));
                 records.append(row);

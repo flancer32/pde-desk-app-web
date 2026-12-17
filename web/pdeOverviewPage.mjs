@@ -1,3 +1,4 @@
+import {formatTime} from './formatTime.mjs';
 import {pageNode,pageStatus,mountOfficeRecoverySelector} from './pdePageView.mjs';
 import {getOfficeDisplayNames} from './officeLabels.mjs';
 
@@ -54,7 +55,7 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
             }
             facts.append(pageNode(document,'p','Gate Permission, live Office connectivity and Resource readiness are separate facts and are not confirmed by this local Desk view.'));
             const observedAt=Date.parse(state.observedAt);
-            const observationTime=Number.isFinite(observedAt)?new Date(observedAt).toLocaleString():'time unavailable';
+            const observationTime=Number.isFinite(observedAt)?formatTime(observedAt):'time unavailable';
             facts.append(pageNode(document,'p',`Source: Desk Runtime Owner · Observed ${observationTime}.`));
         }catch{
             if(generation!==refreshGeneration)return;
