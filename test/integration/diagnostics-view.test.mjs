@@ -40,6 +40,7 @@ test('diagnostics view shows effective partition and exports only after the expl
         download:(/** @type {string} */ contents,/** @type {string} */ filename)=>downloads.push({contents,filename})}));
     await view.ready;
     assert.match(text(container),/effective SharedWorker partition/i);
+    assert.match(text(container),/2026\/12\/03 11:59:00 UTC/);
     assert.match(text(container),/telegram\.resource/);
     assert.match(text(container),/setup: initialization_failed/);
     assert.match(text(container),/phone_session_finalization/);

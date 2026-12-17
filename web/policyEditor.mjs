@@ -1,4 +1,5 @@
 // @ts-check
+import {formatTime} from './formatTime.mjs';
 /** @namespace Pde_Desk_Web_Browser_policyEditor @description Mounts the owner-local Policy editor. */
 
 /** Mount the replaceable, owner-local Consumer Policy editor. */
@@ -161,8 +162,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
         :`${record.consumerName||`Consumer name pending metadata · ${index+1}`}${duplicateContextFor(record,index)?` · ${duplicateContextFor(record,index)}`:''} · ${officeLabelFor(record,index)}`;
     /** @param {any} value */
     const observedAtLabel=value=>{
-        if(Number.isSafeInteger(value)&&value>=0)return new Date(value).toISOString();
-        return typeof value==='string'?value:'unavailable';
+        return (typeof value==='string'||(Number.isSafeInteger(value)&&value>=0))?formatTime(value):'unavailable';
     };
     /** @param {any} metadata */
     const metadataObservationLabel=metadata=>metadata?`Last observed from ${metadata.source||'source unavailable'} at ${observedAtLabel(metadata.observedAt)}`:'No cached metadata';

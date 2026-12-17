@@ -1,4 +1,5 @@
 // @ts-check
+import {formatTime} from './formatTime.mjs';
 /** @namespace Pde_Desk_Web_Browser_diagnosticsView @description Mounts the local Desk diagnostics reader. */
 
 /** Mount a reusable, local-only SharedWorker diagnostics reader and explicit JSON export control. */
@@ -26,7 +27,7 @@ export function mountDeskDiagnostics({container,document,readDiagnostics,downloa
         const entries=Array.isArray(snapshot?.records)?snapshot.records:[];
         for(const entry of entries){
             const item=document.createElement('li');
-            item.textContent=[entry.time,entry.component,entry.stage,entry.outcome,entry.level,entry.phase,entry.subphase,
+            item.textContent=[entry.time?formatTime(entry.time):undefined,entry.component,entry.stage,entry.outcome,entry.level,entry.phase,entry.subphase,
                 Number.isFinite(entry.elapsedMs)?`${entry.elapsedMs} ms`:undefined,
                 typeof entry.available==='boolean'?`available: ${entry.available}`:undefined,
                 entry.challenge,entry.mode,entry.session,entry.directive,entry.resource,entry.blockedOrigin,

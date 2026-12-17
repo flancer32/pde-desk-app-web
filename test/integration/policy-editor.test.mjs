@@ -431,8 +431,8 @@ test('identically named Consumers include Gate and Account context without expos
     ]);
     for(const option of options)assert.doesNotMatch(option.textContent,/gate-a|account-a|access-a|gate-b|account-b|access-b|account-c|access-c/);
     const technical=descendants(container).find(item=>item.tag==='details');
-    assert.match(text(technical??new Element('#missing-technical')),/Last observed from gate-account-api at 1970-01-01T00:00:00\.200Z/);
-    assert.match(text(technical??new Element('#missing-technical')),/Last observed from office-channel at 1970-01-01T00:00:00\.100Z/);
+    assert.match(text(technical??new Element('#missing-technical')),/Last observed from gate-account-api at 1970\/01\/01 00:00:00 UTC/);
+    assert.match(text(technical??new Element('#missing-technical')),/Last observed from office-channel at 1970\/01\/01 00:00:00 UTC/);
 });
 
 test('Default policy preserves multiple scoped Office Codes in its label and technical details',async()=>{
