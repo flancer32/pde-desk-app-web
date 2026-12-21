@@ -16,7 +16,7 @@ export function validateResourceComposition(application,{presentationRequired=tr
             throw Error('Resource composition contains an invalid adapter.');
         for (const operation of adapter.operations) {
             const definition = operation?.definition;
-            if (!operation || !/^[a-z][a-z0-9_]{0,31}$/.test(operation.code) || operations.has(operation.code) ||
+            if (!operation || typeof operation.code !== 'string' || !operation.code || !operation.code.isWellFormed() || operations.has(operation.code) ||
                 typeof operation.execute !== 'function' || definition?.format !== 'urn:pde:definition:json-schema:1' ||
                 typeof definition.document?.description !== 'string' || !definition.document.description ||
                 !definition.document.inputSchema || typeof definition.document.inputSchema !== 'object')

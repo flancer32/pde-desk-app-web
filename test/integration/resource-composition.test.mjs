@@ -10,6 +10,13 @@ const operation = {code:'read', definition:{format:'urn:pde:definition:json-sche
 test('Resource composition accepts an intentionally empty Operation catalog', () => {
     assert.equal(validateResourceComposition(emptyResource), true);
 });
+test('Resource composition preserves long dotted case-sensitive Operation codes',()=>{
+    const code='svc.GetUser.'+'x'.repeat(1100);
+    assert.equal(validateResourceComposition({...emptyResource,adapters:[{operations:[{...operation,code}]}],defaultExposition:[code]}),true);
+});
+test('Resource composition rejects ill-formed UTF-16 Operation codes',()=>{
+    assert.throws(()=>validateResourceComposition({...emptyResource,adapters:[{operations:[{...operation,code:'svc.\ud800'}]}]}),/invalid or duplicate Operation/);
+});
 
 test('Resource composition requires its full contract and rejects malformed or duplicate Operations', () => {
     assert.throws(() => validateResourceComposition({adapters:[], defaultExposition:[], presentation:{mount(){},}, missingResourceComposition:true}), /Missing Resource composition/);

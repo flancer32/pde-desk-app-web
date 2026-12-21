@@ -172,7 +172,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
         const checkbox = document.createElement('input');
         checkbox.type = 'checkbox';
         checkbox.value = operation.code;
-        checkbox.setAttribute('aria-label',`${labelFor(operation)}: ${operation.description}`);
+        checkbox.setAttribute('aria-label',`${labelFor(operation)} [${operation.code}]: ${operation.description}`);
         checkbox.title=operation.description;
         checkbox.addEventListener('change', () => {
             staged = checkbox.checked ? [...staged, operation.code] : staged.filter(code => code !== operation.code);
@@ -181,7 +181,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
             status.textContent = 'Edits are staged locally and have not been saved.';
             render();
         });
-        label.append(checkbox, document.createTextNode(` ${labelFor(operation)} — ${operation.description}${operation.effect?` ${operation.effect}`:''}${operationNotes[operation.code]?` ${operationNotes[operation.code]}`:''}`));
+        label.append(checkbox, document.createTextNode(` ${labelFor(operation)} [${operation.code}] — ${operation.description}${operation.effect?` ${operation.effect}`:''}${operationNotes[operation.code]?` ${operationNotes[operation.code]}`:''}`));
         item.append(label);
         (operation.group === 'write' ? writeList : operation.group === 'read' ? readList : otherList).append(item);
         checkboxes.set(operation.code, checkbox);
@@ -363,7 +363,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
             const was = reviewedSnapshot.expected.includes(operation.code);
             const now = reviewedSnapshot.codes.includes(operation.code);
             if (was === now) continue;
-            const item = document.createElement('li'); item.textContent = `${now ? 'Allow' : 'Deny'} ${labelFor(operation)}${now && operation.effect ? ` — ${operation.effect}` : ''}`; reviewList.append(item);
+            const item = document.createElement('li'); item.textContent = `${now ? 'Allow' : 'Deny'} ${labelFor(operation)} [${operation.code}]${now && operation.effect ? ` — ${operation.effect}` : ''}`; reviewList.append(item);
         }
         reviewChanged = !sameCodes(reviewedSnapshot.codes, reviewedSnapshot.expected);
         reviewPanel.hidden = false; save.disabled = !stateAvailable || saving || !reviewChanged;

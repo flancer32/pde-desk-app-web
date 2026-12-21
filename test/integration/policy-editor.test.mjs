@@ -382,6 +382,22 @@ test('compact Policy editor renders one editable row per operation with changed-
     assert.match(text(reviewPanel??new Element('#missing-review')),/Target: Consumer name pending metadata · 1 · Office name pending metadata · 1/);
 });
 
+test('Policy editor shows case-sensitive technical operation codes in choices and review', async() => {
+    const container = new Element('main');
+    const editor = mountPolicyEditor({container:/** @type {any} */ (container), document:/** @type {any} */ (document),
+        operations:[{code:'svc.GetUser',label:'Get user',description:'Read user.'},{code:'svc.getUser',label:'Get user',description:'Read user.'}],
+        listPolicies:()=>[{...consumers[0],policy:[]}],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+    await editor.ready;
+    assert.match(text(container),/svc\.GetUser/);
+    assert.match(text(container),/svc\.getUser/);
+    const boxes=descendants(container).filter(item=>item.tag==='input');
+    assert.match(boxes[0].attributes['aria-label'],/svc\.GetUser/);
+    assert.match(boxes[1].attributes['aria-label'],/svc\.getUser/);
+    boxes[0].checked=true; boxes[0].dispatch('change');
+    descendants(container).find(item=>item.tag==='button'&&item.textContent==='Review changes')?.dispatch('click');
+    assert.match(text(container),/Allow Get user \[svc\.GetUser\]/);
+});
+
 test('Default policy uses the same reviewed editor and leaves unknown operations out of Read only',async()=>{
     /** @type {any[]} */ const calls=[];
     const record={kind:'default',context:{deskId:'desk-id',office:'office-a'},relationshipRevision:12,
