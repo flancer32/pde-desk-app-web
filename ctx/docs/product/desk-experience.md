@@ -1,7 +1,7 @@
 # Desk Experience Scope
 
 - Path: `ctx/docs/product/desk-experience.md`
-- Changed: `20261211`
+- Changed: `20261222`
 
 Desk presentation follows the browser's light or dark color preference, including changes while open, with readable controls and no separate theme selector. Resource applications own their own presentation and apply the same behavior.
 
@@ -13,7 +13,11 @@ A Resource may present bounded local facts in Monitor. The capability is not a q
 
 The execution iframe runs without visible UI. Standalone Access offers an Office selector and a dependent Policy selector, initially set to Default policy, with one shared editor. The optional fragment preselects a matching Desk-owned attachment without locking Office selection; an invalid or unknown selector is reported and requires an explicit recovery selection. A channel's availability is not a Resource result.
 
-The editor presents Read and Write groups, individual and group controls, Allow all, Read only and Deny all. Unknown Operations are not treated as read-only. Show concise effects and a changed-only review before a confirmed save. Individual controls and the review identify Operations unambiguously using exact case-preserving identifiers when descriptive labels coincide. Target or draft changes invalidate the review; protect unsaved changes on switching or leaving. The saved target and selection must match the review, and current owner authorization and freshness remain mandatory. Default policy changes affect new relationships, not existing Consumer Policies. Relationship names are descriptive and the Office-assigned Desk label is not an Office name. The canonical Desk experience owns the full interaction contract.
+The editor presents Read, Write and Unknown classifications, individual and group controls, Allow all, Read only and Deny all. Unknown Operations are not treated as read-only. Show concise effects and a changed-only review before a confirmed save. Individual controls and the review identify Operations unambiguously using exact case-preserving identifiers when descriptive labels coincide. Target or draft changes invalidate the review; protect unsaved changes on switching or leaving. The saved target and selection must match the review, and current owner authorization and freshness remain mandatory. Default policy changes affect new relationships, not existing Consumer Policies. Relationship names are descriptive and the Office-assigned Desk label is not an Office name. The canonical Desk experience owns the full interaction contract.
+
+Shared Policy Editor presentation may optionally group Operation codes by the first dot after Office/Desk routing; preserve the full suffix, including further dots and case. Without grouping, present the flat catalogue. Keep Read/Write/Unknown classification, compact rows, name/title search across the catalogue, independent Operation details and counts consistent between modes. Tri-state group selection and bulk actions apply to the entire group or catalogue, not filtered results. Accessible icon Collapse All collapses groups and returns to list start without changing search, staged selection or saved Policy. This behavior is generic Desk Web presentation, not Resource-specific logic. The option name is an implementation detail. Support catalogues with hundreds of Operations.
+
+`/pde/access` is the sole Consumer Policy editing surface. Resource and connection views do not provide independent global Operation selection or service filtering.
 
 ## Administration and Runtime availability
 
