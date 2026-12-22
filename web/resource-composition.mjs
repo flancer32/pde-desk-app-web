@@ -18,8 +18,7 @@ export function validateResourceComposition(application,{presentationRequired=tr
             const definition = operation?.definition;
             if (!operation || typeof operation.code !== 'string' || !operation.code || !operation.code.isWellFormed() || operations.has(operation.code) ||
                 typeof operation.execute !== 'function' || definition?.format !== 'urn:pde:definition:json-schema:1' ||
-                typeof definition.document?.description !== 'string' || !definition.document.description ||
-                !definition.document.inputSchema || typeof definition.document.inputSchema !== 'object')
+                typeof definition.document?.description !== 'string' || !definition.document.description)
                 throw Error('Resource composition contains an invalid or duplicate Operation definition.');
             operations.add(operation.code);
         }
