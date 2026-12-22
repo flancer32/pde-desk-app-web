@@ -3,16 +3,17 @@ import {formatTime} from './formatTime.mjs';
 /** @namespace Pde_Desk_Web_Browser_policyEditor @description Mounts the owner-local Policy editor. */
 
 /** Mount the replaceable, owner-local Consumer Policy editor. */
-/** @param {{container:HTMLElement;document:Document;operations:readonly {code:string;description:string;purpose?:string;inputSchema?:any;outputSchema?:any;label?:string;group?:string;effect?:string}[];
+/** @param {{container:HTMLElement;document:Document;operations:{code:string;description:string;purpose?:string;inputSchema?:any;outputSchema?:any;label?:string;group?:string;effect?:string}[];
  * operationNotes?:Record<string,string>;scopeDescription?:string;effectsDescription?:string;reviewWarning?:string;groupOperations?:boolean;
  * listPolicies:()=>any[];confirmRemoval?:(context:any)=>boolean;removePolicy?:(context:any)=>Promise<void>;
  * savePolicy:(input:{record:any;context:any;expected:string[];codes:string[]})=>Promise<{status:'saved';operationCodes:readonly string[]}|{status:'cancelled'}>}} options
- * @returns {{ready:Promise<{available:boolean;selected:any}>;refresh:(options?:{selectFirst?:boolean;preserveStaged?:boolean;resetSelection?:boolean})=>Promise<{available:boolean;selected:any}>;prepareTargetChange:()=>boolean;hasUnsavedChanges:()=>boolean}} */
+ * @returns {{ready:Promise<{available:boolean;selected:any}>;refresh:(options?:{selectFirst?:boolean;preserveStaged?:boolean;resetSelection?:boolean})=>Promise<{available:boolean;selected:any}>;replaceOperations:(value:any[])=>void;prepareTargetChange:()=>boolean;hasUnsavedChanges:()=>boolean}} */
 export function mountPolicyEditor({container, document, operations, operationNotes = {}, groupOperations = false,
     scopeDescription = 'This Policy controls which Operations the selected Consumer relationship can use.',
     effectsDescription = 'Operation descriptions and listed effects help explain what access allows.',
     reviewWarning = 'Review the listed changes and effects before saving this Consumer Policy.',
     listPolicies, confirmRemoval, removePolicy, savePolicy}) {
+    operations=[...operations];
     container.replaceChildren();
     const root = document.createElement('section');
     root.setAttribute('aria-label', 'Policy editor');
@@ -576,5 +577,11 @@ export function mountPolicyEditor({container, document, operations, operationNot
         return true;
     };
     const hasUnsavedChanges=()=>Boolean(selected&&!sameCodes(staged,selected.policy));
-    return Object.freeze({ready, refresh, prepareTargetChange,hasUnsavedChanges});
+    const replaceOperations=(/** @type {any[]} */ value)=>{
+        if(JSON.stringify(operations)===JSON.stringify(value))return;
+        operations.splice(0,operations.length,...value);
+        invalidateReview();
+        render();
+    };
+    return Object.freeze({ready, refresh, replaceOperations, prepareTargetChange,hasUnsavedChanges});
 }

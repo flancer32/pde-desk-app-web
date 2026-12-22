@@ -156,7 +156,7 @@ async function startDesk() {
     if (window.location.pathname === '/pde/bridge') return;
     const deskComponents = await container.get('Pde_Desk_Web_Browser_deskComponents__createDeskComponents$');
     capabilities = deskComponents.createCapabilities({getLifecycle:() => dashboardLifecycle, getApplication:() => application,
-        getAdapters:() => adapters, windowObject:window});
+        getAdapters:() => [{operations:runtimeClient?.getState()?.operations ?? adapters.flatMap((/** @type {any} */ adapter)=>adapter.operations)}], windowObject:window});
     if(!standalone){
         // The embedded document owns execution and its exact parent channel only.
         // The standalone document owns all visible Resource routes and UI.
@@ -192,6 +192,10 @@ async function startDesk() {
         applicationPresentation = deskComponents.mountPdePages({document, container:mount, capabilities,
             resource:{name:resourceApplication.resourceName || 'Resource', version:resourceApplication.resourceVersion,
                 entrypoint:resourceApplication.resourceEntryPoint || '/', operations:adapters.flatMap((/** @type {any} */ adapter)=>adapter.operations),
+                refreshOperationCatalog:typeof resourceApplication.refreshOperationCatalog==='function' ? async()=>{
+                    const next=await resourceApplication.refreshOperationCatalog();
+                    await runtimeClient.replaceAdapters(next);
+                } : undefined,
                 policyPresentation:resourceApplication.policyPresentation},
             officeContextSelectionChanged:(/** @type {string} */ hash)=>officeContextReloadGuard?.setSelectedHash(hash),
             route:router.state.route,officeContext,templateRoot:templateRoot.cloneNode(true)});

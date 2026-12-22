@@ -143,6 +143,18 @@ export async function connectDeskRuntime({setDiagnosticRelay,adapters, defaultEx
     return Object.freeze({
         clientId,
         request,
+        /** @param {any[]} nextAdapters */
+        async replaceAdapters(nextAdapters) {
+            if (!standalone || !Array.isArray(nextAdapters)) throw Error('Catalogue refresh requires the standalone Desk');
+            const next=new Map(), operations=[];
+            for (const adapter of nextAdapters) for (const operation of adapter.operations) {
+                if (next.has(operation.code) || typeof operation.execute !== 'function') throw Error('Invalid Resource Operation');
+                next.set(operation.code,operation);
+                operations.push({code:operation.code,definition:structuredClone(operation.definition),group:operation.group});
+            }
+            await request('replaceAdapters',{operations});
+            endpoints.clear();for(const [code,operation] of next) endpoints.set(code,operation);
+        },
         resetDeskInstallation({onBlocked=()=>{}}={}) {resetBlockedHandler=onBlocked;return request('resetDeskInstallation',{confirmed:true});},
         forwardOfficeMessage,
         readLocalInstallation(){return state;},

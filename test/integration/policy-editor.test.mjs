@@ -203,6 +203,20 @@ test('changing staged Operations invalidates review and saving uses the next rev
     ]);
 });
 
+test('catalogue replacement preserves staged choices and invalidates review', async()=>{
+    const container=new Element('main');
+    const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),operations,
+        listPolicies:()=>consumers,savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+    await editor.ready;
+    const send=descendants(container).find(item=>item.tag==='input'&&item.type==='checkbox'&&item.value==='send');
+    assert.ok(send);send.checked=true;send.dispatch('change');
+    descendants(container).find(item=>item.tag==='button'&&item.textContent==='Review changes')?.dispatch('click');
+    editor.replaceOperations([{code:'new.Tool',description:'New operation'}]);
+    assert.equal(editor.hasUnsavedChanges(),true);
+    assert.match(text(container),/send/);
+    assert.equal(descendants(container).find(item=>item.tag==='button'&&item.textContent==='Save changes')?.disabled,true);
+});
+
 test('changing the selected Consumer invalidates reviewed target before save', async() => {
     const container = new Element('main');
     /** @type {any[]} */ const saves = [];

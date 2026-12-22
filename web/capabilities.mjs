@@ -158,18 +158,18 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
     const mountPolicyEditor = ({container, document, operationNotes = {}, operationLabels = {}, operationGroups = {}, operationEffects = {},
         scopeDescription, effectsDescription, reviewWarning, includeDefaultPolicy=false, groupOperations=false}) => {
         requireRuntimeOwner();
-        const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
+        const getOperations = () => getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
             code:operation.code,
             label:operationLabels[operation.code] ?? operation.definition.document.title,
             purpose:operation.definition.document.description,
             inputSchema:operation.definition.document.inputSchema,
             outputSchema:operation.definition.document.outputSchema ?? null,
-            group:operationGroups[operation.code] ?? (operation.definition.document.annotations?.readOnlyHint===true?'read':
+            group:operationGroups[operation.code] ?? operation.group ?? (operation.definition.document.annotations?.readOnlyHint===true?'read':
                 operation.definition.document.annotations?.readOnlyHint===false?'write':undefined),
             effect:operationEffects[operation.code],
             description:operation.definition.document.description,
         })));
-        return mountPolicyEditorView({container, document, operations, operationNotes, scopeDescription, effectsDescription, reviewWarning, groupOperations,
+        const editor=mountPolicyEditorView({container, document, operations:getOperations(), operationNotes, scopeDescription, effectsDescription, reviewWarning, groupOperations,
             listPolicies:() => {
                 const application = requireRuntimeOwner();
                 const snapshot=application.desk.snapshot(),policies = application.desk.listConsumerPolicies();
@@ -236,6 +236,7 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
                 await application.desk.removeConsumer(context,{confirmed:true});
             },
         });
+        return Object.freeze({...editor,replaceOperations(){editor.replaceOperations(getOperations());}});
     };
 
     const adminAvailability = () => getAdminAvailability({

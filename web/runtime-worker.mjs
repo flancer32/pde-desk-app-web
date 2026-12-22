@@ -97,7 +97,7 @@ function operationAdapter(descriptors) {
     return {operations};
 }
 
-/** @param {{operation:{code:string},arguments:any,executionContext:any,delivery:{office:string,communication:string}}} request */
+/** @param {{operation:{code:string;definition:any},arguments:any,executionContext:any,delivery:{office:string,communication:string}}} request */
 async function dispatchOperation({operation,arguments:args,executionContext,delivery}) {
     const target=endpoints.get(delivery.office);
     if (!target || target.communication!==delivery.communication) return {
@@ -105,6 +105,9 @@ async function dispatchOperation({operation,arguments:args,executionContext,deli
     };
     const client=clients.get(target.clientId);
     if (!client) return {outcome:'not-executed',evidence:{origin:'desk',effects:'none',reason:'The originating Resource endpoint is unavailable'}};
+    if (client.operations.get(operation.code)!==JSON.stringify(operation.definition)) return {
+        outcome:'not-executed',evidence:{origin:'desk',effects:'none',reason:'The originating Resource endpoint is unavailable'},
+    };
     const requestId=`endpoint-${++endpointSequence}`;
     const promise=new Promise((resolve,reject)=>dispatches.set(requestId,{resolve,reject,clientId:target.clientId}));
     try {
@@ -134,7 +137,7 @@ function requestAttachmentApproval({office,desk,label,origin,publicJwk,continuit
 
 /** @param {any[]} descriptors @param {string[]} defaultExposition */
 async function startRuntime(descriptors, defaultExposition) {
-    operationCatalog=descriptors.map((/** @type {any} */ item)=>({code:item.code,description:item.definition.document.description,
+    operationCatalog=descriptors.map((/** @type {any} */ item)=>({code:item.code,definition:copy(item.definition),group:item.group,description:item.definition.document.description,
         inputSchema:copy(item.definition.document.inputSchema),
         outputSchema:item.definition.document.outputSchema?copy(item.definition.document.outputSchema):null}));
     const container=new Container({namespaces:[
@@ -177,6 +180,19 @@ async function command(action,args,client) {
         case 'readLocalInstallation': return currentState();
         case 'readLocalDiagnostics': return readLocalDiagnostics();
         case 'listConsumerPolicies': return desk.listConsumerPolicies();
+        case 'replaceAdapters': {
+            if (!Array.isArray(args?.operations)) throw Error('Invalid Operation catalogue');
+            const descriptors=copy(args.operations);
+            desk.replaceAdapters([operationAdapter(descriptors)]);
+            acceptedCatalog=catalogKey(descriptors);
+            operationCatalog=descriptors.map((/** @type {any} */ item)=>({code:item.code,definition:copy(item.definition),description:item.definition.document.description,
+                label:item.definition.document.title,group:item.group,inputSchema:copy(item.definition.document.inputSchema),
+                outputSchema:item.definition.document.outputSchema?copy(item.definition.document.outputSchema):null}));
+            const owner=client ? clients.get(client) : undefined;
+            if(owner)owner.operations=new Map(descriptors.map((/** @type {any} */ item)=>[item.code,JSON.stringify(item.definition)]));
+            broadcastState();
+            return {status:'updated'};
+        }
         case 'approveGateKey': {
             const key=args?.publicJwk;
             if (args.confirmed !== true || !publicKey(key)) throw Error('Gate approval was not confirmed');
@@ -202,7 +218,7 @@ async function command(action,args,client) {
                 attachment.relationshipRevision!==args.expectedRelationshipRevision||
                 JSON.stringify([...(attachment.defaultExposition??[])].sort())!==JSON.stringify([...args.expected].sort()))
                 throw Error('Default Exposition changed');
-            if(new Set(args.codes).size!==args.codes.length||args.codes.some((/** @type {any} */ code)=>!operationCatalog?.some((/** @type {any} */ item)=>item.code===code)))
+            if(new Set(args.codes).size!==args.codes.length||args.codes.some((/** @type {any} */ code)=>!args.expected.includes(code)&&!operationCatalog?.some((/** @type {any} */ item)=>item.code===code)))
                 throw Error('Invalid Default Exposition');
             await desk.setDefaultExposition(args.office,args.codes,{expectedRelationshipRevision:args.expectedRelationshipRevision,
                 expectedDefaultExposition:args.expected});broadcastState();
@@ -238,13 +254,13 @@ async function connect(port, message) {
     if (typeof clientId!=='string' || typeof standalone!=='boolean' || !Array.isArray(operations)) throw Error('Invalid Desk Runtime connection');
     if (!Array.isArray(defaultExposition) || defaultExposition.some(code=>typeof code!=='string')) throw Error('Invalid Desk Operation exposition');
     const key=catalogKey(operations);
-    if (runtimePromise && (key!==acceptedCatalog || JSON.stringify(defaultExposition)!==JSON.stringify(acceptedDefaultExposition)))
+    if (runtimePromise && JSON.stringify(defaultExposition)!==JSON.stringify(acceptedDefaultExposition))
         throw Error('Desk Resource Operation catalog changed');
     if (!runtimePromise) {acceptedCatalog=key;acceptedDefaultExposition=[...defaultExposition];
         runtimePromise=startRuntime(operations,defaultExposition);}
     await runtimePromise;
     const state=currentState();
-    const endpointMap=new Map(operations.map(item=>[item.code,true]));
+    const endpointMap=new Map(operations.map(item=>[item.code,JSON.stringify(item.definition)]));
     clients.set(clientId,{port,operations:endpointMap,standalone});
     port.postMessage({type:'connected',clientId,state});
 }

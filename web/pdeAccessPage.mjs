@@ -11,6 +11,21 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
     const policy=pageNode(document,'div',undefined,{class:'pde-settings-policy'});
     const policyUnavailable=pageNode(document,'p','Choose an Office to view its Policies.');
     section.append(officeLabel,policyUnavailable,policy);
+    if(typeof resource.refreshOperationCatalog==='function') {
+        const button=/** @type {HTMLButtonElement} */ (pageNode(document,'button','Refresh catalogue'));
+        button.type='button';
+        button.addEventListener('click',async()=>{
+            button.disabled=true;accessStatus.textContent='Refreshing Operation catalogue…';
+            try {
+                await resource.refreshOperationCatalog();
+                policyEditor?.replaceOperations?.();
+                accessStatus.textContent='Operation catalogue refreshed.';
+            } catch(error) {
+                accessStatus.textContent=error instanceof Error ? `Catalogue refresh failed: ${error.message}` : 'Catalogue refresh failed.';
+            } finally {button.disabled=false;}
+        });
+        section.insertBefore(button,officeLabel);
+    }
     /** @type {any} */ let policyEditor=null;
     const location=document.defaultView?.location;
     const beforeUnload=(/** @type {BeforeUnloadEvent} */ event)=>{
@@ -75,14 +90,14 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
             if(!policyEditor){
                 try {policyEditor=capabilities.mountPolicyEditor({container:policy,document,includeDefaultPolicy:true,...(resource.policyPresentation??{})});}
                 catch {policy.replaceChildren(pageNode(document,'p','Policy administration is unavailable.'));return;}
-            } else await policyEditor.refresh({preserveStaged:true,resetSelection});
+            } else {policyEditor.replaceOperations?.();await policyEditor.refresh({preserveStaged:true,resetSelection});}
         } catch {
             accessStatus.textContent='Desk access state is unavailable.';
             policyUnavailable.hidden=false;
             if(policyEditor)await policyEditor.refresh({preserveStaged:true});
         }
     };
-    const refreshPolicies=()=>policyEditor?.refresh({preserveStaged:true});
+    const refreshPolicies=()=>{policyEditor?.replaceOperations?.();return policyEditor?.refresh({preserveStaged:true});};
     const prepareTargetChange=()=>policyEditor?.prepareTargetChange()??true;
     return Object.freeze({refresh,refreshPolicies,prepareTargetChange});
 }
