@@ -4,11 +4,11 @@ import {formatTime} from './formatTime.mjs';
 
 /** Mount the replaceable, owner-local Consumer Policy editor. */
 /** @param {{container:HTMLElement;document:Document;operations:readonly {code:string;description:string;purpose?:string;inputSchema?:any;outputSchema?:any;label?:string;group?:string;effect?:string}[];
- * operationNotes?:Record<string,string>;scopeDescription?:string;effectsDescription?:string;reviewWarning?:string;
+ * operationNotes?:Record<string,string>;scopeDescription?:string;effectsDescription?:string;reviewWarning?:string;groupOperations?:boolean;
  * listPolicies:()=>any[];confirmRemoval?:(context:any)=>boolean;removePolicy?:(context:any)=>Promise<void>;
  * savePolicy:(input:{record:any;context:any;expected:string[];codes:string[]})=>Promise<{status:'saved';operationCodes:readonly string[]}|{status:'cancelled'}>}} options
  * @returns {{ready:Promise<{available:boolean;selected:any}>;refresh:(options?:{selectFirst?:boolean;preserveStaged?:boolean;resetSelection?:boolean})=>Promise<{available:boolean;selected:any}>;prepareTargetChange:()=>boolean;hasUnsavedChanges:()=>boolean}} */
-export function mountPolicyEditor({container, document, operations, operationNotes = {},
+export function mountPolicyEditor({container, document, operations, operationNotes = {}, groupOperations = false,
     scopeDescription = 'This Policy controls which Operations the selected Consumer relationship can use.',
     effectsDescription = 'Operation descriptions and listed effects help explain what access allows.',
     reviewWarning = 'Review the listed changes and effects before saving this Consumer Policy.',
@@ -22,35 +22,42 @@ export function mountPolicyEditor({container, document, operations, operationNot
     title.textContent = 'Policy';
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
+    status.className='pde-policy-live-status';
     const form = document.createElement('form');
     const consumerLabel = document.createElement('label');
     consumerLabel.textContent = 'Policy';
     const consumerSelect = document.createElement('select');
     consumerLabel.append(consumerSelect);
     const provenance = document.createElement('dl');
+    provenance.className='pde-policy-provenance';
     const technicalDetails = document.createElement('details');
+    technicalDetails.className='pde-policy-technical';
     const technicalSummary = document.createElement('summary');
-    technicalSummary.textContent = 'Operation Catalog and relationship details';
+    technicalSummary.textContent = 'Operation and relationship details';
     const technicalProvenance = document.createElement('dl');
     const technicalOperations = document.createElement('ul');
-    technicalDetails.append(technicalSummary, technicalProvenance, technicalOperations);
     const scope = document.createElement('p');
     scope.textContent = scopeDescription;
     const effects = document.createElement('p');
     effects.textContent = effectsDescription;
-    const readHeading = document.createElement('h3'); readHeading.textContent = 'Read';
-    const writeHeading = document.createElement('h3'); writeHeading.textContent = 'Write';
-    const otherHeading = document.createElement('h3'); otherHeading.textContent = 'Other Operations';
-    const readList = document.createElement('ul');
-    const writeList = document.createElement('ul');
-    const otherList = document.createElement('ul');
+    technicalDetails.append(technicalSummary, scope, effects, provenance, technicalProvenance, technicalOperations);
+    const catalogue = document.createElement('section'); catalogue.className='pde-policy-catalogue';
+    const catalogueHeading=document.createElement('h3');catalogueHeading.textContent='Operations';
+    const catalogueCount=document.createElement('span');catalogueCount.className='pde-policy-count';
+    const catalogueTitle=document.createElement('div');catalogueTitle.className='pde-policy-catalogue-title';catalogueTitle.append(catalogueHeading,catalogueCount);
+    const catalogueBar=document.createElement('div');catalogueBar.className='pde-policy-catalogue-bar';
+    const searchLabel=document.createElement('label');searchLabel.className='pde-policy-search-label';
+    const search=document.createElement('input');search.type='search';search.placeholder='Search operations';search.setAttribute('aria-label','Search operations');searchLabel.append(search);
+    const collapse=document.createElement('button');collapse.type='button';collapse.className='pde-policy-collapse';collapse.textContent='⇵';collapse.setAttribute('aria-label','Collapse all groups and return to operations list');collapse.title='Collapse all groups';
+    const groupList=document.createElement('div');groupList.className='pde-policy-groups';
+    const bulkBar=document.createElement('div');bulkBar.className='pde-policy-bulk';
     const saved = document.createElement('p'); saved.setAttribute('role','status');
     const buttons = document.createElement('div');
+    buttons.className='pde-policy-actions';
     const all = document.createElement('button');
     all.type = 'button';
     all.textContent = 'Allow all';
-    const allowRead=document.createElement('button'); allowRead.type='button'; allowRead.textContent='Allow Read';
-    const allowWrite=document.createElement('button'); allowWrite.type='button'; allowWrite.textContent='Allow Write';
+    const cancelDraft=document.createElement('button');cancelDraft.type='button';cancelDraft.textContent='Cancel';cancelDraft.className='pde-policy-cancel-draft';
     const readOnly = document.createElement('button'); readOnly.type='button'; readOnly.textContent='Read only';
     const clear = document.createElement('button');
     clear.type = 'button';
@@ -59,7 +66,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
     remove.type = 'button';
     remove.textContent = 'Remove local Consumer relationship';
     const review = document.createElement('button'); review.type='button'; review.textContent='Review changes';
-    buttons.append(all, allowRead, allowWrite, readOnly, clear, review);
+    buttons.append(cancelDraft,review);
     const reviewPanel=document.createElement('section'); reviewPanel.className='pde-policy-review'; reviewPanel.hidden=true;
     const reviewHeading=document.createElement('h3'); reviewHeading.textContent='Review changes';
     const reviewTarget=document.createElement('p'); reviewTarget.className='pde-policy-review-target';
@@ -67,15 +74,17 @@ export function mountPolicyEditor({container, document, operations, operationNot
     const reviewWarningElement=document.createElement('p'); reviewWarningElement.textContent=reviewWarning;
     const save=document.createElement('button'); save.type='button'; save.textContent='Save changes';
     const cancel=document.createElement('button'); cancel.type='button'; cancel.textContent='Cancel';
-    reviewPanel.append(reviewHeading,reviewTarget,reviewList,reviewWarningElement,save,cancel);
+    const reviewActions=document.createElement('div');reviewActions.className='pde-policy-review-actions';reviewActions.append(cancel,save);
+    reviewPanel.append(reviewHeading,reviewTarget,reviewList,reviewWarningElement,reviewActions);
     const administration=document.createElement('details'); administration.className='pde-policy-administration';
     const administrationSummary=document.createElement('summary'); administrationSummary.textContent='Relationship details';
     const relationshipRecoveryNote=document.createElement('p');
     relationshipRecoveryNote.textContent='Removing this local relationship is separate from changing its Policy. To deny Operations and keep the relationship, use Deny all. A later valid Gate-admitted request can recreate the local relationship using the current Default Policy.';
     administration.append(administrationSummary,relationshipRecoveryNote,remove);
-    form.append(consumerLabel, provenance, scope, effects, technicalDetails, readHeading, readList, writeHeading, writeList,
-        otherHeading, otherList, buttons, saved, reviewPanel, administration);
-    root.append(title, status, form);
+    catalogueBar.append(searchLabel,collapse);
+    catalogue.append(catalogueBar,catalogueTitle,bulkBar,groupList);
+    form.append(consumerLabel, catalogue, buttons, saved, reviewPanel, technicalDetails, administration);
+    root.append(status, form);
     container.append(root);
 
     /** @type {any[]} */ let records = [];
@@ -137,6 +146,9 @@ export function mountPolicyEditor({container, document, operations, operationNot
         reviewPanel.hidden = true;
     };
     /** @type {Map<string,HTMLInputElement>} */ const checkboxes = new Map();
+    const grouped = Boolean(groupOperations);
+    let flatReadInitiallyOpen=!grouped;
+    let searchAutoExpand=true;
     /** @param {{code:string;label?:string}} operation */
     const labelFor = operation => operation.label || operation.code.replaceAll('_', ' ').replace(/\b\w/gu, (/** @type {string} */ letter) => letter.toUpperCase());
     /** @param {any} record @param {number} index */
@@ -166,26 +178,18 @@ export function mountPolicyEditor({container, document, operations, operationNot
     };
     /** @param {any} metadata */
     const metadataObservationLabel=metadata=>metadata?`Last observed from ${metadata.source||'source unavailable'} at ${observedAtLabel(metadata.observedAt)}`:'No cached metadata';
-    for (const operation of operations) {
-        const item = document.createElement('li');
-        const label = document.createElement('label');
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.value = operation.code;
-        checkbox.setAttribute('aria-label',`${labelFor(operation)} [${operation.code}]: ${operation.description}`);
-        checkbox.title=operation.description;
-        checkbox.addEventListener('change', () => {
-            staged = checkbox.checked ? [...staged, operation.code] : staged.filter(code => code !== operation.code);
-            staged.sort();
-            invalidateReview();
-            status.textContent = 'Edits are staged locally and have not been saved.';
-            render();
-        });
-        label.append(checkbox, document.createTextNode(` ${labelFor(operation)} [${operation.code}] — ${operation.description}${operation.effect?` ${operation.effect}`:''}${operationNotes[operation.code]?` ${operationNotes[operation.code]}`:''}`));
-        item.append(label);
-        (operation.group === 'write' ? writeList : operation.group === 'read' ? readList : otherList).append(item);
-        checkboxes.set(operation.code, checkbox);
-    }
+    const operationGroup = (/** @type {any} */ operation) => operation.code.includes('.') ? operation.code.slice(0,operation.code.indexOf('.')) : 'Other';
+    const classification = (/** @type {any} */ operation) => operation.group==='read'?'Read':operation.group==='write'?'Write':'Unknown';
+    const toggleCodes = (/** @type {string[]} */ codes) => {
+        const allSelected=codes.length>0&&codes.every(code=>staged.includes(code));
+        staged=(allSelected?staged.filter(code=>!codes.includes(code)):[...staged,...codes]).filter((code,index,all)=>all.indexOf(code)===index).sort();
+        invalidateReview();status.textContent='Edits are staged locally and have not been saved.';render();
+    };
+    const matchesSearch = (/** @type {any} */ operation) => {
+        const query=search.value.trim().toLocaleLowerCase();
+        return !query||`${operation.code} ${operation.label??''} ${operation.description??''}`.toLocaleLowerCase().includes(query);
+    };
+    /** @type {Set<string>} */ const expandedGroups=new Set();
     const render = () => {
         consumerSelect.replaceChildren();
         provenance.replaceChildren();
@@ -195,8 +199,8 @@ export function mountPolicyEditor({container, document, operations, operationNot
             const option = document.createElement('option');
             option.value = String(index);
             const office = officeLabelFor(record,index);
-            option.textContent = record.kind==='default' ? `Default policy · ${office}`
-                : `${record.consumerName||`Consumer name pending metadata · ${index+1}`}${duplicateContextFor(record,index)?` · ${duplicateContextFor(record,index)}`:''} · ${office}`;
+            option.textContent = record.kind==='default' ? 'Default policy'
+                : `${record.consumerName||`Consumer name pending metadata · ${index+1}`}${duplicateContextFor(record,index)?` · ${duplicateContextFor(record,index)}`:''}`;
             option.selected = record === selected;
             consumerSelect.append(option);
         });
@@ -210,17 +214,9 @@ export function mountPolicyEditor({container, document, operations, operationNot
         consumerSelect.disabled = !stateAvailable || saving || records.length === 0;
         const available = Boolean(selected) && stateAvailable && !saving;
         review.disabled = !available;
+        cancelDraft.disabled=!available||sameCodes(staged,selected?.policy??[]);
         all.disabled = !available;
-        const hasReadOperations=operations.some(operation=>operation.group==='read');
-        const hasWriteOperations=operations.some(operation=>operation.group==='write');
-        allowRead.hidden=!hasReadOperations;
-        allowWrite.hidden=!hasWriteOperations;
-        allowRead.disabled = !available || !hasReadOperations;
-        allowWrite.disabled = !available || !hasWriteOperations;
         readOnly.disabled = !available;
-        readHeading.hidden=!hasReadOperations;
-        writeHeading.hidden=!hasWriteOperations;
-        otherHeading.hidden=!operations.some(operation=>operation.group!=='read'&&operation.group!=='write');
         clear.disabled = !available;
         remove.disabled = !available || selected?.kind==='default' || typeof confirmRemoval !== 'function' || typeof removePolicy !== 'function';
         save.disabled = !available || !reviewChanged;
@@ -228,6 +224,86 @@ export function mountPolicyEditor({container, document, operations, operationNot
             checkbox.checked = staged.includes(code);
             checkbox.disabled = !available;
         }
+        catalogue.hidden=!selected;
+        collapse.disabled=!available;
+        const allowedCount=staged.filter(code=>operations.some(operation=>operation.code===code)).length;
+        const savedPolicyCodes=/** @type {string[]} */ (selected?.policy??[]);
+        const unavailableSaved=savedPolicyCodes.filter((/** @type {string} */ code)=>!operations.some(operation=>operation.code===code));
+        catalogueCount.textContent=`${allowedCount} / ${operations.length} allowed${unavailableSaved.length?` · ${unavailableSaved.length} unavailable saved`:''}`;
+        all.disabled=!available;readOnly.disabled=!available;clear.disabled=!available;
+        groupList.replaceChildren();bulkBar.replaceChildren(all,readOnly,clear);
+        const query=search.value.trim();
+        /** @type {Map<string,any[]>} */ const viewGroups=new Map();
+        for(const operation of operations){
+            const key=grouped?operationGroup(operation):classification(operation);
+            const list=viewGroups.get(key)??[];list.push(operation);viewGroups.set(key,list);
+        }
+        for(const [name,allItems] of viewGroups){
+            const filtered=allItems.filter(matchesSearch);
+            if(!filtered.length)continue;
+            const codes=/** @type {string[]} */ (allItems.map((/** @type {any} */ operation)=>operation.code));
+            const selectedCount=codes.filter((/** @type {string} */ code)=>staged.includes(code)).length;
+            const detail=document.createElement('details');detail.className='pde-policy-operation-group';
+            detail.open=Boolean(query&&searchAutoExpand)||expandedGroups.has(name)||(!grouped&&flatReadInitiallyOpen&&name==='Read');
+            detail.addEventListener('toggle',()=>{
+                if(detail.open)expandedGroups.add(name);else expandedGroups.delete(name);
+                if(!grouped&&name==='Read'&&!query)flatReadInitiallyOpen=detail.open;
+            });
+            const summary=document.createElement('summary');
+            const groupToggle=document.createElement('button');groupToggle.type='button';groupToggle.className='pde-policy-group-toggle';groupToggle.setAttribute('role','checkbox');
+            groupToggle.setAttribute('aria-label',`Allow all Operations in ${name}`);groupToggle.setAttribute('aria-checked',selectedCount===0?'false':selectedCount===codes.length?'true':'mixed');
+            groupToggle.textContent=selectedCount===0?'☐':selectedCount===codes.length?'☑':'◩';
+            groupToggle.disabled=!available;
+            groupToggle.addEventListener('click',(/** @type {any} */ event)=>{event.stopPropagation?.();toggleCodes(codes);});
+            const summaryName=document.createElement('span');summaryName.textContent=name;
+            const summaryCount=document.createElement('span');summaryCount.className='pde-policy-group-count';summaryCount.textContent=`${selectedCount} / ${codes.length}`;
+            summary.append(groupToggle,summaryName,summaryCount);detail.append(summary);
+            const list=document.createElement('ul');
+            for(const operation of filtered){
+                let checkbox=checkboxes.get(operation.code);
+                if(!checkbox){
+                    const created=document.createElement('input');created.type='checkbox';created.value=operation.code;
+                    created.setAttribute('aria-label',`${labelFor(operation)} [${operation.code}]: ${operation.description}`);
+                    created.addEventListener('change',()=>{staged=created.checked?[...staged,operation.code]:staged.filter(code=>code!==operation.code);staged.sort();invalidateReview();status.textContent='Edits are staged locally and have not been saved.';render();});
+                    checkboxes.set(operation.code,created);checkbox=created;
+                }
+                const rowCheckbox=checkbox;
+                rowCheckbox.checked=staged.includes(operation.code);rowCheckbox.disabled=!available;
+                const item=document.createElement('li');item.className=`pde-policy-operation pde-policy-operation-${classification(operation).toLocaleLowerCase()}`;
+                const label=document.createElement('label');label.append(rowCheckbox,document.createTextNode(labelFor(operation)));
+                const code=document.createElement('code');code.textContent=operation.code;
+                const text=document.createElement('span');text.className='pde-policy-operation-description';text.textContent=operation.description;
+                const kind=document.createElement('span');kind.className='pde-policy-kind';kind.textContent=classification(operation);
+                const row=document.createElement('div');row.className='pde-policy-operation-row';row.append(label,code,text,kind);
+                const info=document.createElement('details');info.className='pde-policy-operation-details';
+                const infoSummary=document.createElement('summary');infoSummary.textContent='Details';
+                const infoText=document.createElement('dl');addDetail(infoText,'Classification',classification(operation));
+                if(operation.label)addDetail(infoText,'Title',operation.label);
+                addDetail(infoText,'Code',operation.code);addDetail(infoText,'Purpose',operation.purpose||operation.description);
+                addDetail(infoText,'Inputs',operation.inputSchema?JSON.stringify(operation.inputSchema):'No input schema declared.');
+                addDetail(infoText,'Outputs',operation.outputSchema?JSON.stringify(operation.outputSchema):'No output schema declared.');
+                addDetail(infoText,'Effects',operation.effect||operationNotes[operation.code]||'No effect description supplied.');
+                info.append(infoSummary,infoText);item.append(row,info);list.append(item);
+            }
+            detail.append(list);groupList.append(detail);
+        }
+        const unavailableCodes=[...new Set([...unavailableSaved,...staged.filter(code=>!operations.some(operation=>operation.code===code))])].sort();
+        if(unavailableCodes.length){
+            const unavailable=document.createElement('details');unavailable.className='pde-policy-unavailable';
+            const unavailableSummary=document.createElement('summary');unavailableSummary.textContent=`Unavailable saved Operations (${unavailableSaved.length})`;
+            const unavailableList=document.createElement('ul');
+            for(const code of unavailableCodes){
+                const item=document.createElement('li');const exact=document.createElement('code');exact.textContent=code;
+                const savedPolicy=selected?.policy.includes(code)??false,stagedPolicy=staged.includes(code);
+                const state=savedPolicy&&stagedPolicy?' — saved and retained; not in the current catalogue.'
+                    :savedPolicy?' — saved access remains active; staged to deny.'
+                        :' — staged only; not in the current catalogue.';
+                item.append(exact,document.createTextNode(state));unavailableList.append(item);
+            }
+            unavailable.append(unavailableSummary,unavailableList);groupList.append(unavailable);
+        }
+        const empty=document.createElement('p');empty.className='pde-policy-empty';empty.textContent=query?'No Operations match this search.':'No Operations are available.';
+        empty.hidden=operations.some(matchesSearch);groupList.append(empty);
         if (!selected) {
             form.hidden = records.length === 0;
             technicalDetails.hidden = true;
@@ -278,7 +354,9 @@ export function mountPolicyEditor({container, document, operations, operationNot
         }
         relationshipRecoveryNote.hidden=selected.kind==='default';
         const unchanged = sameCodes(staged, selected.policy);
-        saved.textContent = `${unchanged ? 'Saved' : 'Unsaved changes. Saved access remains in effect.'}: ${selected.policy.length} of ${operations.length} allowed.`;
+        const savedAvailableCount=selected.policy.filter((/** @type {string} */ code)=>operations.some(operation=>operation.code===code)).length;
+        const savedUnavailableCount=selected.policy.filter((/** @type {string} */ code)=>!operations.some(operation=>operation.code===code)).length;
+        saved.textContent = `${unchanged ? 'Saved' : 'Unsaved changes. Saved access remains in effect.'}: ${savedAvailableCount} of ${operations.length} available Operations allowed${savedUnavailableCount?`; ${savedUnavailableCount} unavailable saved`:''}.`;
         administration.hidden = false;
     };
     const refresh = async ({selectFirst = true, preserveStaged = false, resetSelection = false} = {}) => {
@@ -314,26 +392,15 @@ export function mountPolicyEditor({container, document, operations, operationNot
         render();
     });
     all.addEventListener('click', () => {
-        staged = operations.map(operation => operation.code).sort();
+        const unavailable=staged.filter(code=>!operations.some(operation=>operation.code===code));
+        staged = [...unavailable,...operations.map(operation => operation.code)].sort();
         invalidateReview();
         status.textContent = 'Unsaved changes. Saved access remains in effect.';
         render();
     });
-    const toggleGroup = (/** @type {string} */ group) => {
-        const groupCodes=operations.filter(operation=>operation.group===group).map(operation=>operation.code);
-        const allSelected=groupCodes.length>0&&groupCodes.every(code=>staged.includes(code));
-        staged=(allSelected?staged.filter(code=>!groupCodes.includes(code)):[...staged,...groupCodes])
-            .filter((code,index,codes)=>codes.indexOf(code)===index).sort();
-        invalidateReview();
-        status.textContent='Unsaved changes. Saved access remains in effect.';
-        render();
-    };
-    allowRead.textContent='Toggle Read';
-    allowWrite.textContent='Toggle Write';
-    allowRead.addEventListener('click',()=>toggleGroup('read'));
-    allowWrite.addEventListener('click',()=>toggleGroup('write'));
     readOnly.addEventListener('click',()=>{
-        staged=operations.filter(operation=>operation.group==='read').map(operation=>operation.code).sort();
+        const unavailable=staged.filter(code=>!operations.some(operation=>operation.code===code));
+        staged=[...unavailable,...operations.filter(operation=>operation.group==='read').map(operation=>operation.code)].sort();
         invalidateReview();
         status.textContent='Unsaved changes. Saved access remains in effect.';
         render();
@@ -343,6 +410,15 @@ export function mountPolicyEditor({container, document, operations, operationNot
         invalidateReview();
         status.textContent = 'Unsaved changes. Saved access remains in effect.';
         render();
+    });
+    cancelDraft.addEventListener('click',()=>{if(selected)staged=[...selected.policy];invalidateReview();status.textContent='Draft changes cancelled.';render();});
+    search.addEventListener('input',()=>{searchAutoExpand=true;render();});
+    collapse.addEventListener('click',()=>{
+        expandedGroups.clear();
+        searchAutoExpand=false;
+        flatReadInitiallyOpen=false;
+        for(const child of groupList.children)/** @type {HTMLDetailsElement} */ (child).open=false;
+        catalogueHeading.scrollIntoView?.({block:'start'});
     });
     review.addEventListener('click', () => {
         if (!selected || !stateAvailable || saving) return;
@@ -364,6 +440,13 @@ export function mountPolicyEditor({container, document, operations, operationNot
             const now = reviewedSnapshot.codes.includes(operation.code);
             if (was === now) continue;
             const item = document.createElement('li'); item.textContent = `${now ? 'Allow' : 'Deny'} ${labelFor(operation)} [${operation.code}]${now && operation.effect ? ` — ${operation.effect}` : ''}`; reviewList.append(item);
+        }
+        const availableCodes=new Set(operations.map(operation=>operation.code));
+        const unavailableCodes=[...new Set([...reviewedSnapshot.expected,...reviewedSnapshot.codes])].filter(code=>!availableCodes.has(code)).sort();
+        for(const code of unavailableCodes){
+            const was=reviewedSnapshot.expected.includes(code),now=reviewedSnapshot.codes.includes(code);
+            if(was===now)continue;
+            const item=document.createElement('li');item.textContent=`${now?'Allow':'Deny'} ${code} — unavailable saved Operation`;reviewList.append(item);
         }
         reviewChanged = !sameCodes(reviewedSnapshot.codes, reviewedSnapshot.expected);
         reviewPanel.hidden = false; save.disabled = !stateAvailable || saving || !reviewChanged;

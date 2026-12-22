@@ -17,6 +17,8 @@ The editor presents Read, Write and Unknown classifications, individual and grou
 
 Shared Policy Editor presentation may optionally group Operation codes by the first dot after Office/Desk routing; preserve the full suffix, including further dots and case. Without grouping, present the flat catalogue. Keep Read/Write/Unknown classification, compact rows, name/title search across the catalogue, independent Operation details and counts consistent between modes. Tri-state group selection and bulk actions apply to the entire group or catalogue, not filtered results. Accessible icon Collapse All collapses groups and returns to list start without changing search, staged selection or saved Policy. This behavior is generic Desk Web presentation, not Resource-specific logic. The option name is an implementation detail. Support catalogues with hundreds of Operations.
 
+Approved compact Access editor mockups define the intended hierarchy for [grouped](mockups/access/grouped.svg), [expanded](mockups/access/expanded.svg), [flat](mockups/access/flat.svg) and [changed-only review](mockups/access/review.svg) states. Treat labels and sample operations as illustrative; follow the existing Desk shell and theme.
+
 `/pde/access` is the sole Consumer Policy editing surface. Resource and connection views do not provide independent global Operation selection or service filtering.
 
 ## Administration and Runtime availability

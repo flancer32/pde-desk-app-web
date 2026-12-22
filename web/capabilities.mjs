@@ -153,10 +153,10 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
 
     /** Mount Desk Web's replaceable Policy editor inside a Resource-owned Settings view.
      * @param {{container:HTMLElement;document:Document;operationNotes?:Record<string,string>;operationLabels?:Record<string,string>;
-     * operationGroups?:Record<string,string>;operationEffects?:Record<string,string>;scopeDescription?:string;includeDefaultPolicy?:boolean;
+     * operationGroups?:Record<string,string>;operationEffects?:Record<string,string>;scopeDescription?:string;includeDefaultPolicy?:boolean;groupOperations?:boolean;
      * effectsDescription?:string;reviewWarning?:string}} input */
     const mountPolicyEditor = ({container, document, operationNotes = {}, operationLabels = {}, operationGroups = {}, operationEffects = {},
-        scopeDescription, effectsDescription, reviewWarning, includeDefaultPolicy=false}) => {
+        scopeDescription, effectsDescription, reviewWarning, includeDefaultPolicy=false, groupOperations=false}) => {
         requireRuntimeOwner();
         const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
             code:operation.code,
@@ -169,7 +169,7 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
             effect:operationEffects[operation.code],
             description:operation.definition.document.description,
         })));
-        return mountPolicyEditorView({container, document, operations, operationNotes, scopeDescription, effectsDescription, reviewWarning,
+        return mountPolicyEditorView({container, document, operations, operationNotes, scopeDescription, effectsDescription, reviewWarning, groupOperations,
             listPolicies:() => {
                 const application = requireRuntimeOwner();
                 const snapshot=application.desk.snapshot(),policies = application.desk.listConsumerPolicies();

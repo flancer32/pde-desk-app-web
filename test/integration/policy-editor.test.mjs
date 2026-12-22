@@ -5,6 +5,7 @@ import {mountPolicyEditor} from '../../web/policyEditor.mjs';
 class Element {
     /** @type {string} */ tag;
     /** @type {string} */ className='';
+    /** @type {string} */ type='';
     /** @type {Element[]} */ children = [];
     /** @type {Record<string,Function>} */ listeners = {};
     /** @type {Record<string,string>} */ attributes = {};
@@ -14,6 +15,7 @@ class Element {
     /** @type {boolean} */ disabled = false;
     /** @type {boolean} */ hidden = false;
     /** @type {boolean} */ selected = false;
+    /** @type {boolean} */ open = false;
     /** @param {string} tag */
     constructor(tag) { this.tag = tag; }
     /** @param {...Element} children */
@@ -74,16 +76,16 @@ test('Policy editor defaults to saved codes and saves Select all only for the se
         savePolicy:async input => {calls.push(input); return {status:'saved', operationCodes:[...input.codes]};}});
     await editor.ready;
     const tree = descendants(container);
-    const checks = tree.filter(item => item.tag === 'input');
+    const checks = tree.filter(item => item.tag === 'input' && item.type === 'checkbox');
     assert.deepEqual(checks.map(item => [item.value, item.checked]), [['read', true], ['send', false]]);
     const buttons = tree.filter(item => item.tag === 'button');
     buttons.find(item => item.textContent === 'Allow all')?.dispatch('click');
-    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox').map(item => item.checked), [true, true]);
     const clear = buttons.find(item => item.textContent === 'Deny all');
     clear?.dispatch('click');
-    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, false]);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox').map(item => item.checked), [false, false]);
     buttons.find(item => item.textContent === 'Allow all')?.dispatch('click');
-    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox').map(item => item.checked), [true, true]);
     const form = descendants(container).find(item => item.tag === 'form');
     assert.ok(form);
     buttons.find(item => item.textContent === 'Review changes')?.dispatch('click');
@@ -103,22 +105,22 @@ test('Policy choices and saved Operations use readable labels with technical ide
     const select = tree.find(item => item.tag === 'select');
     assert.ok(select);
     assert.deepEqual(select.children.map(option => option.textContent), [
-        'Consumer name pending metadata · 1 · Office name pending metadata · 1',
-        'Consumer name pending metadata · 2 · Office name pending metadata · 2',
+        'Consumer name pending metadata · 1',
+        'Consumer name pending metadata · 2',
     ]);
-    const provenance = tree.find(item => item.tag === 'dl');
+    const provenance = tree.find(item => item.tag === 'dl'&&item.className==='pde-policy-provenance');
     assert.match(provenance ? text(provenance) : '', /Consumer name pending metadata.*Office name pending metadata/);
     for (const identifier of ['gate-a', 'account-a', 'access-a', 'office-a', 'desk']) {
         assert.ok(!select.children.some(option => option.textContent.includes(identifier)));
         assert.ok(!provenance || !text(provenance).includes(identifier));
     }
     const currentPolicy = tree.find(item => item.attributes.role === 'status');
-    assert.match(text(container), /Saved: 1 of 2 allowed/);
+    assert.match(text(container), /Saved: 1 of 2 available Operations allowed/);
     assert.match(text(provenance ?? new Element('#missing-provenance')), /Gate origin.*unavailable/);
     const operationLabels = tree.filter(item => item.tag === 'label').map(text);
     assert.ok(operationLabels.some(label => /Read/.test(label)));
     assert.doesNotMatch(operationLabels.join(' '), /(?:^|\s)(?:read|send):/);
-    const technical = tree.find(item => item.tag === 'details');
+    const technical = tree.find(item => item.tag === 'details'&&item.className==='pde-policy-technical');
     assert.ok(technical);
     assert.equal(technical.attributes.open, undefined);
     assert.match(text(technical), /gate-a/);
@@ -137,20 +139,20 @@ test('Operation selection preserves focused checkbox nodes and keyboard editing 
         listPolicies:() => consumers,
         savePolicy:async input => {saves.push(input); return {status:'saved', operationCodes:[...input.codes]};}});
     await editor.ready;
-    const checks = descendants(container).filter(item => item.tag === 'input');
+    const checks = descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox');
     const firstCheckbox = checks[0];
     const secondCheckbox = checks[1];
     document.activeElement = firstCheckbox;
     firstCheckbox.checked = false;
     firstCheckbox.dispatch('change');
     assert.equal(document.activeElement, firstCheckbox);
-    assert.equal(descendants(container).find(item => item.tag === 'input'), firstCheckbox);
+    assert.equal(descendants(container).find(item => item.tag === 'input' && item.type === 'checkbox'), firstCheckbox);
     document.activeElement = secondCheckbox;
     secondCheckbox.checked = true;
     secondCheckbox.dispatch('change');
     assert.equal(document.activeElement, secondCheckbox);
-    assert.equal(descendants(container).filter(item => item.tag === 'input')[1], secondCheckbox);
-    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, true]);
+    assert.equal(descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox')[1], secondCheckbox);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox').map(item => item.checked), [false, true]);
     const form = descendants(container).find(item => item.tag === 'form');
     assert.ok(form);
     const tree = descendants(container);
@@ -167,14 +169,12 @@ test('changing staged Operations invalidates review and saving uses the next rev
         savePolicy:async input => {saves.push(input); return {status:'saved', operationCodes:[...input.codes]};}});
     await editor.ready;
     const tree = descendants(container);
-    const send = tree.find(item => item.tag === 'input' && item.value === 'send');
+    const send = tree.find(item => item.tag === 'input' && item.type === 'checkbox' && item.value === 'send');
     assert.ok(send);
     send.checked = true;
     send.dispatch('change');
     tree.find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
-    const reviewPanel = descendants(container).find(item => item.tag === 'section' &&
-        item.children.some(child => child.textContent === 'Review changes') &&
-        item.children.some(child => child.textContent === 'Save changes'));
+    const reviewPanel = descendants(container).find(item => item.tag === 'section'&&item.className==='pde-policy-review');
     assert.ok(reviewPanel);
     assert.equal(reviewPanel.hidden, false);
 
@@ -202,7 +202,7 @@ test('changing the selected Consumer invalidates reviewed target before save', a
         savePolicy:async input => {saves.push(input); return {status:'saved', operationCodes:[...input.codes]};}});
     await editor.ready;
     const tree = descendants(container);
-    const send = tree.find(item => item.tag === 'input' && item.value === 'send');
+    const send = tree.find(item => item.tag === 'input' && item.type === 'checkbox' && item.value === 'send');
     assert.ok(send);
     send.checked = true;
     send.dispatch('change');
@@ -214,7 +214,7 @@ test('changing the selected Consumer invalidates reviewed target before save', a
     assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, true);
     await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     assert.equal(saves.length, 0);
-    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, false]);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox').map(item => item.checked), [false, false]);
 });
 
 test('Policy targets from different Desk installations remain isolated by desk identity', async() => {
@@ -237,7 +237,7 @@ test('Policy targets from different Desk installations remain isolated by desk i
 
     select.value = '0';
     select.dispatch('change');
-    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, false]);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox').map(item => item.checked), [true, false]);
 });
 
 test('confirmed stale Policy refresh keeps the submitted draft for deliberate conditional retry', async() => {
@@ -254,7 +254,7 @@ test('confirmed stale Policy refresh keeps the submitted draft for deliberate co
     tree.find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
     await tree.find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /Policy changed/);
-    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox').map(item => item.checked), [true, true]);
     assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, true,
         'a refreshed Policy invalidates the previous review until the current state is reviewed again');
     await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
@@ -272,7 +272,7 @@ test('peer Policy updates replace a pristine selection without creating a stale 
     await editor.ready;
     current = [{...consumers[0], policy:['send']}, consumers[1]];
     await editor.refresh({selectFirst:false, preserveStaged:true});
-    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, true]);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox').map(item => item.checked), [false, true]);
     assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, true,
         'a pristine peer view does not offer to save its previous Policy over the refreshed value');
 });
@@ -285,8 +285,8 @@ test('removed Consumer requires deliberate selection and does not transfer its d
         listPolicies:() => reads++ === 0 ? consumers : [consumers[1]],
         savePolicy:async input => {saves.push(input); throw Error('conditional update rejected');}});
     await editor.ready;
-    descendants(container).filter(item => item.tag === 'input')[1].checked = true;
-    descendants(container).filter(item => item.tag === 'input')[1].dispatch('change');
+    descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox')[1].checked = true;
+    descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox')[1].dispatch('change');
     await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
     await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     const status = descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '';
@@ -300,7 +300,7 @@ test('removed Consumer requires deliberate selection and does not transfer its d
     assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, true);
     select.value = '0';
     select.dispatch('change');
-    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [false, false]);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox').map(item => item.checked), [false, false]);
     assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, true);
     assert.equal(saves.length, 1);
 });
@@ -316,7 +316,7 @@ test('a matching refreshed Policy does not turn a lost save acknowledgment into 
             throw Error('acknowledgment lost');
         }});
     await editor.ready;
-    const send = descendants(container).filter(item => item.tag === 'input')[1];
+    const send = descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox')[1];
     send.checked = true;
     send.dispatch('change');
     await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
@@ -334,23 +334,23 @@ test('persistence failure and unavailable refresh report only observed state and
         listPolicies:() => {reads++; if (!available) throw Error('runtime unavailable'); return consumers;},
         savePolicy:async() => {throw Error('database unavailable');}});
     await editor.ready;
-    const send = descendants(container).filter(item => item.tag === 'input')[1];
+    const send = descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox')[1];
     send.checked = true;
     send.dispatch('change');
     await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
     await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /Save failed.*Policy is unchanged/);
-    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox').map(item => item.checked), [true, true]);
     available = false;
     await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Review changes')?.dispatch('click');
     await descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.dispatch('click');
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /result is unknown.*unavailable/);
-    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox').map(item => item.checked), [true, true]);
     assert.match(descendants(container).find(item => item.attributes.role === 'status')?.textContent ?? '', /unavailable/);
     assert.equal(descendants(container).find(item => item.tag === 'button' && item.textContent === 'Save changes')?.disabled, true);
     available = true;
     await editor.refresh();
-    assert.deepEqual(descendants(container).filter(item => item.tag === 'input').map(item => item.checked), [true, true]);
+    assert.deepEqual(descendants(container).filter(item => item.tag === 'input' && item.type === 'checkbox').map(item => item.checked), [true, true]);
     assert.equal(reads, 4);
 });
 
@@ -363,14 +363,14 @@ test('compact Policy editor renders one editable row per operation with changed-
         listPolicies:() => [{...consumers[0], policy:['read']}], savePolicy:async input => ({status:'saved', operationCodes:[...input.codes]})});
     await editor.ready;
     const tree = descendants(container);
-    assert.equal(tree.filter(item => item.tag === 'input').length, 2);
+    assert.equal(tree.filter(item => item.tag === 'input' && item.type === 'checkbox').length, 2);
     assert.match(text(container), /This Resource access is limited to this Consumer relationship\./);
     assert.match(text(container), /Write Operations send text only\./);
     assert.doesNotMatch(text(container), /Telegram|account-wide/);
     assert.doesNotMatch(text(container), /Current saved Policy|Staged edits|Available Operations/);
-    assert.match(text(container), /Saved: 1 of 2 allowed/);
+    assert.match(text(container), /Saved: 1 of 2 available Operations allowed/);
     assert.ok(tree.some(item => item.tag === 'button' && item.textContent === 'Review changes'));
-    const send = tree.find(item => item.tag === 'input' && item.value === 'send');
+    const send = tree.find(item => item.tag === 'input' && item.type === 'checkbox' && item.value === 'send');
     assert.ok(send);
     send.checked = true; send.dispatch('change');
     assert.match(text(container), /Unsaved changes\. Saved access remains in effect/);
@@ -390,7 +390,7 @@ test('Policy editor shows case-sensitive technical operation codes in choices an
     await editor.ready;
     assert.match(text(container),/svc\.GetUser/);
     assert.match(text(container),/svc\.getUser/);
-    const boxes=descendants(container).filter(item=>item.tag==='input');
+    const boxes=descendants(container).filter(item=>item.tag==='input' && item.type==='checkbox');
     assert.match(boxes[0].attributes['aria-label'],/svc\.GetUser/);
     assert.match(boxes[1].attributes['aria-label'],/svc\.getUser/);
     boxes[0].checked=true; boxes[0].dispatch('change');
@@ -398,7 +398,7 @@ test('Policy editor shows case-sensitive technical operation codes in choices an
     assert.match(text(container),/Allow Get user \[svc\.GetUser\]/);
 });
 
-test('Default policy uses the same reviewed editor and leaves unknown operations out of Read only',async()=>{
+test('Default policy uses the same reviewed editor and leaves classified Unknown Operations out of Read only',async()=>{
     /** @type {any[]} */ const calls=[];
     const record={kind:'default',context:{deskId:'desk-id',office:'office-a'},relationshipRevision:12,
         officeName:'Office A',policy:['unknown','read']};
@@ -406,14 +406,16 @@ test('Default policy uses the same reviewed editor and leaves unknown operations
     const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),operations:[
         {code:'read',label:'Read records',description:'Read a record.',group:'read'},
         {code:'write',label:'Write records',description:'Write a record.',group:'write'},
+        {code:'unknown',label:'Unknown operation',description:'Unknown effect.'},
     ],listPolicies:()=>[record],savePolicy:async input=>{calls.push(input);return {status:'saved',operationCodes:[...input.codes]};}});
     await editor.ready;
     assert.match(text(container),/Default policy/);
     assert.equal(descendants(container).find(item=>item.tag==='button'&&item.textContent==='Remove local Consumer relationship')?.disabled,true);
     descendants(container).find(item=>item.tag==='button'&&item.textContent==='Read only')?.dispatch('click');
-    const checks=descendants(container).filter(item=>item.tag==='input');
-    assert.deepEqual(checks.map(item=>[item.value,item.checked]),[['read',true],['write',false]]);
+    const checks=descendants(container).filter(item=>item.tag==='input' && item.type==='checkbox');
+    assert.deepEqual(checks.map(item=>[item.value,item.checked]),[['read',true],['write',false],['unknown',false]]);
     descendants(container).find(item=>item.tag==='button'&&item.textContent==='Review changes')?.dispatch('click');
+    assert.match(text(container),/Deny Unknown operation \[unknown\]/);
     const saveButton=descendants(container).find(item=>item.tag==='button'&&item.textContent==='Save changes');
     assert.equal(saveButton?.disabled,false);
     await saveButton?.dispatch('click');
@@ -421,6 +423,34 @@ test('Default policy uses the same reviewed editor and leaves unknown operations
     assert.equal(calls[0].record.kind,'default');
     assert.deepEqual(calls[0].expected,['read','unknown']);
     assert.deepEqual(calls[0].codes,['read']);
+});
+
+test('explicit Deny all reviews and stages exact unavailable saved codes',async()=>{
+    const container=new Element('main');
+    const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),
+        operations:[{code:'read',description:'Read data',group:'read'}],
+        listPolicies:()=>[{...consumers[0],policy:['read','legacy.Exact.Code']}],
+        savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+    await editor.ready;
+    descendants(container).find(item=>item.tag==='button'&&item.textContent==='Deny all')?.dispatch('click');
+    assert.match(text(container),/legacy\.Exact\.Code — saved access remains active; staged to deny/);
+    descendants(container).find(item=>item.tag==='button'&&item.textContent==='Review changes')?.dispatch('click');
+    assert.match(text(container),/Deny legacy\.Exact\.Code — unavailable saved Operation/);
+    assert.equal(descendants(container).find(item=>item.tag==='button'&&item.textContent==='Save changes')?.disabled,false);
+});
+
+test('Allow all and Read only preserve unavailable saved Operations until explicit Deny all',async()=>{
+    for(const action of ['Allow all','Read only']){
+        const container=new Element('main');
+        const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),
+            operations:[{code:'read',description:'Read data',group:'read'},{code:'write',description:'Write data',group:'write'}],
+            listPolicies:()=>[{...consumers[0],policy:['read','legacy.Exact.Code']}],
+            savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+        await editor.ready;
+        descendants(container).find(item=>item.tag==='button'&&item.textContent===action)?.dispatch('click');
+        assert.match(text(container),/legacy\.Exact\.Code — saved and retained/);
+        assert.match(text(container),/unavailable saved/);
+    }
 });
 
 test('identically named Consumers include Gate and Account context without exposing identifiers',async()=>{
@@ -441,12 +471,12 @@ test('identically named Consumers include Gate and Account context without expos
     await editor.ready;
     const options=descendants(container).find(item=>item.tag==='select')?.children??[];
     assert.deepEqual(options.map(option=>option.textContent),[
-        'Shared name · Gate https://north.example · Account relationship 1 · Consumer relationship 1 · Office A',
-        'Shared name · Gate https://north.example · Account relationship 2 · Consumer relationship 2 · Office A',
-        'Shared name · Gate https://south.example · Consumer relationship 3 · Office A',
+        'Shared name · Gate https://north.example · Account relationship 1 · Consumer relationship 1',
+        'Shared name · Gate https://north.example · Account relationship 2 · Consumer relationship 2',
+        'Shared name · Gate https://south.example · Consumer relationship 3',
     ]);
     for(const option of options)assert.doesNotMatch(option.textContent,/gate-a|account-a|access-a|gate-b|account-b|access-b|account-c|access-c/);
-    const technical=descendants(container).find(item=>item.tag==='details');
+    const technical=descendants(container).find(item=>item.tag==='details'&&item.className==='pde-policy-technical');
     assert.match(text(technical??new Element('#missing-technical')),/Last observed from gate-account-api at 1970\/01\/01 00:00:00 UTC/);
     assert.match(text(technical??new Element('#missing-technical')),/Last observed from office-channel at 1970\/01\/01 00:00:00 UTC/);
 });
@@ -463,8 +493,8 @@ test('Default policy preserves multiple scoped Office Codes in its label and tec
         listPolicies:()=>[record],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
     await editor.ready;
     const select=descendants(container).find(item=>item.tag==='select');
-    assert.equal(select?.children[0]?.textContent,'Default policy · Office 1');
-    const technical=descendants(container).find(item=>item.tag==='details');
+    assert.equal(select?.children[0]?.textContent,'Default policy');
+    const technical=descendants(container).find(item=>item.tag==='details'&&item.className==='pde-policy-technical');
     assert.match(text(technical??new Element('#missing-technical')),/Office Code.*work/);
     assert.match(text(technical??new Element('#missing-technical')),/Office Code.*archive/);
     assert.match(text(technical??new Element('#missing-technical')),/Purpose.*Read data/);
@@ -484,7 +514,7 @@ test('a changed attachment revision invalidates Default and Consumer reviews aft
             operations:[{code:'read',description:'Read data',group:'read'},{code:'write',description:'Change data',group:'write'}],
             listPolicies:()=>[current],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
         await editor.ready;
-        const write=descendants(container).find(item=>item.tag==='input'&&item.value==='write');
+        const write=descendants(container).find(item=>item.tag==='input' && item.type==='checkbox'&&item.value==='write');
         assert.ok(write);write.checked=true;write.dispatch('change');
         descendants(container).find(item=>item.tag==='button'&&item.textContent==='Review changes')?.dispatch('click');
         assert.equal(descendants(container).find(item=>item.tag==='section'&&item.className==='pde-policy-review')?.hidden,false);
@@ -495,7 +525,7 @@ test('a changed attachment revision invalidates Default and Consumer reviews aft
     }
 });
 
-test('empty Read or Write groups do not expose no-op group toggles',async()=>{
+test('flat classification groups expose controls only for present Read, Write, or Unknown Operations',async()=>{
     for (const operations of /** @type {any[][]} */ ([
         [{code:'read',description:'Read data',group:'read'}],
         [{code:'write',description:'Write data',group:'write'}],
@@ -506,10 +536,9 @@ test('empty Read or Write groups do not expose no-op group toggles',async()=>{
             listPolicies:()=>[{...consumers[0],policy:[]}],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
         await editor.ready;
         const tree=descendants(container);
-        const readToggle=tree.find(item=>item.tag==='button'&&item.textContent==='Toggle Read');
-        const writeToggle=tree.find(item=>item.tag==='button'&&item.textContent==='Toggle Write');
-        assert.equal(readToggle?.hidden,operations.every(operation=>operation.group!=='read'));
-        assert.equal(writeToggle?.hidden,operations.every(operation=>operation.group!=='write'));
+        const groupToggles=tree.filter(item=>item.attributes.role==='checkbox');
+        assert.equal(groupToggles.length,1);
+        assert.match(groupToggles[0].attributes['aria-label'],operations[0].group==='read'?/Read/:operations[0].group==='write'?/Write/:/Unknown/);
     }
 });
 
@@ -523,7 +552,7 @@ test('review target identifies the captured Default or Consumer and Office',asyn
         operations:[{code:'read',description:'Read data',group:'read'},{code:'write',description:'Write data',group:'write'}],
         listPolicies:()=>records,savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
     await editor.ready;
-    const write=descendants(container).find(item=>item.tag==='input'&&item.value==='write');
+    const write=descendants(container).find(item=>item.tag==='input' && item.type==='checkbox'&&item.value==='write');
     assert.ok(write);write.checked=true;write.dispatch('change');
     descendants(container).find(item=>item.tag==='button'&&item.textContent==='Review changes')?.dispatch('click');
     const target=descendants(container).find(item=>item.className==='pde-policy-review-target');
@@ -547,9 +576,49 @@ test('the Policy editor reports unsaved drafts so the page can guard departure',
         listPolicies:()=>[consumers[0]],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
     await editor.ready;
     assert.equal(editor.hasUnsavedChanges(),false);
-    const write=descendants(container).find(item=>item.tag==='input'&&item.value==='write');
+    const write=descendants(container).find(item=>item.tag==='input' && item.type==='checkbox'&&item.value==='write');
     assert.ok(write);write.checked=true;write.dispatch('change');
     assert.equal(editor.hasUnsavedChanges(),true);
     descendants(container).find(item=>item.tag==='button'&&item.textContent==='Cancel')?.dispatch('click');
     assert.equal(editor.hasUnsavedChanges(),false);
+});
+
+test('grouped editor search filters presentation while tri-state group actions cover the complete group',async()=>{
+    const container=new Element('main');
+    const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),groupOperations:true,
+        operations:[{code:'porkbun.list_domains',label:'List domains',description:'Read domain names.',group:'read'},
+            {code:'porkbun.create_domain',label:'Create domain',description:'Create a domain.',group:'write'},
+            {code:'lounge.search',label:'Search Lounge',description:'Search Lounge.',group:'read'}],
+        listPolicies:()=>[{...consumers[0],policy:[]}],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+    await editor.ready;
+    const search=descendants(container).find(item=>item.tag==='input'&&item.type==='search');
+    assert.ok(search);search.value='List domains';search.dispatch('input');
+    const visibleCodes=descendants(container).filter(item=>item.tag==='code').map(item=>item.textContent);
+    assert.ok(visibleCodes.includes('porkbun.list_domains'));
+    assert.ok(!visibleCodes.includes('porkbun.create_domain'));
+    const groupToggle=descendants(container).find(item=>item.attributes.role==='checkbox'&&item.attributes['aria-label']==='Allow all Operations in porkbun');
+    assert.equal(groupToggle?.attributes['aria-checked'],'false');
+    groupToggle?.dispatch('click');
+    assert.equal(descendants(container).find(item=>item.attributes.role==='checkbox'&&item.attributes['aria-label']==='Allow all Operations in porkbun')?.attributes['aria-checked'],'true');
+    const rowChecks=descendants(container).filter(item=>item.tag==='input'&&item.type==='checkbox');
+    assert.deepEqual(rowChecks.map(item=>item.value),['porkbun.list_domains']);
+    assert.deepEqual(descendants(container).filter(item=>item.tag==='button'&&item.textContent==='Review changes').length,1);
+});
+
+test('Collapse All closes visible groups without changing search or staged Policy',async()=>{
+    const container=new Element('main');
+    const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),groupOperations:true,
+        operations:[{code:'porkbun.list_domains',label:'List domains',description:'Read domain names.',group:'read'}],
+        listPolicies:()=>[{...consumers[0],policy:[]}],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+    await editor.ready;
+    const search=descendants(container).find(item=>item.tag==='input'&&item.type==='search');
+    assert.ok(search);search.value='domain';search.dispatch('input');
+    const check=descendants(container).find(item=>item.tag==='input'&&item.type==='checkbox');
+    assert.ok(check);check.checked=true;check.dispatch('change');
+    const group=descendants(container).find(item=>item.tag==='details'&&item.className==='pde-policy-operation-group');
+    assert.equal(group?.open,true);
+    descendants(container).find(item=>item.tag==='button'&&item.attributes['aria-label']?.includes('Collapse all'))?.dispatch('click');
+    assert.equal(group?.open,false);
+    assert.equal(search.value,'domain');
+    assert.equal(editor.hasUnsavedChanges(),true);
 });
