@@ -136,7 +136,7 @@ test('Policy choices and saved Operations use readable labels with technical ide
     assert.match(text(technical), /office-a/);
     assert.match(text(technical), /Desk ID.*desk-id/);
     assert.match(text(technical), /desk/);
-    assert.match(text(technical), /read — Read.*Purpose.*Read a record\./);
+    assert.doesNotMatch(text(technical), /read — Read/);
 });
 
 test('Operation selection preserves focused checkbox nodes and keyboard editing continuity', async() => {
@@ -506,10 +506,7 @@ test('Default policy preserves multiple scoped Office Codes in its label and tec
     const technical=descendants(container).find(item=>item.tag==='details'&&item.className==='pde-policy-technical');
     assert.match(text(technical??new Element('#missing-technical')),/Office Code.*work/);
     assert.match(text(technical??new Element('#missing-technical')),/Office Code.*archive/);
-    assert.match(text(technical??new Element('#missing-technical')),/Purpose.*Read data/);
-    assert.match(text(technical??new Element('#missing-technical')),/Inputs.*query/);
-    assert.match(text(technical??new Element('#missing-technical')),/Outputs.*items/);
-    assert.match(text(technical??new Element('#missing-technical')),/Effects.*Returns matching items/);
+    assert.doesNotMatch(text(technical??new Element('#missing-technical')),/Purpose.*Read data/);
 });
 
 test('a changed attachment revision invalidates Default and Consumer reviews after refresh',async()=>{

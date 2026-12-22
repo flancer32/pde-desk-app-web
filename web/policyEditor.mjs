@@ -33,14 +33,13 @@ export function mountPolicyEditor({container, document, operations, operationNot
     const technicalDetails = document.createElement('details');
     technicalDetails.className='pde-policy-technical';
     const technicalSummary = document.createElement('summary');
-    technicalSummary.textContent = 'Operation and relationship details';
+    technicalSummary.textContent = 'Policy provenance';
     const technicalProvenance = document.createElement('dl');
-    const technicalOperations = document.createElement('ul');
     const scope = document.createElement('p');
     scope.textContent = scopeDescription;
     const effects = document.createElement('p');
     effects.textContent = effectsDescription;
-    technicalDetails.append(technicalSummary, scope, effects, provenance, technicalProvenance, technicalOperations);
+    technicalDetails.append(technicalSummary, scope, effects, provenance, technicalProvenance);
     const catalogue = document.createElement('section'); catalogue.className='pde-policy-catalogue';
     const catalogueHeading=document.createElement('h3');catalogueHeading.textContent='Operations';
     const catalogueCount=document.createElement('span');catalogueCount.className='pde-policy-count';
@@ -223,7 +222,6 @@ export function mountPolicyEditor({container, document, operations, operationNot
         consumerSelect.replaceChildren();
         provenance.replaceChildren();
         technicalProvenance.replaceChildren();
-        technicalOperations.replaceChildren();
         records.forEach((record, index) => {
             const option = document.createElement('option');
             option.value = String(index);
@@ -394,17 +392,6 @@ export function mountPolicyEditor({container, document, operations, operationNot
             });
         }else addDetail(technicalProvenance,'Office metadata','No cached metadata');
         addDetail(technicalProvenance,'Consumer name provenance',metadataObservationLabel(selected.consumerMetadata));
-        for (const operation of operations) {
-            const item = document.createElement('li');
-            const name=document.createElement('strong');name.textContent=`${operation.code} — ${labelFor(operation)}`;
-            const catalog=document.createElement('dl');
-            addDetail(catalog,'Purpose',operation.purpose||operation.description);
-            addDetail(catalog,'Inputs',operation.inputSchema?JSON.stringify(operation.inputSchema):'No input schema declared.');
-            addDetail(catalog,'Outputs',operation.outputSchema?JSON.stringify(operation.outputSchema):'No output schema declared.');
-            addDetail(catalog,'Effects',operation.effect||operationNotes[operation.code]||'No effect description supplied.');
-            item.append(name,catalog);
-            technicalOperations.append(item);
-        }
         relationshipRecoveryNote.hidden=selected.kind==='default';
         const unchanged = sameCodes(staged, selected.policy);
         const savedAvailableCount=selected.policy.filter((/** @type {string} */ code)=>operations.some(operation=>operation.code===code)).length;

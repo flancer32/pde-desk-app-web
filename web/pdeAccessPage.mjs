@@ -4,6 +4,7 @@ import {getOfficeDisplayNames} from './officeLabels.mjs';
 /** @param {{document:Document;section:HTMLElement;capabilities:any;resource:any;officeContextSelectionChanged?:(hash:string)=>void}} options */
 export function mountPdeAccessPage({document,section,capabilities,resource,officeContextSelectionChanged=()=>{}}) {
     const accessStatus=pageStatus(document,section,'Reading the active Desk Runtime…');
+    accessStatus.setAttribute('class','pde-access-status');
     const officeLabel=pageNode(document,'label','Office',{'class':'pde-access-office'});
     const officeSelect=/** @type {HTMLSelectElement} */ (pageNode(document,'select',undefined,{'aria-label':'Office','class':'pde-access-office-select'}));
     officeLabel.append(officeSelect);
