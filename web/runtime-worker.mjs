@@ -180,6 +180,18 @@ async function command(action,args,client) {
         case 'readLocalInstallation': return currentState();
         case 'readLocalDiagnostics': return readLocalDiagnostics();
         case 'listConsumerPolicies': return desk.listConsumerPolicies();
+        case 'registerLocalAdapters': {
+            if (!Array.isArray(args?.operations)) throw Error('Invalid local Operation catalogue');
+            const descriptors=args.operations;
+            const active=new Map((operationCatalog ?? []).map(item=>[item.code,JSON.stringify(item.definition)]));
+            if (descriptors.length!==active.size || new Set(descriptors.map((/** @type {any} */ item)=>item.code)).size!==descriptors.length ||
+                descriptors.some((/** @type {any} */ item)=>active.get(item.code)!==JSON.stringify(item.definition)))
+                throw Error('Local Operation catalogue does not match the Runtime catalogue');
+            const owner=client ? clients.get(client) : undefined;
+            if (!owner) throw Error('Desk Runtime client is not connected');
+            owner.operations=new Map(descriptors.map((/** @type {any} */ item)=>[item.code,JSON.stringify(item.definition)]));
+            return {status:'updated'};
+        }
         case 'replaceAdapters': {
             if (!Array.isArray(args?.operations)) throw Error('Invalid Operation catalogue');
             const descriptors=copy(args.operations);

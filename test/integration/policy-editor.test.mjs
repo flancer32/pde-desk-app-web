@@ -217,6 +217,24 @@ test('catalogue replacement preserves staged choices and invalidates review', as
     assert.equal(descendants(container).find(item=>item.tag==='button'&&item.textContent==='Save changes')?.disabled,true);
 });
 
+test('catalogue refresh keeps the selected Consumer and its staged Policy', async()=>{
+    const records=[{kind:'default',context:{deskId:'desk-id',office:'office-a'},policy:['read']},
+        {...consumers[0],consumerName:'OpenAI',policy:['read','send']}];
+    const container=new Element('main');
+    const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),operations,
+        listPolicies:()=>structuredClone(records),savePolicy:async()=>({status:'cancelled'})});
+    await editor.ready;
+    const select=descendants(container).find(item=>item.tag==='select');
+    assert.ok(select);select.value='1';select.dispatch('change');
+    const send=descendants(container).find(item=>item.tag==='input'&&item.type==='checkbox'&&item.value==='send');
+    assert.ok(send);send.checked=false;send.dispatch('change');
+    editor.replaceOperations([...operations,{code:'new.Tool',description:'New operation'}]);
+    const result=await editor.refresh({preserveStaged:true});
+    assert.equal(result.selected.consumerName,'OpenAI');
+    assert.equal(editor.hasUnsavedChanges(),true);
+    assert.equal(descendants(container).find(item=>item.tag==='input'&&item.value==='send')?.checked,false);
+});
+
 test('changing the selected Consumer invalidates reviewed target before save', async() => {
     const container = new Element('main');
     /** @type {any[]} */ const saves = [];

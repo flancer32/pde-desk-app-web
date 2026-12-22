@@ -156,6 +156,17 @@ export async function connectDeskRuntime({setDiagnosticRelay,adapters, defaultEx
             endpoints.clear();for(const [code,operation] of next) endpoints.set(code,operation);
             return result;
         },
+        /** @param {any[]} nextAdapters */
+        async updateLocalAdapters(nextAdapters) {
+            const next=new Map(), operations=[];
+            for(const adapter of nextAdapters) for(const operation of adapter.operations) {
+                if(next.has(operation.code)||typeof operation.execute!=='function') throw Error('Invalid Resource Operation');
+                next.set(operation.code,operation);
+                operations.push({code:operation.code,definition:structuredClone(operation.definition)});
+            }
+            await request('registerLocalAdapters',{operations});
+            endpoints.clear(); for(const [code,operation] of next) endpoints.set(code,operation);
+        },
         resetDeskInstallation({onBlocked=()=>{}}={}) {resetBlockedHandler=onBlocked;return request('resetDeskInstallation',{confirmed:true});},
         forwardOfficeMessage,
         readLocalInstallation(){return state;},

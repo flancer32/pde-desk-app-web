@@ -137,6 +137,28 @@ test('temporary Runtime unavailability keeps the staged Access draft guarded',as
     assert.equal(prevented,true);
 });
 
+test('temporary Office state loss keeps the current editor and draft for recovery',async()=>{
+    const office='office-1',location={hash:'#office=office-1',pathname:'/pde/access',search:''};
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),
+        createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text}),
+        defaultView:{location,history:{replaceState(){}},addEventListener(){}}});
+    const section=new Element('section'),officeOptions=[{office,officeName:'work'}];
+    let available=true,mounts=0;
+    /** @type {any} */ let refreshOptions;
+    const capabilities={readLocalInstallation:async()=>available
+        ?{status:'available',scope:'office',office,officeOptions,attachments:officeOptions}
+        :{status:'unavailable',scope:'office',office,officeOptions},
+    mountPolicyEditor:()=>{mounts++;return {refresh:async(/** @type {any} */ options)=>{refreshOptions=options;},
+        replaceOperations:()=>{},prepareTargetChange:()=>true,hasUnsavedChanges:()=>true};}};
+    const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{}});
+    await page.refresh();
+    available=false;await page.refresh();
+    available=true;await page.refresh();
+    assert.equal(mounts,1);
+    assert.equal(refreshOptions.preserveStaged,true);
+    assert.equal(refreshOptions.resetSelection,false);
+});
+
 test('unknown initial Office selection stays blocked until explicit recovery',async()=>{
     const offices=[{office:'office-1',officeName:'North Office'},{office:'office-2',officeName:'South Office'}];
     const location={hash:'#office=unknown',pathname:'/pde/access',search:''};

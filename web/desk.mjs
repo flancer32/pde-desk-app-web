@@ -137,9 +137,10 @@ async function startDesk() {
                 const route=router?.state?.route;
                 if(typeof route==='string')applicationPresentation?.render?.({route});
             }});
+            const unsubscribe=resourceApplication.subscribeOperationCatalog?.(client.updateLocalAdapters);
             const relay=(/** @type {MessageEvent} */ event)=>client.forwardOfficeMessage(event,window.parent,config.trustedOfficeOrigins);
             window.addEventListener('message',relay);
-            return Object.freeze({...client,close(){window.removeEventListener('message',relay);client.close();}});
+            return Object.freeze({...client,close(){unsubscribe?.();window.removeEventListener('message',relay);client.close();}});
         });
         if (lifecycle.retired) return;
         application=remoteApplication();
@@ -196,7 +197,18 @@ async function startDesk() {
                     const next=await resourceApplication.refreshOperationCatalog();
                     const diagnostic=next[0]?.catalogueDiagnostics;
                     let result;
-                    try { result=await runtimeClient.replaceAdapters(next); }
+                    try {
+                        const rollback=await resourceApplication.prepareOperationCatalog?.(next);
+                        try { result=await runtimeClient.replaceAdapters(next); }
+                        catch(error) {
+                            try { await rollback?.(); } catch(rollbackError) {
+                                console.error('[mcp-catalogue] snapshot rollback failed',rollbackError);
+                                throw Error('Catalogue replacement failed and the local snapshot could not be restored.');
+                            }
+                            throw error;
+                        }
+                        resourceApplication.publishOperationCatalog?.();
+                    }
                     catch(error) {
                         if(diagnostic) console.info('[mcp-catalogue]',{correlationId:diagnostic.correlationId,stage:'runtime-replacement',outcome:'failed'});
                         throw error;

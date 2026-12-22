@@ -32,6 +32,7 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
         section.insertBefore(button,officeLabel);
     }
     /** @type {any} */ let policyEditor=null;
+    let editorOffice='';
     const location=document.defaultView?.location;
     const beforeUnload=(/** @type {BeforeUnloadEvent} */ event)=>{
         if(!policyEditor?.hasUnsavedChanges?.())return;
@@ -81,21 +82,21 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
                     : 'Desk access state is unavailable.';
                 policyUnavailable.hidden=false;
                 if(state?.scope==='office'){
-                    policy.replaceChildren();
-                    policyEditor=null;
+                    policy.hidden=true;
+                    if(current!==editorOffice){policy.replaceChildren();policyEditor=null;editorOffice='';}
                 }else if(policyEditor)await policyEditor.refresh({preserveStaged:true});
                 return;
             }
             accessStatus.textContent='';
             if(!selected){
                 policyUnavailable.textContent=options.length?'Choose an Office to view its Default policy and known Consumers.':'No Office attachment is available yet.';
-                policyUnavailable.hidden=false;policy.replaceChildren();policyEditor=null;return;
+                policyUnavailable.hidden=false;policy.replaceChildren();policyEditor=null;editorOffice='';return;
             }
-            policyUnavailable.hidden=true;
+            policyUnavailable.hidden=true;policy.hidden=false;
             if(!policyEditor){
-                try {policyEditor=capabilities.mountPolicyEditor({container:policy,document,includeDefaultPolicy:true,...(resource.policyPresentation??{})});}
+                try {policyEditor=capabilities.mountPolicyEditor({container:policy,document,includeDefaultPolicy:true,...(resource.policyPresentation??{})});editorOffice=current;}
                 catch {policy.replaceChildren(pageNode(document,'p','Policy administration is unavailable.'));return;}
-            } else {policyEditor.replaceOperations?.();await policyEditor.refresh({preserveStaged:true,resetSelection});}
+            } else {policyEditor.replaceOperations?.();await policyEditor.refresh({preserveStaged:true,resetSelection});editorOffice=current;}
         } catch {
             accessStatus.textContent='Desk access state is unavailable.';
             policyUnavailable.hidden=false;

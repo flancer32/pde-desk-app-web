@@ -191,3 +191,16 @@ test('Desk Runtime rejects obsolete trust view hello messages',async()=>{
         if(priorWindow===undefined)delete (/** @type {any} */ (globalThis)).window;else (/** @type {any} */ (globalThis)).window=priorWindow;
     }
 });
+
+test('an Office document registers and executes refreshed local adapters',async()=>{
+    const mock=workerMock(), client=await connectDeskRuntime({adapters:[],SharedWorkerCtor:/** @type {any} */ (mock.SharedWorkerMock)});
+    const definition={format:'urn:test',document:{title:'Tool'}};
+    await client.updateLocalAdapters([{operations:[{code:'porkbun.list_domains',definition,execute:async()=>({outcome:'executed'})}]}]);
+    const registration=mock.messages.find(item=>item.message.action==='registerLocalAdapters').message;
+    assert.deepEqual(registration.args.operations,[{code:'porkbun.list_domains',definition}]);
+    mock.worker.port.onmessage({data:{type:'endpoint-dispatch',requestId:'invocation-1',operation:'porkbun.list_domains',arguments:{}}});
+    await new Promise(resolve=>setTimeout(resolve,0));
+    const reply=mock.messages.find(item=>item.message.type==='endpoint-result').message;
+    assert.deepEqual(reply.result,{outcome:'executed'});
+    client.close();
+});
