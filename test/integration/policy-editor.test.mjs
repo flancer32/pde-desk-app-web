@@ -16,6 +16,8 @@ class Element {
     /** @type {boolean} */ hidden = false;
     /** @type {boolean} */ selected = false;
     /** @type {boolean} */ open = false;
+    /** @type {number} */ scrollIntoViewCalls=0;
+    /** @type {number} */ focusCalls=0;
     /** @param {string} tag */
     constructor(tag) { this.tag = tag; }
     /** @param {...Element} children */
@@ -30,6 +32,8 @@ class Element {
     addEventListener(type, callback) { this.listeners[type] = callback; }
     /** @param {string} type @param {any} [event] */
     dispatch(type, event = {}) { return this.listeners[type]?.({preventDefault() {}, ...event}); }
+    scrollIntoView(){this.scrollIntoViewCalls++;}
+    focus(){this.focusCalls++;}
 }
 
 const document = {
@@ -118,7 +122,10 @@ test('Policy choices and saved Operations use readable labels with technical ide
     assert.match(text(container), /Saved: 1 of 2 available Operations allowed/);
     assert.match(text(provenance ?? new Element('#missing-provenance')), /Gate origin.*unavailable/);
     const operationLabels = tree.filter(item => item.tag === 'label').map(text);
-    assert.ok(operationLabels.some(label => /Read/.test(label)));
+    assert.ok(operationLabels.some(label => /read/.test(label)));
+    assert.ok(operationLabels.some(label => /send/.test(label)));
+    assert.doesNotMatch(tree.filter(item=>item.className==='pde-policy-operation').map(text).join(' '),/Read a record\./,
+        'Full Operation descriptions stay in the Details dialog.');
     assert.doesNotMatch(operationLabels.join(' '), /(?:^|\s)(?:read|send):/);
     const technical = tree.find(item => item.tag === 'details'&&item.className==='pde-policy-technical');
     assert.ok(technical);
@@ -177,6 +184,8 @@ test('changing staged Operations invalidates review and saving uses the next rev
     const reviewPanel = descendants(container).find(item => item.tag === 'section'&&item.className==='pde-policy-review');
     assert.ok(reviewPanel);
     assert.equal(reviewPanel.hidden, false);
+    assert.equal(reviewPanel.scrollIntoViewCalls,1);
+    assert.equal(reviewPanel.focusCalls,1);
 
     send.checked = false;
     send.dispatch('change');
@@ -593,8 +602,8 @@ test('grouped editor search filters presentation while tri-state group actions c
     await editor.ready;
     const search=descendants(container).find(item=>item.tag==='input'&&item.type==='search');
     assert.ok(search);search.value='List domains';search.dispatch('input');
-    const visibleCodes=descendants(container).filter(item=>item.tag==='code').map(item=>item.textContent);
-    assert.ok(visibleCodes.includes('porkbun.list_domains'));
+    const visibleCodes=descendants(container).filter(item=>item.tag==='strong').map(item=>item.textContent);
+    assert.ok(visibleCodes.includes('list_domains'));
     assert.ok(!visibleCodes.includes('porkbun.create_domain'));
     const groupToggle=descendants(container).find(item=>item.attributes.role==='checkbox'&&item.attributes['aria-label']==='Allow all Operations in porkbun');
     assert.equal(groupToggle?.attributes['aria-checked'],'false');
@@ -615,10 +624,57 @@ test('Collapse All closes visible groups without changing search or staged Polic
     assert.ok(search);search.value='domain';search.dispatch('input');
     const check=descendants(container).find(item=>item.tag==='input'&&item.type==='checkbox');
     assert.ok(check);check.checked=true;check.dispatch('change');
-    const group=descendants(container).find(item=>item.tag==='details'&&item.className==='pde-policy-operation-group');
-    assert.equal(group?.open,true);
+    const groups=descendants(container).filter(item=>item.tag==='details'&&(item.className==='pde-policy-service-group'||item.className==='pde-policy-classification-group'));
+    assert.ok(groups.length>=2&&groups.every(item=>item.open));
     descendants(container).find(item=>item.tag==='button'&&item.attributes['aria-label']?.includes('Collapse all'))?.dispatch('click');
-    assert.equal(group?.open,false);
+    assert.ok(groups.every(item=>!item.open));
     assert.equal(search.value,'domain');
     assert.equal(editor.hasUnsavedChanges(),true);
+});
+
+test('grouped mode nests independent Read, Write, and Unknown tri-state groups inside service groups',async()=>{
+    const container=new Element('main');
+    const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),groupOperations:true,
+        operations:[{code:'porkbun.list_domains',label:'List domains',description:'Read domain names.',group:'read'},
+            {code:'porkbun.get_info',label:'Get info',description:'Read details.',group:'read'},
+            {code:'porkbun.create_domain',label:'Create domain',description:'Create a domain.',group:'write'},
+            {code:'lounge.search',label:'Search Lounge',description:'Search Lounge.'}],
+        listPolicies:()=>[{...consumers[0],policy:['porkbun.list_domains']}],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+    await editor.ready;
+    const toggles=descendants(container).filter(item=>item.attributes.role==='checkbox');
+    const getToggle=(/** @type {string} */ label)=>toggles.find(item=>item.attributes['aria-label']===label);
+    const service=getToggle('Allow all Operations in porkbun');
+    const read=getToggle('Allow all Read Operations in porkbun');
+    const write=getToggle('Allow all Write Operations in porkbun');
+    const unknown=getToggle('Allow all Unknown Operations in lounge');
+    assert.equal(service?.attributes['aria-checked'],'mixed');
+    assert.equal(read?.attributes['aria-checked'],'mixed');
+    assert.equal(write?.attributes['aria-checked'],'false');
+    assert.equal(unknown?.attributes['aria-checked'],'false');
+    assert.ok(descendants(container).some(item=>item.tag==='details'&&item.className==='pde-policy-service-group'&&
+        item.children.some(child=>child.className==='pde-policy-subgroups')));
+    read?.dispatch('click');
+    assert.deepEqual(descendants(container).filter(item=>item.tag==='input'&&item.type==='checkbox').map(item=>[item.value,item.checked]),[
+        ['porkbun.list_domains',true],['porkbun.get_info',true],['porkbun.create_domain',false],['lounge.search',false],
+    ]);
+});
+
+test('Operation Details opens independently with full code, title, classification, and description',async()=>{
+    const container=new Element('main');
+    const editor=mountPolicyEditor({container:/** @type {any} */ (container),document:/** @type {any} */ (document),groupOperations:true,
+        operations:[{code:'porkbun.get_domain_info',label:'Get Domain Info',description:'Returns domain information.',group:'read',
+            inputSchema:{type:'object',properties:{domain:{type:'string'}}},effect:'Read-only provider request.'}],
+        listPolicies:()=>[{...consumers[0],policy:[]}],savePolicy:async input=>({status:'saved',operationCodes:[...input.codes]})});
+    await editor.ready;
+    const info=descendants(container).find(item=>item.tag==='button'&&item.attributes['aria-label']==='Details for porkbun.get_domain_info');
+    assert.ok(info);info.dispatch('click');
+    const dialog=descendants(container).find(item=>item.tag==='dialog');
+    assert.equal(dialog?.open,true);
+    assert.match(text(dialog??new Element('#missing-dialog')),/Get Domain Info/);
+    assert.match(text(dialog??new Element('#missing-dialog')),/porkbun\.get_domain_info/);
+    assert.equal(descendants(container).find(item=>item.className==='pde-policy-operation')?.children[0]?.children[0]?.children[1]?.textContent,'get_domain_info');
+    assert.match(text(dialog??new Element('#missing-dialog')),/Read-only provider request/);
+    assert.match(text(dialog??new Element('#missing-dialog')),/domain information/);
+    descendants(container).find(item=>item.tag==='button'&&item.attributes['aria-label']==='Close Operation details')?.dispatch('click');
+    assert.equal(dialog?.open,false);
 });

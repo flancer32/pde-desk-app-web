@@ -68,6 +68,7 @@ export function mountPolicyEditor({container, document, operations, operationNot
     const review = document.createElement('button'); review.type='button'; review.textContent='Review changes';
     buttons.append(cancelDraft,review);
     const reviewPanel=document.createElement('section'); reviewPanel.className='pde-policy-review'; reviewPanel.hidden=true;
+    reviewPanel.setAttribute('tabindex','-1');
     const reviewHeading=document.createElement('h3'); reviewHeading.textContent='Review changes';
     const reviewTarget=document.createElement('p'); reviewTarget.className='pde-policy-review-target';
     const reviewList=document.createElement('ul');
@@ -85,6 +86,17 @@ export function mountPolicyEditor({container, document, operations, operationNot
     catalogue.append(catalogueBar,catalogueTitle,bulkBar,groupList);
     form.append(consumerLabel, catalogue, buttons, saved, reviewPanel, technicalDetails, administration);
     root.append(status, form);
+    const operationDialog=document.createElement('dialog');operationDialog.className='pde-policy-operation-dialog';
+    operationDialog.setAttribute('aria-labelledby','pde-policy-operation-dialog-heading');
+    const dialogHeader=document.createElement('header');dialogHeader.className='pde-policy-operation-dialog-header';
+    const dialogHeading=document.createElement('h2');dialogHeading.id='pde-policy-operation-dialog-heading';dialogHeading.textContent='Operation details';
+    const dialogClose=document.createElement('button');dialogClose.type='button';dialogClose.className='pde-policy-operation-dialog-close';dialogClose.textContent='Close';
+    dialogClose.setAttribute('aria-label','Close Operation details');
+    const dialogTitle=document.createElement('p');dialogTitle.className='pde-policy-operation-dialog-title';
+    const dialogCode=document.createElement('code');
+    const dialogDetails=document.createElement('dl');
+    dialogHeader.append(dialogHeading,dialogClose);operationDialog.append(dialogHeader,dialogTitle,dialogCode,dialogDetails);
+    root.append(operationDialog);
     container.append(root);
 
     /** @type {any[]} */ let records = [];
@@ -105,6 +117,23 @@ export function mountPolicyEditor({container, document, operations, operationNot
         description.textContent = value;
         parent.append(term, description);
     };
+    /** @param {any} operation */
+    const openOperationDetails = operation => {
+        dialogTitle.textContent=operation.label||operation.code;
+        dialogCode.textContent=operation.code;
+        dialogDetails.replaceChildren();
+        addDetail(dialogDetails,'Classification',classification(operation));
+        addDetail(dialogDetails,'Purpose',operation.purpose||operation.description||'No description supplied.');
+        addDetail(dialogDetails,'Effects',operation.effect||operationNotes[operation.code]||'No effect description supplied.');
+        addDetail(dialogDetails,'Inputs',operation.inputSchema?JSON.stringify(operation.inputSchema):'No input schema declared.');
+        addDetail(dialogDetails,'Outputs',operation.outputSchema?JSON.stringify(operation.outputSchema):'No output schema declared.');
+        if(typeof operationDialog.showModal==='function')operationDialog.showModal();
+        else {operationDialog.open=true;operationDialog.setAttribute('open','');}
+    };
+    dialogClose.addEventListener('click',()=>{
+        if(typeof operationDialog.close==='function')operationDialog.close();
+        else {operationDialog.open=false;operationDialog.removeAttribute?.('open');}
+    });
     /** @param {string[]} codes @param {HTMLElement} list */
     const renderCodes = (codes, list) => {
         list.replaceChildren();
@@ -233,59 +262,83 @@ export function mountPolicyEditor({container, document, operations, operationNot
         all.disabled=!available;readOnly.disabled=!available;clear.disabled=!available;
         groupList.replaceChildren();bulkBar.replaceChildren(all,readOnly,clear);
         const query=search.value.trim();
-        /** @type {Map<string,any[]>} */ const viewGroups=new Map();
-        for(const operation of operations){
-            const key=grouped?operationGroup(operation):classification(operation);
-            const list=viewGroups.get(key)??[];list.push(operation);viewGroups.set(key,list);
-        }
-        for(const [name,allItems] of viewGroups){
-            const filtered=allItems.filter(matchesSearch);
-            if(!filtered.length)continue;
+        /** @param {readonly any[]} items @param {HTMLElement} list */
+        const appendOperationRows=(items,list)=>{
+            for(const operation of items){
+                let checkbox=checkboxes.get(operation.code);
+                if(!checkbox){
+                    const created=document.createElement('input');created.type='checkbox';created.value=operation.code;
+                    created.setAttribute('aria-label',`Allow ${operation.code}`);
+                    created.addEventListener('change',()=>{staged=created.checked?[...staged,operation.code]:staged.filter(code=>code!==operation.code);staged.sort();invalidateReview();status.textContent='Edits are staged locally and have not been saved.';render();});
+                    checkboxes.set(operation.code,created);checkbox=created;
+                }
+                const rowCheckbox=checkbox;rowCheckbox.checked=staged.includes(operation.code);rowCheckbox.disabled=!available;
+                const item=document.createElement('li');item.className='pde-policy-operation';
+                const label=document.createElement('label');const primary=document.createElement('strong');
+                primary.textContent=grouped&&operation.code.includes('.')?operation.code.slice(operation.code.indexOf('.')+1):operation.code;
+                label.append(rowCheckbox,primary);
+                const row=document.createElement('div');row.className='pde-policy-operation-row';row.append(label);
+                if(typeof operation.label==='string'&&operation.label.trim()){
+                    const title=document.createElement('span');title.className='pde-policy-operation-title';title.textContent=operation.label;row.append(title);
+                }
+                const info=document.createElement('button');info.type='button';info.className='pde-policy-operation-info';info.textContent='ⓘ';
+                info.setAttribute('aria-label',`Details for ${operation.code}`);info.title='Operation details';info.disabled=!available;
+                info.addEventListener('click',()=>openOperationDetails(operation));
+                row.append(info);item.append(row);list.append(item);
+            }
+        };
+        /** @param {string} name @param {any[]} allItems @param {string} key @param {string} className @param {(detail:HTMLElement,items:any[])=>void} appendChildren @param {string} ariaLabel */
+        const appendGroup=(name,allItems,key,className,appendChildren,ariaLabel)=>{
+            const filtered=allItems.filter(matchesSearch);if(!filtered.length)return null;
             const codes=/** @type {string[]} */ (allItems.map((/** @type {any} */ operation)=>operation.code));
             const selectedCount=codes.filter((/** @type {string} */ code)=>staged.includes(code)).length;
-            const detail=document.createElement('details');detail.className='pde-policy-operation-group';
-            detail.open=Boolean(query&&searchAutoExpand)||expandedGroups.has(name)||(!grouped&&flatReadInitiallyOpen&&name==='Read');
+            const detail=document.createElement('details');detail.className=className;
+            detail.open=Boolean(query&&searchAutoExpand)||expandedGroups.has(key)||(!grouped&&flatReadInitiallyOpen&&name==='Read');
             detail.addEventListener('toggle',()=>{
-                if(detail.open)expandedGroups.add(name);else expandedGroups.delete(name);
+                if(detail.open)expandedGroups.add(key);else expandedGroups.delete(key);
                 if(!grouped&&name==='Read'&&!query)flatReadInitiallyOpen=detail.open;
             });
             const summary=document.createElement('summary');
             const groupToggle=document.createElement('button');groupToggle.type='button';groupToggle.className='pde-policy-group-toggle';groupToggle.setAttribute('role','checkbox');
-            groupToggle.setAttribute('aria-label',`Allow all Operations in ${name}`);groupToggle.setAttribute('aria-checked',selectedCount===0?'false':selectedCount===codes.length?'true':'mixed');
-            groupToggle.textContent=selectedCount===0?'☐':selectedCount===codes.length?'☑':'◩';
-            groupToggle.disabled=!available;
+            groupToggle.setAttribute('aria-label',ariaLabel);
+            groupToggle.setAttribute('aria-checked',selectedCount===0?'false':selectedCount===codes.length?'true':'mixed');
+            groupToggle.textContent=selectedCount===0?'☐':selectedCount===codes.length?'☑':'◩';groupToggle.disabled=!available;
             groupToggle.addEventListener('click',(/** @type {any} */ event)=>{event.stopPropagation?.();toggleCodes(codes);});
             const summaryName=document.createElement('span');summaryName.textContent=name;
             const summaryCount=document.createElement('span');summaryCount.className='pde-policy-group-count';summaryCount.textContent=`${selectedCount} / ${codes.length}`;
-            summary.append(groupToggle,summaryName,summaryCount);detail.append(summary);
-            const list=document.createElement('ul');
-            for(const operation of filtered){
-                let checkbox=checkboxes.get(operation.code);
-                if(!checkbox){
-                    const created=document.createElement('input');created.type='checkbox';created.value=operation.code;
-                    created.setAttribute('aria-label',`${labelFor(operation)} [${operation.code}]: ${operation.description}`);
-                    created.addEventListener('change',()=>{staged=created.checked?[...staged,operation.code]:staged.filter(code=>code!==operation.code);staged.sort();invalidateReview();status.textContent='Edits are staged locally and have not been saved.';render();});
-                    checkboxes.set(operation.code,created);checkbox=created;
-                }
-                const rowCheckbox=checkbox;
-                rowCheckbox.checked=staged.includes(operation.code);rowCheckbox.disabled=!available;
-                const item=document.createElement('li');item.className=`pde-policy-operation pde-policy-operation-${classification(operation).toLocaleLowerCase()}`;
-                const label=document.createElement('label');label.append(rowCheckbox,document.createTextNode(labelFor(operation)));
-                const code=document.createElement('code');code.textContent=operation.code;
-                const text=document.createElement('span');text.className='pde-policy-operation-description';text.textContent=operation.description;
-                const kind=document.createElement('span');kind.className='pde-policy-kind';kind.textContent=classification(operation);
-                const row=document.createElement('div');row.className='pde-policy-operation-row';row.append(label,code,text,kind);
-                const info=document.createElement('details');info.className='pde-policy-operation-details';
-                const infoSummary=document.createElement('summary');infoSummary.textContent='Details';
-                const infoText=document.createElement('dl');addDetail(infoText,'Classification',classification(operation));
-                if(operation.label)addDetail(infoText,'Title',operation.label);
-                addDetail(infoText,'Code',operation.code);addDetail(infoText,'Purpose',operation.purpose||operation.description);
-                addDetail(infoText,'Inputs',operation.inputSchema?JSON.stringify(operation.inputSchema):'No input schema declared.');
-                addDetail(infoText,'Outputs',operation.outputSchema?JSON.stringify(operation.outputSchema):'No output schema declared.');
-                addDetail(infoText,'Effects',operation.effect||operationNotes[operation.code]||'No effect description supplied.');
-                info.append(infoSummary,infoText);item.append(row,info);list.append(item);
+            summary.append(groupToggle,summaryName,summaryCount);detail.append(summary);appendChildren(detail,filtered);
+            return detail;
+        };
+        /** @param {any[]} items @param {string} keyPrefix @param {HTMLElement} parent @param {string} [serviceName] */
+        const appendClassificationGroups=(items,keyPrefix,parent,serviceName='')=>{
+            /** @type {Map<string,any[]>} */ const classes=new Map([['Read',[]],['Write',[]],['Unknown',[]]]);
+            for(const operation of items)classes.get(classification(operation))?.push(operation);
+            for(const [kind,allItems] of classes){
+                const nested=appendGroup(kind,allItems,`${keyPrefix}::${kind}`,'pde-policy-classification-group',(details,filtered)=>{
+                    const list=document.createElement('ul');appendOperationRows(filtered,list);details.append(list);
+                },serviceName?`Allow all ${kind} Operations in ${serviceName}`:`Allow all ${kind} Operations`);
+                if(nested)parent.append(nested);
             }
-            detail.append(list);groupList.append(detail);
+        };
+        if(grouped){
+            /** @type {Map<string,any[]>} */ const services=new Map();
+            for(const operation of operations){const name=operationGroup(operation);const items=services.get(name)??[];items.push(operation);services.set(name,items);}
+            for(const [name,allItems] of services){
+                const service=appendGroup(name,allItems,`service:${name}`,'pde-policy-service-group',(details,filtered)=>{
+                    const subgroups=document.createElement('div');subgroups.className='pde-policy-subgroups';
+                    appendClassificationGroups(allItems,`service:${name}`,subgroups,name);details.append(subgroups);
+                },`Allow all Operations in ${name}`);
+                if(service)groupList.append(service);
+            }
+        }else{
+            /** @type {Map<string,any[]>} */ const flatGroups=new Map([['Read',[]],['Write',[]],['Unknown',[]]]);
+            for(const operation of operations)flatGroups.get(classification(operation))?.push(operation);
+            for(const [name,allItems] of flatGroups){
+                const group=appendGroup(name,allItems,`flat:${name}`,'pde-policy-operation-group',(details,filtered)=>{
+                    const list=document.createElement('ul');appendOperationRows(filtered,list);details.append(list);
+                },`Allow all ${name} Operations`);
+                if(group)groupList.append(group);
+            }
         }
         const unavailableCodes=[...new Set([...unavailableSaved,...staged.filter(code=>!operations.some(operation=>operation.code===code))])].sort();
         if(unavailableCodes.length){
@@ -417,7 +470,14 @@ export function mountPolicyEditor({container, document, operations, operationNot
         expandedGroups.clear();
         searchAutoExpand=false;
         flatReadInitiallyOpen=false;
-        for(const child of groupList.children)/** @type {HTMLDetailsElement} */ (child).open=false;
+        /** @param {HTMLElement} parent */ const collapseNested=parent=>{
+            for(const child of parent.children){
+                const nested=/** @type {any} */ (child);
+                if(nested.tag==='details'||nested.tagName==='DETAILS')nested.open=false;
+                collapseNested(/** @type {HTMLElement} */ (child));
+            }
+        };
+        collapseNested(groupList);
         catalogueHeading.scrollIntoView?.({block:'start'});
     });
     review.addEventListener('click', () => {
@@ -450,6 +510,8 @@ export function mountPolicyEditor({container, document, operations, operationNot
         }
         reviewChanged = !sameCodes(reviewedSnapshot.codes, reviewedSnapshot.expected);
         reviewPanel.hidden = false; save.disabled = !stateAvailable || saving || !reviewChanged;
+        reviewPanel.scrollIntoView?.({block:'start'});
+        reviewPanel.focus?.();
     });
     cancel.addEventListener('click', () => {if (selected) staged = [...selected.policy]; invalidateReview(); render();});
     remove.addEventListener('click', async () => {
