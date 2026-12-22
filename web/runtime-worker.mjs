@@ -191,7 +191,7 @@ async function command(action,args,client) {
             const owner=client ? clients.get(client) : undefined;
             if(owner)owner.operations=new Map(descriptors.map((/** @type {any} */ item)=>[item.code,JSON.stringify(item.definition)]));
             broadcastState();
-            return {status:'updated'};
+            return {status:'updated',operationCount:descriptors.length};
         }
         case 'approveGateKey': {
             const key=args?.publicJwk;

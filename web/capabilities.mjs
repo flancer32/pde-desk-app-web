@@ -236,7 +236,7 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
                 await application.desk.removeConsumer(context,{confirmed:true});
             },
         });
-        return Object.freeze({...editor,replaceOperations(){editor.replaceOperations(getOperations());}});
+        return Object.freeze({...editor,replaceOperations(){const operations=getOperations();editor.replaceOperations(operations);return operations.length;}});
     };
 
     const adminAvailability = () => getAdminAvailability({

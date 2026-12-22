@@ -194,7 +194,19 @@ async function startDesk() {
                 entrypoint:resourceApplication.resourceEntryPoint || '/', operations:adapters.flatMap((/** @type {any} */ adapter)=>adapter.operations),
                 refreshOperationCatalog:typeof resourceApplication.refreshOperationCatalog==='function' ? async()=>{
                     const next=await resourceApplication.refreshOperationCatalog();
-                    await runtimeClient.replaceAdapters(next);
+                    const diagnostic=next[0]?.catalogueDiagnostics;
+                    let result;
+                    try { result=await runtimeClient.replaceAdapters(next); }
+                    catch(error) {
+                        if(diagnostic) console.info('[mcp-catalogue]',{correlationId:diagnostic.correlationId,stage:'runtime-replacement',outcome:'failed'});
+                        throw error;
+                    }
+                    if(diagnostic) {
+                        const runtimeCount=result?.operationCount;
+                        console.info('[mcp-catalogue]',{correlationId:diagnostic.correlationId,stage:'runtime-replacement',
+                            acceptedCount:diagnostic.acceptedCount,runtimeCount:runtimeCount ?? null});
+                    }
+                    return diagnostic;
                 } : undefined,
                 policyPresentation:resourceApplication.policyPresentation},
             officeContextSelectionChanged:(/** @type {string} */ hash)=>officeContextReloadGuard?.setSelectedHash(hash),

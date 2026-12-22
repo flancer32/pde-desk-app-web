@@ -17,9 +17,14 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
         button.addEventListener('click',async()=>{
             button.disabled=true;accessStatus.textContent='Refreshing Operation catalogue…';
             try {
-                await resource.refreshOperationCatalog();
-                policyEditor?.replaceOperations?.();
-                accessStatus.textContent='Operation catalogue refreshed.';
+                const diagnostic=await resource.refreshOperationCatalog();
+                const editorCount=policyEditor?.replaceOperations?.() ?? null;
+                if(diagnostic) {
+                    const state=diagnostic.excludedCount || diagnostic.incomplete ? 'Partial' : diagnostic.acceptedCount ? 'Complete' : 'Empty';
+                    accessStatus.textContent=`${state} catalogue refresh: ${diagnostic.acceptedCount} Operations, ${diagnostic.excludedCount} excluded. See browser console for details.`;
+                    console.info('[mcp-catalogue]',{correlationId:diagnostic.correlationId,stage:'editor-update',
+                        editor:policyEditor ? 'updated' : 'not-open',editorCount});
+                } else accessStatus.textContent='Operation catalogue refreshed.';
             } catch(error) {
                 accessStatus.textContent=error instanceof Error ? `Catalogue refresh failed: ${error.message}` : 'Catalogue refresh failed.';
             } finally {button.disabled=false;}

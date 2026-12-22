@@ -152,8 +152,9 @@ export async function connectDeskRuntime({setDiagnosticRelay,adapters, defaultEx
                 next.set(operation.code,operation);
                 operations.push({code:operation.code,definition:structuredClone(operation.definition),group:operation.group});
             }
-            await request('replaceAdapters',{operations});
+            const result=await request('replaceAdapters',{operations});
             endpoints.clear();for(const [code,operation] of next) endpoints.set(code,operation);
+            return result;
         },
         resetDeskInstallation({onBlocked=()=>{}}={}) {resetBlockedHandler=onBlocked;return request('resetDeskInstallation',{confirmed:true});},
         forwardOfficeMessage,
