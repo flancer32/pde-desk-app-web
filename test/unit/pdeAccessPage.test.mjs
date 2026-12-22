@@ -55,6 +55,7 @@ test('Access selects one known Office before mounting the shared editor',async()
     const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{},
         officeContextSelectionChanged:(/** @type {string} */ hash)=>acceptedHashes.push(hash)});
     await page.refresh();
+    assert.equal(section.querySelector('[data-pde-status]')?.textContent,'','Available Access state exposes no routine status prose.');
     assert.ok(!section.findAll('p').some(item=>/Gate may create it again/iu.test(item.textContent)));
     const officeSelect=section.findAll('select')[0];
     assert.ok(officeSelect);
@@ -64,6 +65,7 @@ test('Access selects one known Office before mounting the shared editor',async()
     officeSelect.value='office-1';
     await officeSelect.listeners.change();
     assert.equal(location.hash,'#office=office-1');
+    assert.equal(section.querySelector('[data-pde-status]')?.textContent,'','Selecting a known Office keeps the live status region quiet.');
     assert.deepEqual(acceptedHashes,['#office=office-1']);
     assert.equal(/** @type {any} */ (editorOptions.current).includeDefaultPolicy,true);
     dirty=true;

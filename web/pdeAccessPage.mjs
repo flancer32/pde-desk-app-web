@@ -65,7 +65,7 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
                 }else if(policyEditor)await policyEditor.refresh({preserveStaged:true});
                 return;
             }
-            accessStatus.textContent='Policies are read from the active Desk Runtime Owner. Names describe relationships and do not determine their identity.';
+            accessStatus.textContent='';
             if(!selected){
                 policyUnavailable.textContent=options.length?'Choose an Office to view its Default policy and known Consumers.':'No Office attachment is available yet.';
                 policyUnavailable.hidden=false;policy.replaceChildren();policyEditor=null;return;
