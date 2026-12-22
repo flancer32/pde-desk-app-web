@@ -65,8 +65,10 @@ async function startProduction(options = {}) {
         async handle(context) {
             const {request,response}=context;
             response.setHeader('Cache-Control','no-store');response.setHeader('X-Content-Type-Options','nosniff');response.setHeader('Referrer-Policy','origin');
-            const frameAncestors = trustedOfficeOrigins.length ? trustedOfficeOrigins.join(' ') : "'none'";
             const path=(request.url ?? '').split('?')[0];
+            const allowedAncestors = trustedOfficeOrigins.length ? trustedOfficeOrigins.join(' ') : "'none'";
+            const frameAncestors = path === '/pde/bridge' && resourceSources.frame
+                ? ["'self'",...trustedOfficeOrigins].join(' ') : allowedAncestors;
             const documentAsset = documentAssets.get(path);
             response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' ${resourceSources.script ? resourceSources.script+' ' : ''}${documentAsset?.hashes ?? ''}; worker-src 'self'; style-src 'self'${documentAsset?.styleHashes ? ' '+documentAsset.styleHashes : ''}; img-src 'self'; manifest-src 'self'; connect-src 'self'${resourceSources.connect ? ' '+resourceSources.connect : ''};${resourceSources.frame ? ' frame-src '+resourceSources.frame+';' : ''} frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'none'`);
             if (`http://${request.headers.host}` !== internalOrigin || !['GET','HEAD'].includes(request.method)) {

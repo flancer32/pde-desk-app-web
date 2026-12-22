@@ -8,7 +8,7 @@ test('public development host starts the closed Browser app graph and restricts 
         ['/',Buffer.from('<main>Public page</main>')],['/echo',Buffer.from('<main>Resource page</main>')],
         ...['/pde/overview','/pde/access','/pde/connections','/pde/activity','/pde/installation'].map(route=>[route,Buffer.from('<main>PDE page<script>window.pdeReady=true;</script></main>')]),
     ]));
-    const host=await startDevelopment({documents,trustedOfficeOrigins:['http://127.0.0.1:3000'],resourceRoutes:['/echo']});
+    const host=await startDevelopment({documents,trustedOfficeOrigins:['http://127.0.0.1:3000'],resourceCsp:{sameOriginFrames:true},resourceRoutes:['/echo']});
     try {
         const html=await fetch(host.origin,{redirect:'manual'});assert.equal(html.status,200);
         assert.equal(html.headers.get('location'),null,'public root content is delivered directly');
@@ -28,6 +28,11 @@ test('public development host starts the closed Browser app graph and restricts 
         assert.match(pdeDocument,/PDE page/);
         const resourceCsp=resourceEntry.headers.get('content-security-policy') ?? '';
         assert.doesNotMatch(resourceCsp,/sha256-/,'Resource document policy does not inherit the PDE inline bootstrap');
+        assert.doesNotMatch(resourceCsp,/frame-ancestors[^;]*'self'/,'ordinary Resource documents retain their existing ancestor allowlist');
+        const bridgeCsp=(await fetch(host.origin+'/pde/bridge')).headers.get('content-security-policy') ?? '';
+        assert.match(bridgeCsp,/frame-src 'self'/,'the configured bridge may be framed by this Desk');
+        assert.match(bridgeCsp,/frame-ancestors 'self' http:\/\/127\.0\.0\.1:3000/,'only the bridge permits same-origin ancestors in addition to the configured Office origin');
+        assert.doesNotMatch(pdeHtml.headers.get('content-security-policy') ?? '',/frame-ancestors[^;]*'self'/,'PDE documents retain their existing ancestor allowlist');
         const policy=pdeHtml.headers.get('content-security-policy') ?? '';
         assert.doesNotMatch(policy,/wasm-unsafe-eval|web\.telegram\.org/);
         const config=await fetch(host.origin+'/pde/desk/desk-config.mjs');assert.match(await config.text(),/http:\/\/127.0.0.1:3000/);
