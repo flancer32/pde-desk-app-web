@@ -20,8 +20,9 @@ export interface DeskWebDevelopmentHost extends Pde_Desk_Web_DevelopmentHost {}
 export interface DeskWebResourceCsp {
     wasmUnsafeEval?:boolean;
     connectWebSocketOrigins?:ReadonlyArray<string>;
+    sameOriginFrames?:boolean;
 }
-export interface DeskWebResourceCspSources {script:string;connect:string;}
+export interface DeskWebResourceCspSources {script:string;connect:string;frame:string;}
 export interface DeskWebCsp {resourceSources(options?:DeskWebResourceCsp):DeskWebResourceCspSources;}
 export interface DeskWebPresentation {
     settings?:(input:{container:HTMLElement;document:Document;operations:unknown[];observations:unknown;

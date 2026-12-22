@@ -7,10 +7,11 @@ function resourceSources(resourceCsp = {}) {
     const keys = resourceCsp && typeof resourceCsp === 'object' && !Array.isArray(resourceCsp) ? Reflect.ownKeys(resourceCsp) : [];
     if (!resourceCsp || typeof resourceCsp !== 'object' || Array.isArray(resourceCsp) ||
         ![Object.prototype,null].includes(Object.getPrototypeOf(resourceCsp)) ||
-        keys.some(key => typeof key !== 'string' || !['wasmUnsafeEval','connectWebSocketOrigins'].includes(key)))
+        keys.some(key => typeof key !== 'string' || !['wasmUnsafeEval','connectWebSocketOrigins','sameOriginFrames'].includes(key)))
         throw Error('Invalid Resource CSP configuration');
-    const {wasmUnsafeEval = false, connectWebSocketOrigins = []} = resourceCsp;
+    const {wasmUnsafeEval = false, connectWebSocketOrigins = [], sameOriginFrames = false} = resourceCsp;
     if (typeof wasmUnsafeEval !== 'boolean') throw Error('Resource CSP wasmUnsafeEval must be boolean');
+    if (typeof sameOriginFrames !== 'boolean') throw Error('Resource CSP sameOriginFrames must be boolean');
     if (!Array.isArray(connectWebSocketOrigins) || connectWebSocketOrigins.length > 16 ||
         new Set(connectWebSocketOrigins).size !== connectWebSocketOrigins.length ||
         connectWebSocketOrigins.some(value => {
@@ -23,6 +24,7 @@ function resourceSources(resourceCsp = {}) {
     return {
         script: wasmUnsafeEval ? "'wasm-unsafe-eval'" : '',
         connect: connectWebSocketOrigins.join(' '),
+        frame: sameOriginFrames ? "'self'" : '',
     };
 }
 return {resourceSources};
