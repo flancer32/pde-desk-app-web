@@ -159,6 +159,19 @@ test('F7 v2 authenticates and binds Office key before opening Desk channel',asyn
     assert.equal(subject.sent.at(-1).content,'signed-result'); bridge.close();
 });
 
+test('Discovery failure sends only bounded safe diagnostics through the Desk channel',async()=>{
+    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity();
+    const subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk});
+    await approveF7Challenge(subject,office,gate);
+    subject.desk.receive=async()=>{throw Object.assign(Error('private payload'),{stage:'discovery.response.signing',
+        causeCode:'WIRE_COMPACT_TOO_LARGE',operationCount:382,durationMs:20,actualBytes:110,limitBytes:100,secret:'never send'});};
+    await subject.port.onmessage({data:{id:'response-id',content:'signed request'}});
+    const reply=subject.sent.at(-1);
+    assert.deepEqual(reply.discovery,{stage:'discovery.response.signing',causeCode:'WIRE_COMPACT_TOO_LARGE',operationCount:382,durationMs:20,actualBytes:110,limitBytes:100});
+    assert.doesNotMatch(JSON.stringify(reply),/private payload|never send/);
+    subject.bridge.close();
+});
+
 test('F7 v2 rejects the retired savedReconnect request field',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),
         subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior:{office:'11111111-1111-4111-8111-111111111111',

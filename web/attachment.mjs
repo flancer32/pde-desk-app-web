@@ -113,9 +113,19 @@ export function installOfficeBridge({verifyGateDeskTrustEvidence,desk, identity,
             try {const content=await desk.receive(value.content,binding.delivery);if(content!==undefined&&bindings.get(binding.delivery.office)===binding)
                 binding.port.postMessage({id:value.id,content});}
             catch(error){if(bindings.get(binding.delivery.office)===binding){
+                const stages=['discovery.response.validation','discovery.response.signing'];
+                const causes=['WIRE_INVALID_CONTENT','WIRE_JSON_TOO_LARGE','WIRE_COMPACT_TOO_LARGE',
+                    'WIRE_OPERATION_COUNT_LIMIT','WIRE_TOKEN_LIMIT','WIRE_DEPTH_LIMIT','DISCOVERY_RESPONSE_FAILED'];
+                const detail=/** @type {any} */ (error);
+                const measurements=Object.fromEntries(['actualBytes','limitBytes','jsonBytes','actualCount','limitCount','actualDepth','limitDepth']
+                    .filter(key=>Number.isSafeInteger(detail?.[key])&&detail[key]>=0&&detail[key]<=1000000000).map(key=>[key,detail[key]]));
+                const discovery=stages.includes(detail?.stage)&&causes.includes(detail?.causeCode)&&
+                    Number.isSafeInteger(detail?.operationCount)&&detail.operationCount>=0&&detail.operationCount<=100000&&
+                    Number.isSafeInteger(detail?.durationMs)&&detail.durationMs>=0&&detail.durationMs<=86400000
+                    ? {stage:detail.stage,causeCode:detail.causeCode,operationCount:detail.operationCount,durationMs:detail.durationMs,...measurements} : undefined;
                 log.error('Gate request was rejected by Desk.',{stage:'desk.receive',office:binding.delivery.office,desk:binding.delivery.desk,
-                    type:'invalid',outcome:'rejected',errorName:error instanceof Error?error.name:'Error'});
-                binding.port.postMessage({id:value.id,error:'Desk request could not be completed'});
+                    type:'invalid',outcome:'rejected',errorName:error instanceof Error?error.name:'Error',...(discovery?{discovery}:{})});
+                binding.port.postMessage({id:value.id,error:'Desk request could not be completed',...(discovery?{discovery}:{})});
             }}
         };
     };
