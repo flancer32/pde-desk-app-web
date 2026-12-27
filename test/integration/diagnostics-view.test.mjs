@@ -100,3 +100,17 @@ test('diagnostics view distinguishes an available empty collection from an unava
     assert.doesNotMatch(text(container),/diagnostics are unavailable/i);
     assert.equal(descendants(container).find(item=>item.tag==='button'&&item.textContent==='Export diagnostics')?.disabled,true);
 });
+
+test('discovery failure displays its safe cause, measurements and correlation identifier',async()=>{
+    const container=new Element('main');
+    const record={time:'2026-12-03T11:59:00.000Z',component:'desk.runtime',level:'error',stage:'discovery.response.validation',
+        outcome:'failed',causeCode:'WIRE_TOKEN_LIMIT',operationCount:382,actualCount:100001,limitCount:100000,
+        messageId:'333e4567-e89b-42d3-a456-426614174000'};
+    const view=mountDeskDiagnostics(/** @type {any} */ ({container,document,
+        readDiagnostics:async()=>({status:'available',records:[record]})}));
+    await view.ready;
+    assert.match(text(container),/WIRE_TOKEN_LIMIT/);
+    assert.match(text(container),/operationCount: 382/);
+    assert.match(text(container),/actualCount: 100001/);
+    assert.match(text(container),/333e4567-e89b-42d3-a456-426614174000/);
+});

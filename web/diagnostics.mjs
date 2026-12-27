@@ -10,9 +10,14 @@ const REASONS=new Set(['attachment-busy','saved-attachment-mismatch','invalid-de
     'telegram_challenge_unsupported','telegram_qr_expired','telegram_qr_invalid','telegram_password_challenge_failed',
     'telegram_password_verification_failed','session_attach_failed','connection_closed','connection_failed','unknown']);
 const OUTCOMES=new Set(['connected','accepted','refused','received','sent','activated','failed','rejected',
-    'started','initialized','eligible','unavailable','success','execution_error','not_executed','unknown','cancelled','closed']);
+    'started','initialized','succeeded','eligible','unavailable','success','execution_error','not_executed','unknown','cancelled','closed']);
 const CAUSE_CODES=new Set(['DESK_AUTHORITY_CHANGED','DESK_POLICY_REFUSED','RESPONSE_SIGNING_FAILED','RESOURCE_COMPLETED','RESOURCE_EXECUTION_ERROR',
     'RESOURCE_NOT_EXECUTED','RESOURCE_UNKNOWN_OUTCOME','RESOURCE_EVIDENCE_INVALID','RESOURCE_EXECUTION_FAILED']);
+const DISCOVERY_CAUSES=new Set(['WIRE_INVALID_CONTENT','WIRE_JSON_TOO_LARGE','WIRE_COMPACT_TOO_LARGE',
+    'WIRE_OPERATION_COUNT_LIMIT','WIRE_TOKEN_LIMIT','WIRE_DEPTH_LIMIT','DISCOVERY_RESPONSE_FAILED']);
+const DISCOVERY_STAGES=new Set(['discovery.response','discovery.response.validation','discovery.response.signing']);
+const DISCOVERY_NUMBERS=['operationCount','durationMs','actualBytes','limitBytes','jsonBytes','compactBytes','actualCount','limitCount','actualDepth','limitDepth'];
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const SOURCES=Object.freeze({
     Pde_Desk_Web_Document:'document',
     Pde_Desk_Web_Attachment:'desk.attachment',
@@ -43,6 +48,7 @@ const TELEGRAM_MODES=new Set(['session_restore','interactive']);
 const TELEGRAM_DIRECTIVES=new Set(['script-src','script-src-elem','script-src-attr','connect-src','default-src','worker-src','other']);
 const TELEGRAM_RESOURCES=new Set(['webassembly','script','network','other']);
 const STAGES=new Set(['document.runtime','telegram.resource','runtime.initialize','discovery.admission','invocation.admission',
+    'discovery.response','discovery.response.validation','discovery.response.signing',
     'resource.dispatch','resource.result','invocation.response','invocation.correlation','desk.receive','request','challenge','proof','channel']);
 const RESOURCE_OUTCOMES=Object.freeze({'execution-success':'success','execution-error':'execution_error',
     'not-executed':'not_executed','unknown-outcome':'unknown'});
@@ -75,6 +81,12 @@ export function sanitizeDiagnosticRecord(record,{now=Date.now}={}) {
         if(typeof data.invocationId==='string'&&data.invocationId.length>0&&data.invocationId.length<=1024&&data.invocationId.isWellFormed())
             safe.invocationId=data.invocationId;
         if(CAUSE_CODES.has(data.causeCode))safe.causeCode=data.causeCode;
+        if(component==='desk.runtime'&&DISCOVERY_STAGES.has(stage)){
+            if(DISCOVERY_CAUSES.has(data.causeCode))safe.causeCode=data.causeCode;
+            if(typeof data.messageId==='string'&&UUID.test(data.messageId))safe.messageId=data.messageId;
+            for(const key of DISCOVERY_NUMBERS)if(Number.isSafeInteger(data[key])&&data[key]>=0&&data[key]<=1000000000)
+                safe[key]=data[key];
+        }
         if(component==='document'&&['standalone','embedded'].includes(data.view))safe.view=data.view;
         if(component==='telegram'){
             safe.phase=data.phase;
@@ -122,9 +134,11 @@ export function createDiagnosticsBuffer({now=Date.now,maxRecords=DEFAULT_MAX_REC
         /** @param {any} event */
         appendEvent(event){
             const allowed=new Set(['time','component','level','stage','outcome','reason','diagnosticId','invocationId','causeCode','view',
-                'errorName','phase','subphase','elapsedMs','available','challenge','mode','session','directive','resource','blockedOrigin']);
+                'errorName','phase','subphase','elapsedMs','available','challenge','mode','session','directive','resource','blockedOrigin',
+                'messageId',...DISCOVERY_NUMBERS]);
             if(!event||typeof event!=='object'||Object.keys(event).some(key=>!allowed.has(key))||Object.keys(event).length>allowed.size)return false;
             if(Object.entries(event).some(([key,value])=>key==='elapsedMs'?(!Number.isSafeInteger(value)||value<0||value>86400000):
+                DISCOVERY_NUMBERS.includes(key)?(!Number.isSafeInteger(value)||value<0||value>1000000000):
                 key==='available'?typeof value!=='boolean':
                 typeof value!=='string'||value.length>(['diagnosticId','invocationId'].includes(key)?1024:key==='blockedOrigin'?300:96)))return false;
             const source=COMPONENT_SOURCES[event?.component];

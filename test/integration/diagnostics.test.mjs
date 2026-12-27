@@ -188,3 +188,35 @@ test('real Desk Core Echo invocation logs flow through TeqFW Log into the safe d
     assert.doesNotMatch(JSON.stringify(snapshot.records),/sensitive-echo-payload|\bcall\b/,
         'payload and Operation code are absent');
 });
+
+test('Discovery diagnostics retain bounded cause and measurements without catalogue data',()=>{
+    const buffer=createDiagnosticsBuffer({now});
+    const messageId='333e4567-e89b-42d3-a456-426614174000';
+    for(const [stage,outcome] of [['discovery.response','succeeded'],['discovery.response.validation','failed'],['discovery.response.signing','failed']]){
+        assert.equal(buffer.append({source:'Pde_Desk_Core_Desk',level:'info',data:{stage,outcome,messageId,
+            causeCode:'WIRE_TOKEN_LIMIT',operationCount:382,durationMs:5,actualCount:100001,limitCount:100000,
+            actualBytes:-1,limitBytes:Infinity,secret:'sensitive-value',definition:{secret:'private-catalogue'}}}),true);
+    }
+    const records=buffer.read().records;
+    assert.equal(records.length,3);
+    for(const record of records){
+        assert.equal(record.causeCode,'WIRE_TOKEN_LIMIT');assert.equal(record.operationCount,382);
+        assert.equal(record.messageId,messageId);assert.equal(record.actualCount,100001);
+        assert.equal(record.limitCount,100000);assert.equal(record.durationMs,5);
+        assert.equal(record.actualBytes,undefined);assert.equal(record.limitBytes,undefined);
+        assert.doesNotMatch(JSON.stringify(record),/sensitive-value|private-catalogue/);
+    }
+    const other=createDiagnosticsBuffer({now});
+    assert.equal(other.append({source:'Pde_Desk_Core_Desk',level:'error',data:{stage:'invocation.response',outcome:'failed',
+        messageId,operationCount:3,causeCode:'WIRE_TOKEN_LIMIT'}}),true);
+    assert.equal(other.read().records[0].messageId,undefined);
+    assert.equal(other.read().records[0].causeCode,undefined);
+    assert.equal(other.read().records[0].operationCount,undefined);
+});
+
+test('Discovery event survives the worker writer and closed event ingress',()=>{
+    const messageId='333e4567-e89b-42d3-a456-426614174000';
+    assert.equal(recordLocalDiagnostic({source:'Pde_Desk_Core_Desk',level:'error',data:{stage:'discovery.response.signing',
+        outcome:'failed',messageId,causeCode:'WIRE_COMPACT_TOO_LARGE',actualBytes:110,limitBytes:100,operationCount:2}}),true);
+    assert.ok(readLocalDiagnostics().records.some(record=>record.messageId===messageId&&record.actualBytes===110&&record.causeCode==='WIRE_COMPACT_TOO_LARGE'));
+});

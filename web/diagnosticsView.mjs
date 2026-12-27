@@ -31,13 +31,15 @@ export function mountDeskDiagnostics({container,document,readDiagnostics,downloa
                 Number.isFinite(entry.elapsedMs)?`${entry.elapsedMs} ms`:undefined,
                 typeof entry.available==='boolean'?`available: ${entry.available}`:undefined,
                 entry.challenge,entry.mode,entry.session,entry.directive,entry.resource,entry.blockedOrigin,
-                entry.view,entry.reason,entry.errorName]
+                entry.view,entry.reason,entry.errorName,entry.causeCode,
+                ...['operationCount','durationMs','actualBytes','limitBytes','jsonBytes','compactBytes','actualCount','limitCount','actualDepth','limitDepth']
+                    .filter(key=>Number.isSafeInteger(entry[key])).map(key=>`${key}: ${entry[key]}`)]
                 .filter(value=>typeof value==='string'&&value).join(' · ');
-            if(entry.diagnosticId||entry.invocationId){
+            if(entry.diagnosticId||entry.invocationId||entry.messageId){
                 const details=document.createElement('details');
                 const summary=document.createElement('summary');summary.textContent='Show correlation identifiers';
                 const identifiers=document.createElement('dl');
-                for(const [label,value] of [['Desk diagnostic ID',entry.diagnosticId],['Invocation ID',entry.invocationId]]){
+                for(const [label,value] of [['Desk diagnostic ID',entry.diagnosticId],['Invocation ID',entry.invocationId],['Message ID',entry.messageId]]){
                     if(typeof value!=='string')continue;
                     const term=document.createElement('dt');term.textContent=label;
                     const description=document.createElement('dd');description.textContent=escapeIdentifier(value);
