@@ -1,7 +1,7 @@
 # Standard Browser Desk Composition and Delivery
 
 - Path: `ctx/docs/architecture/browser-composition.md`
-- Changed: `20261209`
+- Changed: `20261228`
 
 **Accepted direction:** A standard browser Desk hosts its PDE Runtime in one SharedWorker per origin and effective storage partition, with independent standalone Window or PWA presentations and hidden execution iframes. Its complete operational Desk runs in the browser. The Node.js delivery host only delivers its browser components; it owns no Desk Runtime, Person Session, Office communication or authoritative Desk state. This first-party composition refines the portable [Desk component](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/components/desk.md); independent interoperable implementations are not required to use TeqFW.
 
@@ -41,6 +41,8 @@ PWA lifecycle handles resumption, document termination and relaunch through exis
 Acceptance: the delivered manifest and icons resolve within their intended scope and meet each declared supported browser's installation criteria; a Person can install using that browser's normal UI where supported. PDE navigation preserves applicable live channels within its document; after termination or relaunch, the existing installation and state are restored in the same effective partition without a concurrent owner, with reconnection following existing contracts. An unsupported installation UI or changed partition is reported honestly. These criteria do not require offline Resource behavior or a complete offline cache.
 
 ## Delivery integration
+
+Resource delivery accepts optional `connectOrigins`, an array of exact HTTPS origins for direct Resource browser API connections. When omitted or empty, it adds no external HTTPS origins: `connect-src` retains its existing self-only default and existing WebSocket origin rules. Configure only origins actually required by the Resource. Reject invalid entries, including wildcards, non-HTTPS URLs, credentials, paths, queries, fragments and duplicates; do not broaden or silently repair the policy. The same contract applies to development and production hosts. This affects Resource delivery only, grants no PDE authority, and does not proxy Resource credentials through Desk Web. Verify the resulting headers in both hosts.
 
 Use a package-owned `web` template resolved by TeqTmpl with its package identifier; applications can override it under `tmpl/adapt/<package>/web/` using the established resolver. Prefer rendering stable configured branding and locale variants once during startup, failing startup on a required render failure. Per-request rendering is justified only when request-dependent localization or other established CMS contract requires it; never include Person Session or Desk Runtime data. The host chooses supported locale and correct response variation when request selection is needed.
 

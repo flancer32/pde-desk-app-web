@@ -2,7 +2,9 @@
 
 - Path: `ctx/docs/code/testing.md`
 - Template Version: `20261104`
-- Changed: `20261211`
+- Changed: `20261228`
+
+Verify `connectOrigins` in both hosts: omitted or empty configuration adds no external HTTPS origins; configured exact HTTPS origins appear in the Resource `connect-src` without changing existing WebSocket rules. Invalid entries, including wildcards, non-HTTPS URLs, credentials, paths, queries, fragments and duplicates, fail visibly. Header tests do not establish provider CORS or live API access.
 
 Focused attachment checks exercise fresh proofs, key pins, tuple and relationship revisions. Paired Office/Desk tests cover bootstrap source, origin, request correlation and candidate UUID, automatic Add and separate no-write offline reconnect. Verify hidden execution with failed UI initialization and originating-iframe routing. Browser smoke covers standalone routes and selector; simulated browser wrappers do not establish deployed key custody or lifecycle.
 

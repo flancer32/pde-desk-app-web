@@ -30,7 +30,7 @@ async function startDevelopment(options = {}) {
     const standardDocuments = [...routes.deskRoutes,'/pde/bridge'];
     const optionalCommonDocuments=['/','/settings/','/about/','/help/','/legal/','/contacts/'];
     if (!Array.isArray(resourceRoutes) || resourceRoutes.length > 32 || new Set(resourceRoutes).size !== resourceRoutes.length ||
-        resourceRoutes.some(route => typeof route !== 'string' || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(route) ||
+        resourceRoutes.some(route => typeof route !== 'string' || !/^\/(?:[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)?$/.test(route) ||
             route === '/pde' || route.startsWith('/pde/') || route === '/own' || route.startsWith('/own/') ||
             route.startsWith('/.well-known/') || standardDocuments.includes(route) || dynamic.has(route))) throw Error('Expected explicit Resource document routes outside reserved Desk namespaces');
     const defaultRoutes = [...standardDocuments, ...resourceRoutes];
@@ -64,10 +64,11 @@ async function startDevelopment(options = {}) {
             response.setHeader('X-Content-Type-Options','nosniff');
             const path = (request.url ?? '').split('?')[0];
             const documentAsset = documentAssets.get(path);
+            const resourceConnectOrigins = resourceRoutes.includes(path) ? resourceSources.connectOrigins : '';
             const allowedAncestors = trustedOfficeOrigins.join(' ') || "'none'";
             const frameAncestors = path === '/pde/bridge' && resourceSources.frame
                 ? ["'self'",...trustedOfficeOrigins].join(' ') : allowedAncestors;
-            response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' ${resourceSources.script ? resourceSources.script+' ' : ''}${documentAsset?.hashes ?? ''}; worker-src 'self'; style-src 'self'${documentAsset?.styleHashes ? ' '+documentAsset.styleHashes : ''}; img-src 'self'; manifest-src 'self'; connect-src 'self'${resourceSources.connect ? ' '+resourceSources.connect : ''};${resourceSources.frame ? ' frame-src '+resourceSources.frame+';' : ''} frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'none'`);
+            response.setHeader('Content-Security-Policy',`default-src 'none'; script-src 'self' ${resourceSources.script ? resourceSources.script+' ' : ''}${documentAsset?.hashes ?? ''}; worker-src 'self'; style-src 'self'${documentAsset?.styleHashes ? ' '+documentAsset.styleHashes : ''}; img-src 'self'; manifest-src 'self'; connect-src 'self'${resourceSources.connect ? ' '+resourceSources.connect : ''}${resourceConnectOrigins ? ' '+resourceConnectOrigins : ''};${resourceSources.frame ? ' frame-src '+resourceSources.frame+';' : ''} frame-ancestors ${frameAncestors}; base-uri 'none'; form-action 'none'`);
             if ('http://'+request.headers.host !== origin || !['GET','HEAD'].includes(request.method)) {
                 response.writeHead(403);response.end();context.completed=true;return;
             }

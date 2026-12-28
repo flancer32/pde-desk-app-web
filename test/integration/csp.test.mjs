@@ -35,6 +35,31 @@ for (const mode of ['development','production']) {
     });
 }
 
+for (const mode of ['development','production']) {
+    test(`${mode} host adds only explicitly configured exact HTTPS connect origins`,async()=>{
+        const container=createContainer();
+        const token=mode==='development'?'Pde_Desk_Web_DevelopmentHost$':'Pde_Desk_Web_ProductionHost$';
+        const {startDevelopment,startProduction}=await container.get(token);
+        const start=mode==='development'?startDevelopment:startProduction;
+        const origins=['https://accounts.spotify.com','https://api.spotify.com'];
+        const host=await start({documents,assets:new Map(),cmsOwnsStaticHandler:true,host:mode==='development'?'127.0.0.1':'127.0.0.2',port:0,
+            resourceRoutes:['/','/echo'],resourceCsp:{connectOrigins:origins},...(mode==='production'?{publicOrigin:'https://desk.test'}:{})});
+        try {
+            const response=await fetch(host.origin);
+            assert.equal(response.status,200);
+            assert.match(response.headers.get('content-security-policy') ?? '',/connect-src 'self' https:\/\/accounts\.spotify\.com https:\/\/api\.spotify\.com;/);
+            const resource=await fetch(new URL('/echo',host.origin));
+            assert.match(resource.headers.get('content-security-policy') ?? '',/connect-src 'self' https:\/\/accounts\.spotify\.com https:\/\/api\.spotify\.com;/);
+            for (const route of ['/pde/overview','/pde/bridge','/help/']) {
+                const common=await fetch(new URL(route,host.origin));
+                assert.equal(common.status,200);
+                assert.match(common.headers.get('content-security-policy') ?? '',/connect-src 'self';/);
+                assert.doesNotMatch(common.headers.get('content-security-policy') ?? '',/https:\/\/accounts\.spotify\.com|https:\/\/api\.spotify\.com/);
+            }
+        } finally {await host.close();}
+    });
+}
+
 test('production Desk configuration remains namespaced and contains the explicit trusted Office origins',async()=>{
     const container=createContainer();
     const {startProduction}=await container.get('Pde_Desk_Web_ProductionHost$');
