@@ -17,7 +17,7 @@ const wire = createWire({crypto:globalThis.crypto});
 function setup(options) {
     const {identity, officePublicJwk, approve = async () => true, prior = null,logger,clientId = null,wireService=wire,
     cryptoObject=globalThis.crypto,onBindingOpen=()=>{},onBindingClose=()=>{},postMessage,
-    initialGates = [],initialGateOrigins = [],initialGateHistory = [],initialAttachmentHistory=[],historyMode='complete',trustGateHook = null,
+    initialGates = [],initialGateOrigins = [],initialGateHistory = [],initialAttachmentHistory=[],trustGateHook = null,
     metadataEnabled=false,metadataPolicies=[],metadataUpdates=[]}=options;
     const listeners=new Map(),parent = {};
     /** @type {any[]} */ const events=[];
@@ -37,7 +37,7 @@ function setup(options) {
     const windowObject = {parent,location:{origin:'https://desk.test'},
         /** @param {string} type @param {any} fn */ addEventListener(type,fn) {listeners.set(type,fn);},
         /** @param {string} type @param {any} fn */ removeEventListener(type,fn){if(listeners.get(type)===fn)listeners.delete(type);}};
-    const desk = {deskId:'11111111-1111-4111-8111-222222222222', snapshot:()=>({historyMode,attachments:attachments.map(({validateCurrent,...item})=>({...item})),
+    const desk = {deskId:'11111111-1111-4111-8111-222222222222', snapshot:()=>({attachments:attachments.map(({validateCurrent,...item})=>({...item})),
         gates:structuredClone(gates),
         gateOrigins:structuredClone(gateOrigins),attachmentHistory:structuredClone(attachmentHistory),gateHistory:structuredClone(gateHistory),
         consumers:structuredClone(consumers),attachmentRevision}),
@@ -266,22 +266,6 @@ test('explicit F7 Add cannot replace a relationship pinned to another Office ori
     subject.bridge.close();
 });
 
-test('fresh F7 Add completes a residual v4 Desk record without an origin, key, or history',async()=>{
-    const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),gate=await wire.createIdentity(),
-        officeId='11111111-1111-4111-8111-111111111111',prior={office:officeId,desk:'echo',label:'Echo',relationshipRevision:7},
-        subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,historyMode:'legacy-unknown',
-            approve:async (/** @type {any} */ approval)=>approval.continuity==='first-authenticated-key'}),beforeConsumers=structuredClone(subject.consumers);
-    await approveF7Challenge(subject,office,gate);
-    const replaced=subject.attachments.find(item=>item.office===officeId);
-    assert.equal(replaced.origin,subject.event.origin);
-    assert.equal(replaced.officePublicJwk.x,office.publicJwk.x);
-    assert.ok(replaced.relationshipRevision>0);
-    assert.deepEqual(subject.attachmentHistory.at(-1),{office:officeId,desk:'echo',generation:replaced.relationshipRevision,state:'active'});
-    assert.deepEqual(subject.consumers,beforeConsumers);
-    assert.ok(subject.events.some(item=>item.replaceAttachment));
-    subject.bridge.close();
-});
-
 test('Gate trust failure preserves an active Desk attachment and its existing channel',async()=>{
     const office=await wire.createIdentity(),deskIdentity=await wire.createIdentity(),firstGate=await wire.createIdentity(),nextGate=await wire.createIdentity();
     let rejectTrust=false;
@@ -322,7 +306,7 @@ test('offline pde.reconnect v1 challenges only the exact saved Office pin and le
         prior={office:'11111111-1111-4111-8111-111111111111',desk:'echo',label:'Echo',origin:'https://office.test',officePublicJwk:office.publicJwk,
             relationshipRevision:7},
         subject=setup({identity:deskIdentity,officePublicJwk:office.publicJwk,prior,
-            initialAttachmentHistory:[{office:prior.office,desk:'echo',generation:7,state:'active'}],historyMode:'legacy-unknown',
+            initialAttachmentHistory:[{office:prior.office,desk:'echo',generation:7,state:'active'}],
             metadataEnabled:true,metadataUpdates,
             approve:async()=>{assert.fail('offline reconnect must not prompt');},
             initialGates:[],initialGateOrigins:[]}),
