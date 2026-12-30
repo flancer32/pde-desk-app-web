@@ -53,6 +53,28 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
             }else{
                 facts.append(pageNode(document,'p','Local Consumer Policy state is unavailable.'));
             }
+            const offices=pageNode(document,'section',undefined,{class:'desk-card pde-overview-offices'});
+            offices.append(pageNode(document,'h3','Saved Office relationships'));
+            const officeNames=getOfficeDisplayNames(officeOptions);
+            if(officeOptions.length){
+                const list=pageNode(document,'ul');
+                officeOptions.forEach((/** @type {any} */ item,/** @type {number} */ index)=>list.append(pageNode(document,'li',item.officeDisplayName||officeNames[index])));
+                offices.append(list);
+            }else offices.append(pageNode(document,'p','No Office relationships are saved in this Desk.'));
+            facts.append(offices);
+            const gates=state.trustedGates??[];
+            const gateSection=pageNode(document,'section',undefined,{class:'desk-card pde-overview-gates'});
+            gateSection.append(pageNode(document,'h3','Locally trusted Gates'));
+            if(gates.length){
+                const list=pageNode(document,'ul');
+                for(const gate of gates){
+                    const origin=typeof gate.origin==='string'&&gate.origin!=='Not recorded'?gate.origin:'Gate origin not recorded';
+                    list.append(pageNode(document,'li',origin));
+                }
+                gateSection.append(list);
+            }else gateSection.append(pageNode(document,'p','No Gate trust is saved in this Desk.'));
+            gateSection.append(pageNode(document,'p','These are saved local relationships and trust records. They do not confirm a live connection or Gate authority.'));
+            facts.append(gateSection);
             facts.append(pageNode(document,'p','Gate Permission, live Office connectivity and Resource readiness are separate facts and are not confirmed by this local Desk view.'));
             const observedAt=Date.parse(state.observedAt);
             const observationTime=Number.isFinite(observedAt)?formatTime(observedAt):'time unavailable';

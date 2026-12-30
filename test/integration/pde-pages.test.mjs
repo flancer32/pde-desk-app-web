@@ -32,9 +32,17 @@ test('shared PDE administration is decomposed by owner responsibility',async()=>
         assert.ok(assets.includes(file));
     assert.match(assets,/prefix:'\/pde\/desk\/src\/'/);
     assert.match(layout,/aria-label="Open navigation"/);assert.match(layout,/aria-controls="desk-pages-nav"/);
-    assert.match(layout,/Overview/);assert.match(layout,/Settings/);assert.match(layout,/Access/);assert.match(layout,/Activity/);
+    assert.match(layout,/aria-label="Resource-specific links"/);assert.match(layout,/aria-label="AI access"/);
+    assert.match(layout,/<span>Home<\/span>/);assert.match(layout,/<span>Overview<\/span>/);assert.match(layout,/<span>Settings<\/span>/);
+    for(const label of ['Overview','Access','Activity','Settings'])assert.match(layout,new RegExp(`<span>${label}<\\/span>`));
+    assert.match(layout,/desk-nav-icon/);assert.match(layout,/block help_links/);
+    assert.ok(layout.indexOf('<span>Home</span>')<layout.indexOf('aria-label="Resource-specific links"'));
+    assert.ok(layout.indexOf('aria-label="Resource-specific links"')<layout.indexOf('aria-label="AI access"'));
+    assert.ok(layout.indexOf('aria-label="AI access"')<layout.indexOf('aria-label="Help"'));
+    assert.doesNotMatch(layout,/context_links/);
     assert.doesNotMatch(layout,/data-desk-route="\/pde\/installation"/);
     assert.match(menu,/Escape/);assert.match(menu,/Close navigation/);assert.match(css,/--desk-control-height/);
+    assert.doesNotMatch(css,/desk-nav-ai\s*\{[^}]*display:\s*none/);
     assert.match(css,/\.desk-card/);assert.match(css,/\.desk-button/);assert.match(pageView,/desk-status/);
     assert.doesNotMatch(source,/Approve Gate key|Public Gate key as JSON|\/pde\/(?:about|dashboard|connect|settings|monitor)(?:['"/])/);
     assert.doesNotMatch(router,/\/pde\/(?:about|dashboard|connect|settings|monitor)(?:['"/])/);

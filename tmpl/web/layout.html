@@ -10,17 +10,21 @@
 {% block document_head %}{% endblock %}
 {% set resourceLabel = resourceLabel|default('Resource') %}
 {% set resourceEntryPoint = resourceEntryPoint|default('/') %}
+{% set resourceNavHref = resourceNavHref|default(resourceEntryPoint) %}
+{% set homeEntryPoint = homeEntryPoint|default('/') %}
 {% set brandHref = brandHref|default(resourceEntryPoint) %}
 {% set deskName = deskName|default(resourceLabel|default('Desk')) %}
 </head><body {% if pageContext == 'pde' %}data-desk-context="pde"{% endif %}><header class="desk-header"><div class="desk-header-inner"><a class="desk-brand" href="{{ brandHref }}">{% block brand_mark %}{% endblock %}<span>{{ deskName }}</span></a>
 <details class="desk-menu"><summary aria-label="Open navigation" aria-controls="desk-pages-nav"><svg class="desk-menu-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></summary><nav id="desk-pages-nav" aria-label="Desk pages">
-<div class="desk-nav-primary" role="group" aria-label="Main pages"><span class="desk-nav-heading">Pages</span>
-<a href="{{ resourceEntryPoint }}" data-resource-entry {% if currentRoute == resourceEntryPoint %}aria-current="page"{% endif %}>{{ resourceLabel }}</a>
-<a href="/pde/overview" data-desk-route="/pde/overview" {% if currentRoute == '/pde/overview' %}aria-current="page"{% endif %}>Overview</a></div>
-<div class="desk-nav-pde" role="group" aria-label="PDE"><span class="desk-nav-heading">PDE</span>
-<a href="/pde/access" data-desk-route="/pde/access">Access</a><a href="/pde/activity" data-desk-route="/pde/activity">Activity</a>
-<a href="/pde/connections" data-desk-route="/pde/connections">Settings</a></div>
-<div class="desk-nav-context" role="group" aria-label="Current page links">{% block context_links %}{% endblock %}</div>
+<a href="{{ homeEntryPoint }}" {% if currentRoute == homeEntryPoint %}aria-current="page"{% endif %}><svg class="desk-nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></svg><span>Home</span></a>
+<div class="desk-nav-resource" role="group" aria-label="Resource-specific links"><span class="desk-nav-heading">Resource</span>
+<a href="{{ resourceNavHref }}" data-resource-entry {% if currentRoute == resourceEntryPoint and resourceNavHref == resourceEntryPoint %}aria-current="page"{% endif %}><svg class="desk-nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 13h6"/></svg><span>{{ resourceLabel }}</span></a>{% block resource_links %}{% endblock %}</div>
+<div class="desk-nav-ai" role="group" aria-label="AI access"><span class="desk-nav-heading">AI access</span>
+<a href="/pde/overview" data-desk-route="/pde/overview" {% if currentRoute == '/pde/overview' %}aria-current="page"{% endif %}><svg class="desk-nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></svg><span>Overview</span></a>
+<a href="/pde/access" data-desk-route="/pde/access"><svg class="desk-nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 22c5-2 8-5.5 8-10V5l-8-3-8 3v7c0 4.5 3 8 8 10Z"/><path d="m9 12 2 2 4-4"/></svg><span>Access</span></a>
+<a href="/pde/activity" data-desk-route="/pde/activity"><svg class="desk-nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span>Activity</span></a>
+<a href="/pde/connections" data-desk-route="/pde/connections"><svg class="desk-nav-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="var(--desk-menu-bg)"/><circle cx="16" cy="12" r="2" fill="var(--desk-menu-bg)"/><circle cx="10" cy="17" r="2" fill="var(--desk-menu-bg)"/></svg><span>Settings</span></a></div>
+<div class="desk-nav-help" role="group" aria-label="Help">{% block help_links %}{% endblock %}</div>
 </nav></details></div></header>
 {% block document_body %}{% endblock %}<footer class="desk-footer">
 <div class="desk-footer-primary">{% block footer_network %}<a href="https://pde.network/">PDE Network</a>{% endblock %}</div>

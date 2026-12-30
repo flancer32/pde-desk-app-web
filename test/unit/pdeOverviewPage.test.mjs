@@ -25,7 +25,9 @@ test('overview shows scoped local state without exposing attachment identity or 
     const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),defaultView:null});
     const section=new Element('section');
     const page=mountPdeOverviewPage({document,section:/** @type {any} */ (section),resource:{name:'Echo'},capabilities:{
-        readLocalInstallation:async()=>({status:'available',scope:'office',office,observedAt:'2026-12-01T10:00:00Z',attachments:[{office,desk:'echo',label:'Private desk label'}],
+        readLocalInstallation:async()=>({status:'available',scope:'office',office,observedAt:'2026-12-01T10:00:00Z',
+            officeOptions:[{office,officeDisplayName:'Work Office'},{office:'123e4567-e89b-42d3-a456-426614174002',officeDisplayName:'Home Office'}],
+            attachments:[{office,desk:'echo',label:'Private desk label'}],trustedGates:[{id:'gate-private-id',origin:'https://gate.example'}],
             policies:{activeEntries:2,configuredOperationAssignments:5},observations:{invocations:'unavailable'}}),
     }});
     await page.refresh();
@@ -34,9 +36,13 @@ test('overview shows scoped local state without exposing attachment identity or 
     assert.match(visible,/Echo PDE overview/);
     assert.match(visible,/saved Office relationship/);
     assert.match(visible,/2 active local Consumer Policies with 5 configured Operation choices/);
+    assert.match(visible,/Saved Office relationships\s+Work Office\s+Home Office/);
+    assert.match(visible,/Locally trusted Gates\s+https:\/\/gate\.example/);
+    assert.match(visible,/saved local relationships and trust records/);
     assert.match(visible,/Gate Permission, live Office connectivity and Resource readiness are separate/);
     assert.doesNotMatch(visible,new RegExp(office));
     assert.doesNotMatch(visible,/Private desk label/,'the Desk-assigned label is not an Office name');
+    assert.doesNotMatch(visible,/gate-private-id/,'Gate identifiers stay in the contextual technical view');
 });
 
 test('invalid Office selection offers explicit recovery from saved Office choices only',async()=>{
