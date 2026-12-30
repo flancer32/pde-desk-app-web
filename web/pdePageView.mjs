@@ -3,6 +3,9 @@ import {getOfficeDisplayNames} from './officeLabels.mjs';
 /** @param {Document} document @param {string} tag @param {string} [text] @param {Record<string,string>} [attrs] */
 export function pageNode(document,tag,text,attrs={}) {
     const element=document.createElement(tag);
+    const componentClass={article:'desk-card',button:'desk-button',select:'desk-select',textarea:'desk-textarea'}[tag];
+    const classes=[componentClass,attrs.role==='status'?'desk-status':null,attrs.class].filter(Boolean).join(' ');
+    if(classes)element.className=classes;
     if(text!==undefined)element.textContent=text;
     for(const [key,value] of Object.entries(attrs))element.setAttribute(key,value);
     return element;

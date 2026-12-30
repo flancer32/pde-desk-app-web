@@ -4,9 +4,11 @@ import {readFile} from 'node:fs/promises';
 
 const root=new URL('../../',import.meta.url);
 test('shared PDE administration is decomposed by owner responsibility',async()=>{
-    const [source,template,layout,router,routeSource,overview,access,connections,activity,installation,assets,developmentHost,productionHost]=await Promise.all([
+    const [source,template,layout,menu,css,pageView,router,routeSource,overview,access,connections,activity,installation,assets,developmentHost,productionHost]=await Promise.all([
         readFile(new URL('web/pdePages.mjs',root),'utf8'),readFile(new URL('tmpl/web/pages.html',root),'utf8'),
-        readFile(new URL('tmpl/web/layout.html',root),'utf8'),readFile(new URL('web/router.mjs',root),'utf8'),
+        readFile(new URL('tmpl/web/layout.html',root),'utf8'),readFile(new URL('web/menu.mjs',root),'utf8'),
+        readFile(new URL('web/desk.css',root),'utf8'),readFile(new URL('web/pdePageView.mjs',root),'utf8'),
+        readFile(new URL('web/router.mjs',root),'utf8'),
         readFile(new URL('src/Routes.mjs',root),'utf8'),readFile(new URL('web/pdeOverviewPage.mjs',root),'utf8'),
         readFile(new URL('web/pdeAccessPage.mjs',root),'utf8'),
         readFile(new URL('web/pdeConnectionsPage.mjs',root),'utf8'),readFile(new URL('web/pdeActivityPage.mjs',root),'utf8'),
@@ -29,7 +31,11 @@ test('shared PDE administration is decomposed by owner responsibility',async()=>
     for(const file of ['pdePageView.mjs','pdeOverviewPage.mjs','pdeAccessPage.mjs','pdeConnectionsPage.mjs','pdeActivityPage.mjs','pdeInstallationPage.mjs'])
         assert.ok(assets.includes(file));
     assert.match(assets,/prefix:'\/pde\/desk\/src\/'/);
-    assert.match(layout,/PDE overview/);assert.match(layout,/Settings/);assert.match(layout,/Access/);assert.match(layout,/Installation/);
+    assert.match(layout,/aria-label="Open navigation"/);assert.match(layout,/aria-controls="desk-pages-nav"/);
+    assert.match(layout,/Overview/);assert.match(layout,/Settings/);assert.match(layout,/Access/);assert.match(layout,/Activity/);
+    assert.doesNotMatch(layout,/data-desk-route="\/pde\/installation"/);
+    assert.match(menu,/Escape/);assert.match(menu,/Close navigation/);assert.match(css,/--desk-control-height/);
+    assert.match(css,/\.desk-card/);assert.match(css,/\.desk-button/);assert.match(pageView,/desk-status/);
     assert.doesNotMatch(source,/Approve Gate key|Public Gate key as JSON|\/pde\/(?:about|dashboard|connect|settings|monitor)(?:['"/])/);
     assert.doesNotMatch(router,/\/pde\/(?:about|dashboard|connect|settings|monitor)(?:['"/])/);
     assert.equal((routeSource.match(/'\/pde\//g)||[]).length,5,'each PDE admin route is declared once');
