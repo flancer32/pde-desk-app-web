@@ -45,6 +45,22 @@ test('Settings keeps Office and Gate identifiers behind deliberate details',asyn
     assert.match(disclosed,new RegExp(gateFingerprint));
 });
 
+test('Settings separates Desk-wide relationships and selected Office settings',async()=>{
+    const office='123e4567-e89b-42d3-a456-426614174002';
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),defaultView:null});
+    const section=new Element('section');
+    const page=mountPdeConnectionsPage({document,section:/** @type {any} */ (section),capabilities:{
+        readLocalInstallation:async()=>({status:'available',scope:'office',office,officeOptions:[{office,officeDisplayName:'Work Office'}],
+            attachments:[{office,relationshipRevision:1}],deskAttachments:[{office,relationshipRevision:1}],trustedGates:[]}),
+        mountDiagnostics:()=>({refresh:async()=>({status:'empty',count:0})}),
+    }});
+    await page.refresh();
+    const text=section.walk().map(item=>item.textContent).join(' ');
+    assert.match(text,/Desk-wide Office relationships remain listed below/);
+    assert.match(text,/Selected Office settings/);
+    assert.match(text,/Office-scoped Default Exposition and Consumer Policies are available under Access/);
+});
+
 test('invalid Office context hides settings data and closes partition-wide diagnostics',async()=>{
     const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),defaultView:null});
     const section=new Element('section');let status='available',diagnosticMounts=0;
@@ -64,5 +80,5 @@ test('invalid Office context hides settings data and closes partition-wide diagn
     assert.ok(groups.every(item=>item.hidden));
     assert.equal(disclosure.open,false);
     assert.equal(diagnosticMounts,1);
-    assert.match(section.walk().map(item=>item.textContent).join(' '),/Choose a saved Office/);
+    assert.match(section.walk().map(item=>item.textContent).join(' '),/shared Office context selector/);
 });

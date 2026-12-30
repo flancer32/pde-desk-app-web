@@ -18,15 +18,18 @@ test('shared PDE administration is decomposed by owner responsibility',async()=>
     const routePaths=['/pde/overview','/pde/access','/pde/connections','/pde/activity','/pde/installation'];
     for(const route of routePaths){assert.ok(template.includes(route));assert.ok(routeSource.includes(route));}
     assert.match(source,/mountPdeOverviewPage/);
+    assert.match(source,/mountOfficeSelector/);
     assert.match(source,/mountPdeAccessPage/);assert.match(source,/mountPdeConnectionsPage/);
     assert.match(source,/mountPdeActivityPage/);assert.match(source,/mountPdeInstallationPage/);
     assert.match(overview,/readLocalInstallation/);assert.match(overview,/Gate Permission, live Office connectivity and Resource readiness are separate facts/);
-    assert.match(overview,/mountOfficeRecoverySelector/);
+    assert.doesNotMatch(overview,/mountOfficeRecoverySelector/);
+    assert.doesNotMatch(overview,/Manage access|Open \$\{resource/);
     assert.match(access,/includeDefaultPolicy:true/);assert.match(access,/mountPolicyEditor/);assert.match(connections,/removeGateTrust/);
     assert.match(connections,/removeOfficeAttachment/);assert.match(connections,/mountDiagnostics/);assert.doesNotMatch(activity,/mountDiagnostics/);
     assert.match(activity,/resource\.result/);assert.match(activity,/observations do not verify their Office attribution/);
-    for(const page of [connections,activity,installation])assert.match(page,/mountOfficeRecoverySelector/);
-    assert.match(connections,/Office identifier:.*attachment\.office/);assert.match(installation,/resetDeskInstallation/);
+    for(const page of [connections,activity,installation])assert.doesNotMatch(page,/mountOfficeRecoverySelector/);
+    assert.match(connections,/Office identifier:.*attachment\.office/);assert.match(connections,/Selected Office settings/);
+    assert.match(installation,/resetDeskInstallation/);
     assert.match(router,/from '\.\.\/src\/Routes\.mjs'/);assert.match(developmentHost,/routes:'Pde_Desk_Web_Routes\$'/);
     assert.match(productionHost,/routes:'Pde_Desk_Web_Routes\$'/);
     for(const file of ['pdePageView.mjs','pdeOverviewPage.mjs','pdeAccessPage.mjs','pdeConnectionsPage.mjs','pdeActivityPage.mjs','pdeInstallationPage.mjs'])
@@ -45,6 +48,7 @@ test('shared PDE administration is decomposed by owner responsibility',async()=>
     assert.match(menu,/Escape/);assert.match(menu,/Close navigation/);assert.match(css,/--desk-control-height/);
     assert.doesNotMatch(css,/desk-nav-ai\s*\{[^}]*display:\s*none/);
     assert.match(css,/\.desk-card/);assert.match(css,/\.desk-button/);assert.match(pageView,/desk-status/);
+    assert.match(pageView,/Unknown Office selection/);assert.match(css,/\.pde-office-context/);
     assert.doesNotMatch(source,/Approve Gate key|Public Gate key as JSON|\/pde\/(?:about|dashboard|connect|settings|monitor)(?:['"/])/);
     assert.doesNotMatch(router,/\/pde\/(?:about|dashboard|connect|settings|monitor)(?:['"/])/);
     assert.equal((routeSource.match(/'\/pde\//g)||[]).length,5,'each PDE admin route is declared once');

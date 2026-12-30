@@ -51,3 +51,25 @@ test('Office options preserve exact metadata candidates and do not infer names f
     assert.equal(snapshot.officeOptions[1].officeName,undefined);
 });
 
+test('real SharedWorker-normalized Operation catalogue does not make Overview unavailable',()=>{
+    const operation={code:'echo.read',description:'Read data',inputSchema:{type:'object'},outputSchema:null};
+    const snapshot=createDashboardReader({resolveOfficeContext,getLifecycle:()=>({status:'available'}),hash:()=>'',now:()=> 'now',
+        getApplication:()=>({desk:{deskId:'desk',publicJwk:null,snapshot:()=>({attachments:[{office:officeA,desk:'echo',label:'Echo'}],
+            gates:[],gateOrigins:[],consumers:[{office:officeA,removed:false,policy:['echo.read']}]})}}),
+        getAdapters:()=>[{operations:[operation]}]})();
+    assert.equal(snapshot.status,'available');
+    assert.equal(snapshot.scope,'standalone');
+    assert.equal(snapshot.deskAttachments.length,1);
+    assert.equal(snapshot.deskPolicies.activeEntries,1);
+    assert.deepEqual(snapshot.operations,[operation]);
+});
+
+test('unexpected projection failures remain explicitly unavailable instead of becoming empty state',()=>{
+    const snapshot=createDashboardReader({resolveOfficeContext,getLifecycle:()=>({status:'available'}),hash:()=>'',now:()=> 'now',
+        getApplication:()=>({desk:{deskId:'desk',publicJwk:null,snapshot:()=>({attachments:[],gates:[],gateOrigins:[],consumers:[]})}}),
+        getAdapters:()=>{throw Error('projection failure');}})();
+    assert.equal(snapshot.status,'unavailable');
+    assert.equal(snapshot.failure,'local-data-projection');
+    assert.equal(snapshot.attachments,undefined);
+});
+

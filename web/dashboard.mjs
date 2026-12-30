@@ -51,16 +51,27 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
             const publicKey = /** @param {any} key */ key => key && key.kty === 'OKP' && key.crv === 'Ed25519' && typeof key.x === 'string'
                 ? Object.freeze({kty:key.kty, crv:key.crv, x:key.x}) : null;
             /** @type {any[]} */ const activePolicies = scopedConsumers.filter((/** @type {any} */ record) => record.removed === false);
-            const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
-                code:operation.code,
-                description:operation.definition.document.description,
-                inputSchema:structuredClone(operation.definition.document.inputSchema),
-                outputSchema:operation.definition.document.outputSchema ? structuredClone(operation.definition.document.outputSchema) : null,
-            })));
+            // The Runtime Owner forwards its already-normalized catalogue. Local adapter
+            // composition may still provide Operations in their definition wrapper.
+            const operations = getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => {
+                const document=operation.definition?.document;
+                return {
+                    code:operation.code,
+                    description:document?.description??operation.description,
+                    inputSchema:structuredClone(document?.inputSchema??operation.inputSchema),
+                    outputSchema:(document?.outputSchema??operation.outputSchema)?structuredClone(document?.outputSchema??operation.outputSchema):null,
+                };
+            }));
             return freezeTree({
                 status:'available', scope:officeContext.scope, office:officeContext.office,
                 source:'runtime-owner-local-snapshot', observedAt:now(),
                 officeOptions,
+                deskAttachments:state.attachments.map((/** @type {any} */ item) => ({office:item.office,desk:item.desk,label:item.label,origin:item.origin??null,
+                    relationshipRevision:item.relationshipRevision,defaultExposition:[...(item.defaultExposition??[])],fingerprint:item.officeFingerprint??null,
+                    publicKey:publicKey(item.officePublicJwk)})),
+                deskPolicies:{activeEntries:state.consumers.filter((/** @type {any} */ record)=>record.removed===false).length,
+                    configuredOperationAssignments:state.consumers.filter((/** @type {any} */ record)=>record.removed===false)
+                        .reduce((sum,record)=>sum+record.policy.length,0)},
                 installation:{id:application.desk.deskId, publicKey:publicKey(application.desk.publicJwk)},
                 attachments:attachments.map((/** @type {any} */ item) => ({
                     office:item.office, desk:item.desk, label:item.label, origin:item.origin ?? null,
@@ -83,7 +94,7 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
                 },
             });
         } catch {
-            return Object.freeze({status:'unavailable', source:'browser-runtime', observedAt:now()});
+            return Object.freeze({status:'unavailable',failure:'local-data-projection',source:'browser-runtime',observedAt:now()});
         }
     };
 }

@@ -32,9 +32,9 @@ class Element {
     walk(){return [this,...this.children.filter(child=>child instanceof Element).flatMap(child=>child.walk())];}
 }
 
-test('Access selects one known Office before mounting the shared editor',async()=>{
+test('Access requires the shared Office context before mounting the shared editor',async()=>{
     const offices=[{office:'office-1',officeName:'North Office'},{office:'office-2',officeName:'South Office'}];
-    const location={hash:'',pathname:'/pde/access',search:''};
+    const location={hash:'#office=office-1',pathname:'/pde/access',search:''};
     /** @type {Record<string,Function>} */ const windowListeners={};
     const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),
         createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text}),
@@ -57,16 +57,6 @@ test('Access selects one known Office before mounting the shared editor',async()
     await page.refresh();
     assert.equal(section.querySelector('[data-pde-status]')?.textContent,'','Available Access state exposes no routine status prose.');
     assert.ok(!section.findAll('p').some(item=>/Gate may create it again/iu.test(item.textContent)));
-    const officeSelect=section.findAll('select')[0];
-    assert.ok(officeSelect);
-    assert.deepEqual(officeSelect.children.slice(1).map(item=>item.textContent),['North Office','South Office']);
-    assert.equal(editorOptions.current,null);
-
-    officeSelect.value='office-1';
-    await officeSelect.listeners.change();
-    assert.equal(location.hash,'#office=office-1');
-    assert.equal(section.querySelector('[data-pde-status]')?.textContent,'','Selecting a known Office keeps the live status region quiet.');
-    assert.deepEqual(acceptedHashes,['#office=office-1']);
     assert.equal(/** @type {any} */ (editorOptions.current).includeDefaultPolicy,true);
     dirty=true;
     let prevented=false;
@@ -76,17 +66,12 @@ test('Access selects one known Office before mounting the shared editor',async()
     assert.equal(leaveEvent.returnValue,'');
 
     dirty=false;
-    officeSelect.value='office-2';
-    await officeSelect.listeners.change();
-    assert.equal(location.hash,'#office=office-2');
-    assert.deepEqual(acceptedHashes,['#office=office-1','#office=office-2']);
-    assert.equal(editorRefreshOptions.current.resetSelection,true);
     offices[0].officeName='Renamed Office';
     await page.refresh();
-    assert.equal(officeSelect.children[1]?.textContent,'Renamed Office','Runtime metadata updates refresh the Office selector');
+    assert.equal(section.findAll('select').length,0,'Access uses the common selector mounted by the PDE shell');
 });
 
-test('Office selector names multiple scoped Office Codes without choosing one',async()=>{
+test('Access with no Office selection asks for the shared selector',async()=>{
     const offices=[{office:'office-1',officeNames:[
         {officeName:'work',gate:'gate-a',account:'account-a',source:'office-channel',observedAt:1},
         {officeName:'archive',gate:'gate-b',account:'account-b',source:'office-channel',observedAt:2},
@@ -99,10 +84,11 @@ test('Office selector names multiple scoped Office Codes without choosing one',a
         mountPolicyEditor:()=>({refresh:async()=>{},prepareTargetChange:()=>true})};
     const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{}});
     await page.refresh();
-    assert.equal(section.findAll('select')[0]?.children[1]?.textContent,'Office 1');
+    assert.equal(section.findAll('select').length,0);
+    assert.match(section.findAll('p').map(item=>item.textContent).join(' '),/shared Office context selector/);
 });
 
-test('duplicate unambiguous Office Codes receive neutral attachment labels',async()=>{
+test('Access does not duplicate the common Office selector when several Offices exist',async()=>{
     const offices=[{office:'office-1',officeName:'work'},{office:'office-2',officeName:'work'}];
     const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),
         createTextNode:(/** @type {string} */ text)=>({tag:'#text',textContent:text}),
@@ -111,7 +97,7 @@ test('duplicate unambiguous Office Codes receive neutral attachment labels',asyn
     const capabilities={readLocalInstallation:async()=>({status:'available',scope:'standalone',officeOptions:offices,attachments:offices})};
     const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{}});
     await page.refresh();
-    assert.deepEqual(section.findAll('select')[0]?.children.slice(1).map(item=>item.textContent),['work · Office 1','work · Office 2']);
+    assert.equal(section.findAll('select').length,0);
 });
 
 test('temporary Runtime unavailability keeps the staged Access draft guarded',async()=>{
@@ -175,11 +161,9 @@ test('unknown initial Office selection stays blocked until explicit recovery',as
     await page.refresh();
     assert.equal(mounts,0);
     assert.match(section.findAll('p')[0]?.textContent??'',/unknown|unavailable/iu);
-    const officeSelect=section.findAll('select')[0];
-    officeSelect.value='office-2';
-    await officeSelect.listeners.change();
-    assert.equal(location.hash,'#office=office-2');
-    assert.equal(mounts,1);
+    assert.equal(section.findAll('select').length,0,'the shared selector owns explicit recovery');
+    assert.match(section.findAll('p').map(item=>item.textContent).join(' '),/shared Office context selector/);
+    assert.equal(mounts,0);
 });
 
 test('duplicate Office fragments show an unselected recovery prompt even when one known Office matches',async()=>{
@@ -197,9 +181,6 @@ test('duplicate Office fragments show an unselected recovery prompt even when on
     const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),capabilities,resource:{}});
     await page.refresh();
     assert.equal(mounts,0);
-    assert.equal(section.findAll('select')[0]?.children[0]?.textContent,'Choose an Office');
-    section.findAll('select')[0].value='office-1';
-    await section.findAll('select')[0].listeners.change();
-    assert.equal(location.hash,'#office=office-1');
-    assert.equal(mounts,1);
+    assert.equal(section.findAll('select').length,0);
+    assert.equal(mounts,0);
 });

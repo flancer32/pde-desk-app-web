@@ -18,31 +18,51 @@ export function pageStatus(document,section,text) {
     output.textContent=text;
     return output;
 }
-/** @param {{document:Document;state:any;officeContextSelectionChanged?:(hash:string)=>void;onSelect:()=>void}} options */
-export function mountOfficeRecoverySelector({document,state,officeContextSelectionChanged=()=>{},onSelect}) {
-    if(state?.scope!=='office')return null;
-    const wrapper=pageNode(document,'div',undefined,{class:'pde-office-recovery'});
-    wrapper.append(pageNode(document,'p','The selected Office is not confirmed as an attachment to this Desk. Choose a saved Office to continue.'));
-    const label=pageNode(document,'label','Choose a saved Office');
-    const select=/** @type {HTMLSelectElement} */ (pageNode(document,'select',undefined,{'aria-label':'Choose a saved Office'}));
-    const placeholder=/** @type {HTMLOptionElement} */ (pageNode(document,'option','Choose a saved Office'));
-    placeholder.value='';select.append(placeholder);
-    const options=state.officeOptions??[];
-    const names=getOfficeDisplayNames(options);
-    options.forEach((/** @type {any} */ item,/** @type {number} */ index)=>{
-        const option=/** @type {HTMLOptionElement} */ (pageNode(document,'option',item.officeDisplayName||names[index]));
-        option.value=item.office;select.append(option);
-    });
-    select.disabled=options.length===0;
+/** Mount the one Office selector shared by the common PDE pages. */
+/** @param {{document:Document;container:HTMLElement;capabilities:any;officeContextSelectionChanged?:(hash:string)=>void;onSelectionChange:()=>void;beforeSelectionChange?:()=>boolean}} options */
+export function mountOfficeSelector({document,container,capabilities,officeContextSelectionChanged=()=>{},onSelectionChange,beforeSelectionChange=()=>true}) {
+    const section=pageNode(document,'section',undefined,{class:'pde-office-context','aria-label':'Office context'});
+    const label=pageNode(document,'label','Office context');
+    const select=/** @type {HTMLSelectElement} */ (pageNode(document,'select',undefined,{'aria-label':'Office context'}));
+    const message=pageNode(document,'p','Loading available Offices…',{role:'status'});
+    label.append(select);section.append(label,message);container.insertBefore(section,container.firstChild);
+    const current=()=>{
+        const values=new URLSearchParams(document.defaultView?.location.hash?.replace(/^#/u,'')??'').getAll('office');
+        return {value:values.length===1?values[0]:'',invalid:values.length>0&&(values.length!==1||!values[0])};
+    };
+    const refresh=async()=>{
+        let state;
+        try{state=await capabilities.readLocalInstallation();}
+        catch{state={status:'unavailable'};}
+        const options=Array.isArray(state?.officeOptions)?state.officeOptions:[];
+        const names=getOfficeDisplayNames(options),selection=current(),selected=selection.value;
+        select.replaceChildren();
+        const general=/** @type {HTMLOptionElement} */ (pageNode(document,'option','All Offices (Desk-wide)'));general.value='';select.append(general);
+        options.forEach((/** @type {any} */ item,/** @type {number} */ index)=>{
+            const option=/** @type {HTMLOptionElement} */ (pageNode(document,'option',item.officeDisplayName||names[index]));
+            option.value=item.office;select.append(option);
+        });
+        const known=options.some((/** @type {any} */ item)=>item.office===selected);
+        const unresolved=selection.invalid||Boolean(selected&&!known);
+        if(unresolved){
+            const unknown=/** @type {HTMLOptionElement} */ (pageNode(document,'option','Unknown Office selection'));unknown.value='__unknown_office__';select.append(unknown);
+        }
+        select.value=known?selected:unresolved?'__unknown_office__':'';
+        select.disabled=state?.status==='initializing';
+        if(state?.status==='initializing')message.textContent='The local Desk Runtime is loading.';
+        else if(state?.status!=='available'&&state?.scope!=='office')message.textContent='Office choices are unavailable from the active Desk Runtime Owner.';
+        else if(selection.invalid)message.textContent='The Office selection in this link is empty or malformed. Choose an available Office or return to the Desk-wide view.';
+        else if(selected&&!known)message.textContent=options.length?'The Office in this link is unknown to this Desk. Choose an available Office or return to the Desk-wide view.':'The Office in this link is unknown, and this Desk has no available Office choices.';
+        else if(!options.length)message.textContent='No Office relationships are saved for this Desk. The Desk-wide view remains available.';
+        else message.textContent=selected?'Showing Desk-wide context and details for the selected Office.':'Showing all locally known Offices.';
+    };
     select.addEventListener('change',()=>{
-        const view=document.defaultView;
-        if(!view||!select.value)return;
-        const params=new URLSearchParams(view.location.hash.replace(/^#/u,''));
-        params.delete('office');params.set('office',select.value);
-        view.history.replaceState(null,'',`${view.location.pathname}${view.location.search}#${params.toString()}`);
-        officeContextSelectionChanged(view.location.hash);
-        onSelect();
+        const view=document.defaultView;if(!view)return;
+        if(beforeSelectionChange()===false){void refresh();return;}
+        const params=new URLSearchParams(view.location.hash.replace(/^#/u,''));params.delete('office');
+        if(select.value)params.set('office',select.value);
+        const hash=params.toString();view.history.replaceState(null,'',`${view.location.pathname}${view.location.search}${hash?`#${hash}`:''}`);
+        officeContextSelectionChanged(view.location.hash);onSelectionChange();void refresh();
     });
-    label.append(select);wrapper.append(label);
-    return wrapper;
+    return Object.freeze({refresh});
 }

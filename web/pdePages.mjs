@@ -5,6 +5,7 @@ import {mountPdeAccessPage} from './pdeAccessPage.mjs';
 import {mountPdeConnectionsPage} from './pdeConnectionsPage.mjs';
 import {mountPdeActivityPage} from './pdeActivityPage.mjs';
 import {mountPdeInstallationPage} from './pdeInstallationPage.mjs';
+import {mountOfficeSelector} from './pdePageView.mjs';
 
 /** Mount the route shell and delegate page behavior to its owning view. */
 /** @param {Pde_Desk_Web_PagesOptions} options @returns {Pde_Desk_Web_Pages} */
@@ -34,14 +35,19 @@ export function mountPdePages({document,container,capabilities,resource,template
     const installation=mountPdeInstallationPage({document,section:view(PDE_ADMIN_ROUTE.installation),capabilities,officeContextSelectionChanged});
     const refreshers=new Map([[PDE_ADMIN_ROUTE.overview,overview.refresh],[PDE_ADMIN_ROUTE.access,access.refresh],[PDE_ADMIN_ROUTE.connections,connections.refresh],
         [PDE_ADMIN_ROUTE.activity,activity.refresh],[PDE_ADMIN_ROUTE.installation,installation.refresh]]);
+    let activeRoute=null;
+    const officeSelector=mountOfficeSelector({document,container:root.querySelector('main'),capabilities,officeContextSelectionChanged,
+        onSelectionChange:()=>{if(activeRoute)refreshers.get(activeRoute)?.();},beforeSelectionChange:access.prepareTargetChange});
     /** @param {{route?:string|null}} [change] */
     const render=({route}={})=>{
+        activeRoute=typeof route==='string'?route:null;
         for(const [path,section] of views)section.hidden=path!==route;
         for(const link of document.querySelectorAll('[data-desk-route]')){
             const target=link.getAttribute('data-desk-route');
             if(target===route)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
         }
         if(typeof route==='string')refreshers.get(route)?.();
+        void officeSelector.refresh();
     };
     /** @param {{from:string|null;to:string|null}} transition */
     const beforeNavigate=({from,to})=>from!==PDE_ADMIN_ROUTE.access||to===PDE_ADMIN_ROUTE.access||access.prepareTargetChange();

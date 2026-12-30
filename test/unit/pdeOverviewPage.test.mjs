@@ -27,15 +27,18 @@ test('overview shows scoped local state without exposing attachment identity or 
     const page=mountPdeOverviewPage({document,section:/** @type {any} */ (section),resource:{name:'Echo'},capabilities:{
         readLocalInstallation:async()=>({status:'available',scope:'office',office,observedAt:'2026-12-01T10:00:00Z',
             officeOptions:[{office,officeDisplayName:'Work Office'},{office:'123e4567-e89b-42d3-a456-426614174002',officeDisplayName:'Home Office'}],
-            attachments:[{office,desk:'echo',label:'Private desk label'}],trustedGates:[{id:'gate-private-id',origin:'https://gate.example'}],
+            attachments:[{office,desk:'echo',label:'Private desk label'}],deskAttachments:[{office,label:'Private desk label'},
+                {office:'123e4567-e89b-42d3-a456-426614174002',label:'Home'}],trustedGates:[{id:'gate-private-id',origin:'https://gate.example'}],
             policies:{activeEntries:2,configuredOperationAssignments:5},observations:{invocations:'unavailable'}}),
     }});
     await page.refresh();
     const visible=section.walk().map(item=>item.textContent).filter(value=>typeof value==='string').join(' ');
     assert.match(visible,/2026\/12\/01 10:00:00 UTC/);
-    assert.match(visible,/Echo PDE overview/);
-    assert.match(visible,/saved Office relationship/);
-    assert.match(visible,/2 active local Consumer Policies with 5 configured Operation choices/);
+    assert.match(visible,/Echo PDE overview · Desk-wide context with details for Office Work Office/);
+    assert.match(visible,/Desk-wide overview/);
+    assert.match(visible,/Selected Office · Work Office/);
+    assert.match(visible,/2 active local Consumer Policies across known Offices with 5 configured Operation choices/);
+    assert.match(visible,/2 active local Consumer Policies are associated with this Office/);
     assert.match(visible,/Saved Office relationships\s+Work Office\s+Home Office/);
     assert.match(visible,/Locally trusted Gates\s+https:\/\/gate\.example/);
     assert.match(visible,/saved local relationships and trust records/);
@@ -43,9 +46,10 @@ test('overview shows scoped local state without exposing attachment identity or 
     assert.doesNotMatch(visible,new RegExp(office));
     assert.doesNotMatch(visible,/Private desk label/,'the Desk-assigned label is not an Office name');
     assert.doesNotMatch(visible,/gate-private-id/,'Gate identifiers stay in the contextual technical view');
+    assert.doesNotMatch(visible,/Manage access|Open Echo|Activity/,'the shared navigator owns PDE and Resource navigation');
 });
 
-test('invalid Office selection offers explicit recovery from saved Office choices only',async()=>{
+test('invalid Office selection reports recovery through the shared selector',async()=>{
     const office='123e4567-e89b-42d3-a456-426614174001';
     const location={hash:'#office=unknown',pathname:'/pde/overview',search:''};
     const view={location,history:{replaceState(/** @type {any} */ _state,/** @type {string} */ _title,/** @type {string} */ url){location.hash=new URL(url,'https://desk.test').hash;}}};
@@ -59,16 +63,8 @@ test('invalid Office selection offers explicit recovery from saved Office choice
             :{status:'unavailable',scope:'office',officeOptions:[{office,officeName:'Work'}]},
         }});
     await page.refresh();
-    const select=section.walk().find(item=>item.tag==='select');
-    assert.ok(select);
-    assert.deepEqual(select.children.map(option=>option.textContent),['Choose a saved Office','Work']);
-    assert.match(section.walk().map(item=>item.textContent).join(' '),/not confirmed as an attachment/);
-    recover=true;
-    select.value=office;
-    select.listeners.change();
-    await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(location.hash,`#office=${office}`);
-    assert.deepEqual(changed,[`#office=${office}`]);
+    assert.match(section.walk().map(item=>item.textContent).join(' '),/shared Office selector to choose a saved Office or return to the Desk-wide view/);
+    assert.equal(section.walk().some(item=>item.tag==='select'),false,'Overview has no duplicate page-local selector');
 });
 
 test('overlapping Overview reads cannot restore an older invalid scope',async()=>{
@@ -86,5 +82,5 @@ test('overlapping Overview reads cannot restore an older invalid scope',async()=
     resolves[0]({status:'unavailable',scope:'office',officeOptions:[{office,officeName:'Work'}]});
     await first;
     assert.equal(section.walk().some(item=>item.tag==='select'),false);
-    assert.match(section.walk().map(item=>item.textContent).join(' '),/saved Office relationship/);
+    assert.match(section.walk().map(item=>item.textContent).join(' '),/Desk-wide overview/);
 });

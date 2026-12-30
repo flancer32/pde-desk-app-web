@@ -1,4 +1,4 @@
-import {pageNode,pageStatus,mountOfficeRecoverySelector} from './pdePageView.mjs';
+import {pageNode,pageStatus} from './pdePageView.mjs';
 
 /** @param {{document:Document;section:HTMLElement;capabilities:any;officeContextSelectionChanged?:(hash:string)=>void}} options */
 export function mountPdeInstallationPage({document,section,capabilities,officeContextSelectionChanged=()=>{}}) {
@@ -18,9 +18,7 @@ export function mountPdeInstallationPage({document,section,capabilities,officeCo
             if(state?.status!=='available'){
                 identity.replaceChildren();identityDetails.hidden=true;reset.disabled=true;selection.replaceChildren();
                 if(state?.scope==='office'){
-                    installationStatus.textContent='Installation details are blocked until a saved Office is explicitly selected.';
-                    const recovery=mountOfficeRecoverySelector({document,state,officeContextSelectionChanged,onSelect:()=>void refresh()});
-                    if(recovery)selection.append(recovery);
+                    installationStatus.textContent='The selected Office is unknown or unavailable. Use the shared Office context selector to recover or return to Desk-wide installation details.';
                 }else installationStatus.textContent='Desk installation details are unavailable.';
                 return;
             }

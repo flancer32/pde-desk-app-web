@@ -1,5 +1,5 @@
 import {formatTime} from './formatTime.mjs';
-import {pageNode,pageStatus,mountOfficeRecoverySelector} from './pdePageView.mjs';
+import {pageNode,pageStatus} from './pdePageView.mjs';
 
 /** @param {{document:Document;section:HTMLElement;capabilities:any;officeContextSelectionChanged?:(hash:string)=>void}} options */
 export function mountPdeActivityPage({document,section,capabilities,officeContextSelectionChanged=()=>{}}) {
@@ -20,8 +20,7 @@ export function mountPdeActivityPage({document,section,capabilities,officeContex
             if(state?.status!=='available'){
                 if(state?.scope==='office'){
                     activityStatus.textContent='Desk activity is blocked until a saved Office is explicitly selected.';
-                    const recovery=mountOfficeRecoverySelector({document,state,officeContextSelectionChanged,onSelect:()=>void refresh()});
-                    if(recovery)selection.append(recovery);
+                    activityStatus.textContent='The selected Office is unknown or unavailable. Use the shared Office context selector to recover or return to Desk-wide activity.';
                 }else activityStatus.textContent='Desk activity is unavailable from the active Runtime Owner.';
                 details.textContent='No activity is inferred from saved relationships.';
                 return;
