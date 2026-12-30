@@ -24,7 +24,6 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
                 return;
             }
 
-            const resourceName=typeof resource?.name==='string'&&resource.name?resource.name:'Desk';
             const officeOptions=state.officeOptions??[];
             const officeIndex=officeOptions.findIndex((/** @type {any} */ item)=>item.office===state.office);
             const officeLabel=officeIndex>=0?(officeOptions[officeIndex].officeDisplayName||getOfficeDisplayNames(officeOptions)[officeIndex]):'selected Office';
@@ -33,19 +32,18 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
             const policies=state.policies;
             const allRelationships=state.deskAttachments??relationships;
             const deskPolicies=state.deskPolicies??policies;
-            status.textContent=`${resourceName} PDE overview · Desk-wide context${state.scope==='office'?` with details for ${scope}`:''}.`;
-            facts.append(pageNode(document,'h3','Desk-wide overview'));
-            facts.append(pageNode(document,'p',allRelationships.length
-                ?`${allRelationships.length} saved Office ${allRelationships.length===1?'relationship':'relationships'} are known to this Desk. Saved relationships do not establish live connections or Resource availability.`
-                :'No Office relationship is saved in this Desk. Its Desk-wide overview is available and empty.'));
+            status.textContent=state.scope==='office'?`Desk-wide view with details for ${scope}.`:'Desk-wide view of locally known state.';
+            if(allRelationships.length)facts.append(pageNode(document,'p',
+                `${allRelationships.length} saved Office ${allRelationships.length===1?'relationship':'relationships'} are known to this Desk.`));
             if(deskPolicies&&Number.isSafeInteger(deskPolicies.activeEntries)){
-                facts.append(pageNode(document,'p',`${deskPolicies.activeEntries} active local Consumer ${deskPolicies.activeEntries===1?'Policy':'Policies'} across known Offices${Number.isSafeInteger(deskPolicies.configuredOperationAssignments)?` with ${deskPolicies.configuredOperationAssignments} configured Operation choices`:''}.`));
+                facts.append(pageNode(document,'p',`${deskPolicies.activeEntries} active local Consumer ${deskPolicies.activeEntries===1?'Policy':'Policies'} across known Offices${Number.isSafeInteger(deskPolicies.configuredOperationAssignments)?` · ${deskPolicies.configuredOperationAssignments} configured Operation ${deskPolicies.configuredOperationAssignments===1?'choice':'choices'}`:''}.`));
             }else{
                 facts.append(pageNode(document,'p','Local Consumer Policy state is unavailable.'));
             }
             const consumers=state.deskConsumers??state.consumers??[];
+            const officeNames=getOfficeDisplayNames(officeOptions);
             const consumerSection=pageNode(document,'section',undefined,{class:'desk-card pde-overview-consumers'});
-            consumerSection.append(pageNode(document,'h3','Known Consumer relationships'));
+            consumerSection.append(pageNode(document,'h3','Known Consumers'));
             if(consumers.length){
                 const list=pageNode(document,'ul');
                 for(const consumer of consumers){
@@ -57,8 +55,7 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
             }else consumerSection.append(pageNode(document,'p','No active local Consumer relationships are known to this Desk.'));
             facts.append(consumerSection);
             const offices=pageNode(document,'section',undefined,{class:'desk-card pde-overview-offices'});
-            offices.append(pageNode(document,'h3','Saved Office relationships'));
-            const officeNames=getOfficeDisplayNames(officeOptions);
+            offices.append(pageNode(document,'h3','Saved Offices'));
             if(allRelationships.length){
                 const list=pageNode(document,'ul');
                 allRelationships.forEach((/** @type {any} */ item,/** @type {number} */ index)=>{
@@ -73,10 +70,10 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
                 const detail=pageNode(document,'section',undefined,{class:'desk-card pde-overview-office-detail'});
                 detail.append(pageNode(document,'h3',`Selected Office · ${officeLabel}`));
                 detail.append(pageNode(document,'p',relationships.length
-                    ?'A saved local Office relationship is present. This does not confirm a live channel, Gate Permission or authority.'
+                    ?'A saved local Office relationship is present.'
                     :'No relationship details are available for this Office.'));
                 if(policies&&Number.isSafeInteger(policies.activeEntries))detail.append(pageNode(document,'p',
-                    `${policies.activeEntries} active local Consumer ${policies.activeEntries===1?'Policy':'Policies'} are associated with this Office.`));
+                    `${policies.activeEntries} active local Consumer ${policies.activeEntries===1?'Policy':'Policies'} ${policies.activeEntries===1?'is':'are'} associated with this Office.`));
                 const officeConsumers=state.consumers??[];
                 if(officeConsumers.length){
                     const list=pageNode(document,'ul');
@@ -87,7 +84,7 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
             }
             const gates=state.trustedGates??[];
             const gateSection=pageNode(document,'section',undefined,{class:'desk-card pde-overview-gates'});
-            gateSection.append(pageNode(document,'h3','Locally trusted Gates'));
+            gateSection.append(pageNode(document,'h3','Trusted Gates'));
             if(gates.length){
                 const list=pageNode(document,'ul');
                 for(const gate of gates){
@@ -96,12 +93,14 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
                 }
                 gateSection.append(list);
             }else gateSection.append(pageNode(document,'p','No Gate trust is saved in this Desk.'));
-            gateSection.append(pageNode(document,'p','These are saved local relationships and trust records. They do not confirm a live connection or Gate authority.'));
             facts.append(gateSection);
-            facts.append(pageNode(document,'p','Gate Permission, live Office connectivity and Resource readiness are separate facts and are not confirmed by this local Desk view.'));
             const observedAt=Date.parse(state.observedAt);
             const observationTime=Number.isFinite(observedAt)?formatTime(observedAt):'time unavailable';
-            facts.append(pageNode(document,'p',`Source: Desk Runtime Owner · Observed ${observationTime}.`));
+            facts.append(pageNode(document,'p','Saved attachment and trust records do not prove a live connection or Gate Permission. Resource readiness is separate.',{class:'pde-overview-caveat'}));
+            const provenance=pageNode(document,'details',undefined,{class:'pde-overview-provenance'});
+            provenance.append(pageNode(document,'summary','Observation details'));
+            provenance.append(pageNode(document,'p',`Source: Desk Runtime Owner · Observed ${observationTime}.`));
+            facts.append(provenance);
         }catch{
             if(generation!==refreshGeneration)return;
             status.textContent='Local Desk state is unavailable. No attachment or Policy state can be confirmed here.';

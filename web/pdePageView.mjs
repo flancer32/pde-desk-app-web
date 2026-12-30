@@ -22,7 +22,7 @@ export function pageStatus(document,section,text) {
 /** @param {{document:Document;container:HTMLElement;capabilities:any;officeContextSelectionChanged?:(hash:string)=>void;onSelectionChange:()=>void;beforeSelectionChange?:()=>boolean}} options */
 export function mountOfficeSelector({document,container,capabilities,officeContextSelectionChanged=()=>{},onSelectionChange,beforeSelectionChange=()=>true}) {
     const section=pageNode(document,'section',undefined,{class:'pde-office-context','aria-label':'Office context'});
-    const label=pageNode(document,'label','Office context');
+    const label=pageNode(document,'label','Office');
     const select=/** @type {HTMLSelectElement} */ (pageNode(document,'select',undefined,{'aria-label':'Office context'}));
     const message=pageNode(document,'p','Loading available Offices…',{role:'status'});
     label.append(select);section.append(label,message);container.insertBefore(section,container.firstChild);
@@ -56,8 +56,8 @@ export function mountOfficeSelector({document,container,capabilities,officeConte
         else if(state?.status!=='available'&&state?.scope!=='office')message.textContent='Office choices are unavailable from the active Desk Runtime Owner.';
         else if(selection.invalid)message.textContent='The Office selection in this link is empty or malformed. Choose an available Office or return to the Desk-wide view.';
         else if(selected&&!known)message.textContent=options.length?'The Office in this link is unknown to this Desk. Choose an available Office or return to the Desk-wide view.':'The Office in this link is unknown, and this Desk has no available Office choices.';
-        else if(!options.length)message.textContent='No Office relationships are saved for this Desk. The Desk-wide view remains available.';
-        else message.textContent=selected?'Showing Desk-wide context and details for the selected Office.':'Showing all locally known Offices.';
+        else if(!options.length)message.textContent='';
+        else message.textContent=selected?`Desk-wide view with details for ${names[options.findIndex((/** @type {any} */ item)=>item.office===selected)]}.`:'';
     };
     select.addEventListener('change',()=>{
         const view=document.defaultView;if(!view)return;

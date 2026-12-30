@@ -36,17 +36,15 @@ test('overview shows scoped local state without exposing attachment identity or 
     await page.refresh();
     const visible=section.walk().map(item=>item.textContent).filter(value=>typeof value==='string').join(' ');
     assert.match(visible,/2026\/12\/01 10:00:00 UTC/);
-    assert.match(visible,/Echo PDE overview · Desk-wide context with details for Office Work Office/);
-    assert.match(visible,/Desk-wide overview/);
+    assert.match(visible,/Desk-wide view with details for Office Work Office/);
     assert.match(visible,/Selected Office · Work Office/);
-    assert.match(visible,/2 active local Consumer Policies across known Offices with 5 configured Operation choices/);
+    assert.match(visible,/2 active local Consumer Policies across known Offices · 5 configured Operation choices/);
     assert.match(visible,/2 active local Consumer Policies are associated with this Office/);
-    assert.match(visible,/Saved Office relationships\s+Work Office\s+Home Office/);
-    assert.match(visible,/Known Consumer relationships\s+Mira · Work Office\s+Consumer name unavailable · Home Office/);
-    assert.match(visible,/Known Consumers\s+Mira/);
-    assert.match(visible,/Locally trusted Gates\s+https:\/\/gate\.example/);
-    assert.match(visible,/saved local relationships and trust records/);
-    assert.match(visible,/Gate Permission, live Office connectivity and Resource readiness are separate/);
+    assert.match(visible,/Saved Offices\s+Work Office\s+Home Office/);
+    assert.match(visible,/Known Consumers\s+Mira · Work Office\s+Consumer name unavailable · Home Office/);
+    assert.match(visible,/Trusted Gates\s+https:\/\/gate\.example/);
+    assert.match(visible,/Saved attachment and trust records do not prove a live connection or Gate Permission\. Resource readiness is separate/);
+    assert.match(visible,/Observation details\s+Source: Desk Runtime Owner/);
     assert.doesNotMatch(visible,new RegExp(office));
     assert.doesNotMatch(visible,/Private desk label/,'the Desk-assigned label is not an Office name');
     assert.doesNotMatch(visible,/gate-private-id/,'Gate identifiers stay in the contextual technical view');
@@ -86,5 +84,21 @@ test('overlapping Overview reads cannot restore an older invalid scope',async()=
     resolves[0]({status:'unavailable',scope:'office',officeOptions:[{office,officeName:'Work'}]});
     await first;
     assert.equal(section.walk().some(item=>item.tag==='select'),false);
-    assert.match(section.walk().map(item=>item.textContent).join(' '),/Desk-wide overview/);
+    assert.match(section.walk().map(item=>item.textContent).join(' '),/Desk-wide view/);
+});
+
+test('overview uses correct singular and plural agreement for Office Policy and Operation counts',async()=>{
+    const office='123e4567-e89b-42d3-a456-426614174000';
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),defaultView:null});
+    const section=new Element('section');
+    const page=mountPdeOverviewPage({document,section:/** @type {any} */ (section),resource:{name:'Echo'},capabilities:{
+        readLocalInstallation:async()=>({status:'available',scope:'office',office,officeOptions:[{office,officeDisplayName:'Work Office'}],
+            attachments:[{office}],deskAttachments:[{office}],consumers:[],deskConsumers:[],trustedGates:[],
+            policies:{activeEntries:1,configuredOperationAssignments:1},deskPolicies:{activeEntries:0,configuredOperationAssignments:0}}),
+    }});
+    await page.refresh();
+    const visible=section.walk().map(item=>item.textContent).filter(value=>typeof value==='string').join(' ');
+    assert.match(visible,/0 active local Consumer Policies across known Offices · 0 configured Operation choices/);
+    assert.match(visible,/1 active local Consumer Policy is associated with this Office/);
+    assert.doesNotMatch(visible,/1 active local Consumer Policy are/);
 });
