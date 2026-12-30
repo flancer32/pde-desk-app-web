@@ -57,7 +57,7 @@ export function mountOfficeSelector({document,container,capabilities,officeConte
         else if(selection.invalid)message.textContent='The Office selection in this link is empty or malformed. Choose an available Office or return to the Desk-wide view.';
         else if(selected&&!known)message.textContent=options.length?'The Office in this link is unknown to this Desk. Choose an available Office or return to the Desk-wide view.':'The Office in this link is unknown, and this Desk has no available Office choices.';
         else if(!options.length)message.textContent='';
-        else message.textContent=selected?`Desk-wide view with details for ${names[options.findIndex((/** @type {any} */ item)=>item.office===selected)]}.`:'';
+        else message.textContent=selected?'Office-specific details included.':'';
     };
     select.addEventListener('change',()=>{
         const view=document.defaultView;if(!view)return;

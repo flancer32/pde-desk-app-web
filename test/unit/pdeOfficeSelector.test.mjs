@@ -32,7 +32,7 @@ test('shared Office selector handles no selection, selection, switching, return 
     state={status:'available',scope:'office',office:officeA,officeOptions:[{office:officeA,officeName:'Work'},{office:officeB,officeName:'Home'}]};
     await selector.refresh();
     assert.equal(select.value,officeA);
-    assert.match(root.children[0].children[1].textContent,/Desk-wide view with details for Work/);
+    assert.match(root.children[0].children[1].textContent,/Office-specific details included/);
     select.value=officeB;select.listeners.change();
     assert.equal(location.hash,`#office=${officeB}`);
     select.value='';select.listeners.change();

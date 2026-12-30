@@ -27,14 +27,13 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
             const officeOptions=state.officeOptions??[];
             const officeIndex=officeOptions.findIndex((/** @type {any} */ item)=>item.office===state.office);
             const officeLabel=officeIndex>=0?(officeOptions[officeIndex].officeDisplayName||getOfficeDisplayNames(officeOptions)[officeIndex]):'selected Office';
-            const scope=state.scope==='office'?`Office ${officeLabel}`:'this Desk installation';
             const relationships=state.attachments??[];
             const policies=state.policies;
             const allRelationships=state.deskAttachments??relationships;
             const deskPolicies=state.deskPolicies??policies;
-            status.textContent=state.scope==='office'?`Desk-wide view with details for ${scope}.`:'Desk-wide view of locally known state.';
+            status.textContent='Local Desk state.';
             if(allRelationships.length)facts.append(pageNode(document,'p',
-                `${allRelationships.length} saved Office ${allRelationships.length===1?'relationship':'relationships'} are known to this Desk.`));
+                `${allRelationships.length} saved Office ${allRelationships.length===1?'relationship is':'relationships are'} known to this Desk.`));
             if(deskPolicies&&Number.isSafeInteger(deskPolicies.activeEntries)){
                 facts.append(pageNode(document,'p',`${deskPolicies.activeEntries} active local Consumer ${deskPolicies.activeEntries===1?'Policy':'Policies'} across known Offices${Number.isSafeInteger(deskPolicies.configuredOperationAssignments)?` · ${deskPolicies.configuredOperationAssignments} configured Operation ${deskPolicies.configuredOperationAssignments===1?'choice':'choices'}`:''}.`));
             }else{
