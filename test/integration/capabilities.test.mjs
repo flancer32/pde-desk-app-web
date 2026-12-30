@@ -35,7 +35,7 @@ function fixture(options = {}) {
         calls.closed=true;calls.resetDatabase='pde-desk';onBlocked?.();
     }};
     const capabilities = deskComponents.createCapabilities({getLifecycle:() => lifecycle, getApplication:() => application,
-        getAdapters:() => [{operations:[{code:'call', definition:{document:{description:'Call', inputSchema:{type:'object'}}}}]}],
+        getAdapters:() => [{operations:[{code:'call', definition:{format:'urn:pde:definition:json-schema:1',document:{description:'Call', inputSchema:{type:'object'}}}}]}],
         windowObject});
     return {capabilities,calls,windowObject,policyContext,setConfirmation:(/** @type {boolean} */ value) => {confirmation = value;},
         setLifecycle:(/** @type {any} */ value) => {lifecycle = value;}};

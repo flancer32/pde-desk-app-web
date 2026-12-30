@@ -17,7 +17,7 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
             const state=await capabilities.readLocalInstallation();
             if(generation!==refreshGeneration)return;
             if(state?.status!=='available'){
-                if(state?.failure==='local-data-projection')status.textContent='The Desk Runtime Owner data could not be projected for this Overview. Refresh the page to retry.';
+                if(state?.failure==='local-data-projection'||state?.failure==='invalid-operation-catalogue')status.textContent='The Desk Runtime Owner data could not be projected for this Overview. Refresh the page to retry.';
                 else if(state?.scope==='office')status.textContent='The selected Office is unknown or unavailable. Use the shared Office selector to choose a saved Office or return to the Desk-wide view.';
                 else if(state?.status==='initializing')status.textContent='The local Desk state is still loading.';
                 else status.textContent='Local Desk state is unavailable. No attachment, Policy or Resource state can be confirmed here.';

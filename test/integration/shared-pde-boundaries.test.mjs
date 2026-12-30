@@ -47,10 +47,13 @@ test('Desk bootstrap delegates application composition through bounded capabilit
     const helpPage = await readFile(new URL('tmpl/web/help-document.html', root), 'utf8');
     assert.match(resourcePage,/resource-entry\.mjs/);
     assert.doesNotMatch(resourcePage,/desk-entry\.mjs|runtimeClient|SharedWorker/);
-    assert.match(sharedLayout,/block context_links/);
+    assert.match(sharedLayout,/block resource_links/);
+    assert.match(sharedLayout,/block help_links/);
     assert.doesNotMatch(sharedLayout, /desk-primary-nav/, 'fixed bottom navigation is absent');
     assert.match(sharedLayout, /desk-footer/, 'informational footer remains');
-    assert.match(sharedLayout, /<summary\s+aria-label="Menu"\s*>\s*<svg\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<path\s+d="M4 6h16M4 12h16M4 18h16"\s*\/>\s*<\/svg>\s*<\/summary>/,
+    for (const label of ['Overview','Access','Activity','Settings'])
+        assert.match(sharedLayout,new RegExp(`<span>${label}<\\/span>`),`the shared navigator exposes ${label}`);
+    assert.match(sharedLayout, /<summary\s+aria-label="Open navigation"\s+aria-controls="desk-pages-nav">\s*<svg\b[^>]*aria-hidden="true"[^>]*>[\s\S]*?<path\s+d="M4 6h16M4 12h16M4 18h16"\s*\/>\s*<\/svg>\s*<\/summary>/,
         'the navigation control has a visible hamburger icon and an accessible name');
     assert.doesNotMatch(sharedLayout,/Echo|echo-preview|echo-settings/,'shared shell has no Resource-specific labels or links');
     assert.doesNotMatch(publicPage,/Echo|echo-/,'public base is Resource-neutral');

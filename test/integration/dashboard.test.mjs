@@ -51,8 +51,8 @@ test('Office options preserve exact metadata candidates and do not infer names f
     assert.equal(snapshot.officeOptions[1].officeName,undefined);
 });
 
-test('real SharedWorker-normalized Operation catalogue does not make Overview unavailable',()=>{
-    const operation={code:'echo.read',definition:{document:{title:'Read data',description:'Read data',inputSchema:{type:'object'},outputSchema:null}},
+test('canonical nested Operation definitions project into the local Overview',()=>{
+    const operation={code:'echo.read',definition:{format:'urn:pde:definition:json-schema:1',document:{title:'Read data',description:'Read data',inputSchema:{type:'object'},outputSchema:null}},
         description:'Read data',inputSchema:{type:'object'},outputSchema:null};
     const snapshot=createDashboardReader({resolveOfficeContext,getLifecycle:()=>({status:'available'}),hash:()=>'',now:()=> 'now',
         getApplication:()=>({desk:{deskId:'desk',publicJwk:null,snapshot:()=>({attachments:[{office:officeA,desk:'echo',label:'Echo'}],
@@ -65,6 +65,33 @@ test('real SharedWorker-normalized Operation catalogue does not make Overview un
     assert.deepEqual(snapshot.deskConsumers,[{office:officeA,name:'Mira',policyCount:1}]);
     assert.deepEqual(snapshot.consumers,[{office:officeA,name:'Mira',policyCount:1}]);
     assert.deepEqual(snapshot.operations,[{code:'echo.read',description:'Read data',inputSchema:{type:'object'},outputSchema:null}]);
+});
+
+test('normalized flat Operation records reproduce and fix the deployed missing-definition stack',()=>{
+    const snapshot=createDashboardReader({resolveOfficeContext,getLifecycle:()=>({status:'available'}),hash:()=>'',now:()=> 'now',
+        getApplication:()=>({desk:{deskId:'desk',publicJwk:null,snapshot:()=>({attachments:[{office:officeA,desk:'echo',label:'Echo'}],
+            gates:[],gateOrigins:[],consumers:[]})}}),
+        getAdapters:()=>[{operations:[{code:'call',description:'Echo text',inputSchema:{type:'object'},outputSchema:null}]}]})();
+    assert.equal(snapshot.status,'available');
+    assert.deepEqual(snapshot.operations,[{code:'call',description:'Echo text',inputSchema:{type:'object'},outputSchema:null}]);
+});
+
+test('malformed Operation catalogue records are rejected without mixing nested and flat fields',()=>{
+    /** @param {any[]} operations */
+    const read=operations=>createDashboardReader({resolveOfficeContext,getLifecycle:()=>({status:'available'}),hash:()=>'',now:()=> 'now',
+        getApplication:()=>({desk:{deskId:'desk',publicJwk:null,snapshot:()=>({attachments:[{office:officeA,desk:'echo',label:'Echo'}],
+            gates:[],gateOrigins:[],consumers:[]})}}),getAdapters:()=>[{operations}]})();
+    for (const operation of [
+        {code:'call'},
+        {code:'call',description:'Valid flat description',inputSchema:{type:'object'},definition:{format:'urn:pde:definition:json-schema:1'}},
+        {code:'call',description:'Valid flat description',inputSchema:{type:'object'},
+            definition:{format:'urn:pde:definition:json-schema:1',document:{description:undefined,inputSchema:{type:'object'}}}},
+    ]) {
+        const snapshot=read([operation]);
+        assert.equal(snapshot.status,'unavailable');
+        assert.equal(snapshot.failure,'invalid-operation-catalogue');
+        assert.equal(snapshot.operations,undefined);
+    }
 });
 
 test('projection failures preserve independently readable Office choices and never become empty state',()=>{
