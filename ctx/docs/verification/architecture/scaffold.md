@@ -1,7 +1,7 @@
 # Web Package Boundary Verification
 
 - Path: `ctx/docs/verification/architecture/scaffold.md`
-- Changed: `20261211`
+- Changed: `20261230`
 
 Primary target: [browser composition](../../architecture/overview.md); secondary target: [integration](../../architecture/integration.md). Apply the selected package and paired checks described below after installing the project dependencies. Observations are bounded to the selected checks and runtime.
 
@@ -29,3 +29,5 @@ Primary target: [standalone trust integration](../../architecture/integration.md
 Verify standard URLs, optional Office selector, no opener dependency and owner-scoped post-factum trust inspection. Check automatic Add proof, changed identity refusal, atomic trust commit and unknown result handling. Paired browser smoke exercises the hidden iframe and standalone tab; it does not establish cross-site storage continuity.
 
 Verify `/pde/access#office=<UUID>` initially selects only a locally verified attachment, permits deliberate Office switching and preserves the current selection across PDE navigation and reload. Malformed or unknown selection is reported; minimal Office choices permit explicit recovery while Policy reads, editor and mutation remain blocked until a valid selection. Verify dependent Policy choices and both Default policy and Consumer saves. Check changed-only review, invalidation on draft or target change or stale owner baseline, exact reviewed save and isolation of other targets. Verify the independent public or Resource entry, no opener, and execution through the hidden bridge after closing the standalone tab. Do not infer cross-partition continuity.
+
+Verify the general Overview with no selected Office, selected Office detail alongside Desk-wide state, switching and return to the general view, meaningful empty and unavailable Office states, independently available selector data, evidence-supported Activity filtering and separated Settings scopes. Confirm relationships, trust, connectivity, Gate Permission and Desk Policy remain distinct and no attribution is invented. Use representative attached-Office state where available; report unavailable authentication or session checks. Check desktop and mobile presentation and unchanged hidden bridge execution. These observations do not establish remote authority or connectivity.
