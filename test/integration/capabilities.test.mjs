@@ -4,7 +4,7 @@ import {createContainer} from '../Runtime.mjs';
 import {createDeskCapabilities} from '../../web/capabilities.mjs';
 const deskComponents=await createContainer().get('Pde_Desk_Web_Browser_deskComponents__createDeskComponents$');
 
-/** @param {{embedded?:boolean;attached?:boolean;selectedOffice?:string|null}} [options] @returns {any} */
+/** @param {{embedded?:boolean;attached?:boolean;selectedOffice?:string|null;operations?:any[]}} [options] @returns {any} */
 function fixture(options = {}) {
     const {embedded = false, attached = false, selectedOffice = null}=options;
     /** @type {any} */ const calls = {gate:[], removedGates:[], detachedOffices:[], policies:[],defaults:[],policyReads:0, reset:0, settings:null, confirmations:[]};
@@ -35,7 +35,7 @@ function fixture(options = {}) {
         calls.closed=true;calls.resetDatabase='pde-desk';onBlocked?.();
     }};
     const capabilities = deskComponents.createCapabilities({getLifecycle:() => lifecycle, getApplication:() => application,
-        getAdapters:() => [{operations:[{code:'call', definition:{format:'urn:pde:definition:json-schema:1',document:{description:'Call', inputSchema:{type:'object'}}}}]}],
+        getAdapters:() => [{operations:options.operations??[{code:'call', definition:{format:'urn:pde:definition:json-schema:1',document:{description:'Call', inputSchema:{type:'object'}}}}]}],
         windowObject});
     return {capabilities,calls,windowObject,policyContext,setConfirmation:(/** @type {boolean} */ value) => {confirmation = value;},
         setLifecycle:(/** @type {any} */ value) => {lifecycle = value;}};
@@ -130,15 +130,17 @@ test('shared editor exposes local Default targets and saves through the Runtime 
         mountPolicyEditorView:(/** @type {any} */ input)=>(mounted=input),mountDeskDiagnostics:()=>({}),
         resolveOfficeContext:(/** @type {any} */ {attachments})=>({status:'available',scope:'office',office,attachment:attachments[0]}),
         getLifecycle:()=>({status:'available'}),getApplication:()=>application,getAdapters:()=>[{operations:[
-            {code:'read-op',definition:{document:{title:'Read',description:'Read only',inputSchema:{type:'object',properties:{query:{type:'string'}}},
+            {code:'read-op',definition:{format:'urn:pde:definition:json-schema:1',document:{title:'Read',description:'Read only',inputSchema:{type:'object',properties:{query:{type:'string'}}},
                 outputSchema:{type:'object',properties:{items:{type:'array'}}},annotations:{readOnlyHint:true}}}},
-            {code:'write-op',definition:{document:{title:'Write',description:'Writes',annotations:{readOnlyHint:false}}}},
-            {code:'unknown-op',definition:{document:{title:'Other',description:'Unclassified'}}},
+            {code:'write-op',group:'worker-write',definition:{format:'urn:pde:definition:json-schema:1',document:{title:'Write',description:'Writes',inputSchema:{type:'object'},annotations:{readOnlyHint:false}}}},
+            {code:'unknown-op',definition:{format:'urn:pde:definition:json-schema:1',document:{description:'Unclassified',inputSchema:{type:'object'}}}},
         ]}],windowObject});
     capabilities.mountPolicyEditor({container:/** @type {any} */ ({}),document:/** @type {any} */ ({}),includeDefaultPolicy:true,
-        operationEffects:{'read-op':'Reads local data without external changes.'}});
+        operationEffects:{'read-op':'Reads local data without external changes.'},operationLabels:{'read-op':'Presented Read'},
+        operationGroups:{'write-op':'Presented Write'}});
     const editorOptions=/** @type {any} */ (mounted),policies=editorOptions.listPolicies();
-    assert.deepEqual(editorOptions.operations.map((/** @type {any} */ operation)=>operation.group),['read','write',undefined]);
+    assert.deepEqual(editorOptions.operations.map((/** @type {any} */ operation)=>operation.group),['read','Presented Write',undefined]);
+    assert.deepEqual(editorOptions.operations.map((/** @type {any} */ operation)=>operation.label),['Presented Read','Write','unknown-op']);
     assert.deepEqual(policies.map((/** @type {any} */ item)=>item.kind),['default','consumer']);
     assert.deepEqual(policies[0],{kind:'default',context:{deskId:'desk-id',office},deskLabel:'Echo',officeName:undefined,officeNames:[
         {...officeNames[0],gateLabel:'https://gate.example'},{...officeNames[1],gateLabel:'https://other.example'}],
@@ -161,6 +163,11 @@ test('shared editor exposes local Default targets and saves through the Runtime 
     await editorOptions.savePolicy({record:policies[1],context:policies[1].context,expected:['call'],codes:[]});
     assert.deepEqual(records[1],['consumer',policies[1].context,['call'],[],7],
         'Consumer save carries the exact reviewed attachment revision into Desk Core');
+});
+
+test('Access rejects a legacy flat Worker snapshot instead of mixing it into canonical Resource operations',()=>{
+    const {capabilities}=fixture({operations:[{code:'call',description:'Echo text',inputSchema:{type:'object'}}]});
+    assert.throws(()=>capabilities.mountPolicyEditor({container:{},document:{}}),/Invalid Resource Operation catalogue/);
 });
 
 test('Desk Runtime Owner can revoke a saved Office attachment with explicit confirmation', async() => {

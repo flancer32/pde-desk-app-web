@@ -1,6 +1,7 @@
 import Container from '/pde/desk/di/esm.js';
 import {requireCommandAuthority,requireConnectedClient} from './runtime-command-admission.mjs';
 import {appendLocalDiagnosticEvent,readLocalDiagnostics} from './diagnostics.mjs';
+import {projectResourceOperationCatalog} from './resourceOperation.mjs';
 
 /** Shared PDE owner. Resource modules are represented only by operation definitions and ports. */
 const scope = /** @type {any} */ (self);
@@ -137,9 +138,7 @@ function requestAttachmentApproval({office,desk,label,origin,publicJwk,continuit
 
 /** @param {any[]} descriptors @param {string[]} defaultExposition */
 async function startRuntime(descriptors, defaultExposition) {
-    operationCatalog=descriptors.map((/** @type {any} */ item)=>({code:item.code,definition:copy(item.definition),group:item.group,description:item.definition.document.description,
-        inputSchema:copy(item.definition.document.inputSchema),
-        outputSchema:item.definition.document.outputSchema?copy(item.definition.document.outputSchema):null}));
+    operationCatalog=projectResourceOperationCatalog(descriptors).map(({code,definition,group})=>({code,definition,group}));
     const container=new Container({namespaces:[
         {prefix:'Pde_Desk_Web_',target:new URL('/pde/desk/src/',import.meta.url).href,defaultExt:'.mjs'},
         {prefix:'Pde_Desk_Web_Browser_',target:new URL('/pde/desk/',import.meta.url).href,defaultExt:'.mjs'},
@@ -194,12 +193,10 @@ async function command(action,args,client) {
         }
         case 'replaceAdapters': {
             if (!Array.isArray(args?.operations)) throw Error('Invalid Operation catalogue');
-            const descriptors=copy(args.operations);
+            const descriptors=projectResourceOperationCatalog(copy(args.operations)).map(({code,definition,group})=>({code,definition,group}));
             desk.replaceAdapters([operationAdapter(descriptors)]);
             acceptedCatalog=catalogKey(descriptors);
-            operationCatalog=descriptors.map((/** @type {any} */ item)=>({code:item.code,definition:copy(item.definition),description:item.definition.document.description,
-                label:item.definition.document.title,group:item.group,inputSchema:copy(item.definition.document.inputSchema),
-                outputSchema:item.definition.document.outputSchema?copy(item.definition.document.outputSchema):null}));
+            operationCatalog=descriptors;
             const owner=client ? clients.get(client) : undefined;
             if(owner)owner.operations=new Map(descriptors.map((/** @type {any} */ item)=>[item.code,JSON.stringify(item.definition)]));
             broadcastState();

@@ -1,5 +1,6 @@
 // @ts-check
 import {getOfficeDisplayNames} from './officeLabels.mjs';
+import {projectResourceOperationCatalog} from './resourceOperation.mjs';
 
 /**
  * @namespace Pde_Desk_Web_Browser_dashboard
@@ -14,31 +15,6 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
     hash=()=>globalThis.location?.hash??'', now = () => new Date().toISOString()}) {
     /** @param {any} value */
     const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-    /** @param {any} operation */
-    const projectOperation = operation => {
-        if (!record(operation) || typeof operation.code !== 'string' || !operation.code)
-            throw Error('Invalid Resource Operation catalogue');
-        let description, inputSchema, outputSchema;
-        if (Object.hasOwn(operation, 'definition')) {
-            const document = operation.definition?.document;
-            if (operation.definition?.format !== 'urn:pde:definition:json-schema:1' || !record(document) ||
-                typeof document.description !== 'string' || !record(document.inputSchema) ||
-                (document.outputSchema !== undefined && document.outputSchema !== null && !record(document.outputSchema)))
-                throw Error('Invalid Resource Operation catalogue');
-            description = document.description;
-            inputSchema = document.inputSchema;
-            outputSchema = document.outputSchema ?? null;
-        } else {
-            if (typeof operation.description !== 'string' || !record(operation.inputSchema) ||
-                (operation.outputSchema !== undefined && operation.outputSchema !== null && !record(operation.outputSchema)))
-                throw Error('Invalid Resource Operation catalogue');
-            description = operation.description;
-            inputSchema = operation.inputSchema;
-            outputSchema = operation.outputSchema ?? null;
-        }
-        return {code:operation.code, description, inputSchema:structuredClone(inputSchema),
-            outputSchema:outputSchema === null ? null : structuredClone(outputSchema)};
-    };
     /** @param {any} value @returns {any} */
     const freezeTree = value => {
         if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -84,12 +60,12 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
             const publicKey = /** @param {any} key */ key => key && key.kty === 'OKP' && key.crv === 'Ed25519' && typeof key.x === 'string'
                 ? Object.freeze({kty:key.kty, crv:key.crv, x:key.x}) : null;
             /** @type {any[]} */ const activePolicies = scopedConsumers.filter((/** @type {any} */ record) => record.removed === false);
-            // Adapters provide either canonical definition wrappers or normalized
-            // records. Treat each shape atomically so malformed records stay visible.
-            const operations = getAdapters().flatMap((/** @type {any} */ adapter) => {
+            // Adapters provide canonical definition wrappers; malformed catalogues stay visible.
+            const operations = projectResourceOperationCatalog(getAdapters().flatMap((/** @type {any} */ adapter) => {
                 if (!record(adapter) || !Array.isArray(adapter.operations)) throw Error('Invalid Resource Operation catalogue');
-                return adapter.operations.map(projectOperation);
-            });
+                return adapter.operations;
+            })).map(({code,description,inputSchema,outputSchema})=>
+                ({code,description,inputSchema,outputSchema}));
             return freezeTree({
                 status:'available', scope:officeContext.scope, office:officeContext.office,
                 source:'runtime-owner-local-snapshot', observedAt:now(),

@@ -1,5 +1,6 @@
 // @ts-check
 import {getOfficeDisplayNames} from './officeLabels.mjs';
+import {projectResourceOperationCatalog} from './resourceOperation.mjs';
 
 /**
  * @namespace Pde_Desk_Web_Browser_capabilities
@@ -158,17 +159,20 @@ export function createDeskCapabilities({createDashboardReader, getAdminAvailabil
     const mountPolicyEditor = ({container, document, operationNotes = {}, operationLabels = {}, operationGroups = {}, operationEffects = {},
         scopeDescription, effectsDescription, reviewWarning, includeDefaultPolicy=false, groupOperations=false}) => {
         requireRuntimeOwner();
-        const getOperations = () => getAdapters().flatMap((/** @type {any} */ adapter) => adapter.operations.map((/** @type {any} */ operation) => ({
-            code:operation.code,
-            label:operationLabels[operation.code] ?? operation.definition.document.title,
-            purpose:operation.definition.document.description,
-            inputSchema:operation.definition.document.inputSchema,
-            outputSchema:operation.definition.document.outputSchema ?? null,
-            group:operationGroups[operation.code] ?? operation.group ?? (operation.definition.document.annotations?.readOnlyHint===true?'read':
-                operation.definition.document.annotations?.readOnlyHint===false?'write':undefined),
-            effect:operationEffects[operation.code],
-            description:operation.definition.document.description,
-        })));
+        const getOperations = () => getAdapters().flatMap((/** @type {any} */ adapter) => {
+            if (!adapter || !Array.isArray(adapter.operations)) throw Error('Invalid Resource Operation catalogue');
+            return projectResourceOperationCatalog(adapter.operations).map(operation => ({
+                code:operation.code,
+                label:operationLabels[operation.code] ?? operation.title ?? operation.code,
+                purpose:operation.description,
+                inputSchema:operation.inputSchema,
+                outputSchema:operation.outputSchema,
+                group:operationGroups[operation.code] ?? operation.group ?? (operation.annotations?.readOnlyHint===true?'read':
+                    operation.annotations?.readOnlyHint===false?'write':undefined),
+                effect:operationEffects[operation.code],
+                description:operation.description,
+            }));
+        });
         const editor=mountPolicyEditorView({container, document, operations:getOperations(), operationNotes, scopeDescription, effectsDescription, reviewWarning, groupOperations,
             listPolicies:() => {
                 const application = requireRuntimeOwner();
