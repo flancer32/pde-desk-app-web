@@ -21,6 +21,12 @@ Approved compact Access editor mockups define the intended hierarchy for [groupe
 
 `/pde/access` is the sole Consumer Policy editing surface. Resource and connection views do not provide independent global Operation selection or service filtering.
 
+## First-party shared presentation
+
+Desk Web supplies the reusable layout, header and footer, navigation patterns, typography, spacing, semantic theme roles, accessible links, buttons, forms, cards, tables and responsive loading, empty, error and confirmation states. Existing TeqFW DI, TeqCMS and TeqTmpl composition and template adaptation remain the adoption mechanism. Resource applications own their names, artwork, public and Resource content, routes and operation-specific presentation. Follow the [canonical first-party Desk presentation](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/experience/visual-identity.md#first-party-desk-presentation); these conventions are not interoperability requirements.
+
+The common PDE navigation presents Overview, Access, Activity and Settings. Settings groups relationship and trust controls, installation and lifecycle, and secondary diagnostics; the existing installation route can remain linked from Settings. Render only supported owner-scoped facts and commands. Overview distinguishes persisted relationships, live availability, Gate authority, local Policy and Resource readiness; Activity distinguishes empty from unavailable observations, identifies its observation window and reports unknown attribution or outcome honestly. Do not introduce a journal or retention requirement.
+
 ## Administration and Runtime availability
 
 Standalone administration uses bounded asynchronous capabilities of the SharedWorker Runtime. Outside deliberate automatic Add Desk, sensitive local changes require Person confirmation. A lost Runtime or attachment binding is visible and does not prove nonexecution or revoke saved relationships. Do not replay Invocations. SharedWorker, lock or initialization failure is visible; no document-owned Runtime is started.
