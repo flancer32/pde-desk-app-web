@@ -26,7 +26,7 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
                 accessStatus.textContent=error instanceof Error ? `Catalogue refresh failed: ${error.message}` : 'Catalogue refresh failed.';
             } finally {button.disabled=false;}
         });
-        section.insertBefore(button,officeLabel);
+        section.insertBefore(button,policyUnavailable);
     }
     /** @type {any} */ let policyEditor=null;
     let editorOffice='';
@@ -49,7 +49,9 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
             const current=selectedOffice();
             const selected=options.find((/** @type {any} */ item)=>item.office===current);
             if(state?.status!=='available') {
-                accessStatus.textContent=state?.scope==='office'
+                accessStatus.textContent=state?.failure==='local-data-projection'
+                    ? 'Desk Access data could not be projected from the local Runtime Owner. Refresh the page to retry.'
+                    : state?.scope==='office'
                     ? 'The selected Office is unknown or its access state is unavailable. Use the shared Office context selector to choose a known Office.'
                     : 'Desk access state is unavailable.';
                 policyUnavailable.hidden=false;
@@ -65,6 +67,9 @@ export function mountPdeAccessPage({document,section,capabilities,resource,offic
                 policyUnavailable.hidden=false;policy.replaceChildren();policyEditor=null;editorOffice='';return;
             }
             policyUnavailable.hidden=true;policy.hidden=false;
+            if(policyEditor&&editorOffice!==current){
+                policy.replaceChildren();policyEditor=null;editorOffice='';
+            }
             if(!policyEditor){
                 try {policyEditor=capabilities.mountPolicyEditor({container:policy,document,includeDefaultPolicy:true,...(resource.policyPresentation??{})});editorOffice=current;}
                 catch {policy.replaceChildren(pageNode(document,'p','Policy administration is unavailable.'));return;}

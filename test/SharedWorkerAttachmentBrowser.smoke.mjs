@@ -76,7 +76,12 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         `(window.opener||window.parent).postMessage({type:'worker-smoke-ready',deskId:event.data.state?.installation?.id},'${officeOrigin}');}`+
         `if(event.data?.type==='endpoint-dispatch'){(window.opener||window.parent).postMessage({type:'worker-smoke-endpoint',operation:event.data.operation,invocationId:event.data.executionContext?.invocationId},'${officeOrigin}');`+
         `if(window.__workerSmokeFailNextEndpoint){window.__workerSmokeFailNextEndpoint=false;target.postMessage({type:'endpoint-result',requestId:event.data.requestId,error:'test endpoint failure'});return;}}`+
-        `return value?.call(target,event);};else target[key]=value;return true;}});worker.port.addEventListener('message',event=>{if(event.data?.type==='reset')(window.opener||window.parent).postMessage({type:'worker-smoke-reset-complete'},'${officeOrigin}');});window.__workerSmokeWorker=worker;return {port,addEventListener:worker.addEventListener.bind(worker)};};window.__workerSmokeFailNextEndpoint=false;`;
+        `return value?.call(target,event);};else target[key]=value;return true;}});worker.port.addEventListener('message',event=>{if(event.data?.type==='reset')(window.opener||window.parent).postMessage({type:'worker-smoke-reset-complete'},'${officeOrigin}');});window.__workerSmokeWorker=worker;return {port,addEventListener:worker.addEventListener.bind(worker)};};`+
+        `window.addEventListener('message',async event=>{if(event.source!==window.opener||event.origin!=='${officeOrigin}'||event.data?.type!=='worker-smoke-overview-probe')return;`+
+        `let status=null,selector=null;for(let index=0;index<200;index++){status=document.querySelector('[data-pde-page="/pde/overview"] [data-pde-status]');`+
+        `selector=document.querySelector('.pde-office-context select');if(status&&selector)break;await new Promise(resolve=>setTimeout(resolve,25));}`+
+        `event.source.postMessage({type:'worker-smoke-overview-state',status:status?.textContent??null,office:selector?.value??null,`+
+        `optionCount:selector?.options?.length??0},event.origin);});window.__workerSmokeFailNextEndpoint=false;`;
     document=document.replace('window.__pdeDeskReady = () => {',`${workerSmokeProxy}window.__pdeDeskReady = () => {`)
         .replace('window.__pdeDeskFail = kind => {',
             `window.__pdeDeskFail = kind => {(window.opener||window.parent).postMessage({type:'worker-smoke-fail',kind,errors:window.__workerSmokeErrors},'${officeOrigin}');`);
@@ -231,6 +236,13 @@ test('Chromium SharedWorker runs Gate trust, Echo settings and Office-routed inv
         const standaloneReady=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Standalone view did not connect to SharedWorker')),10000);window.addEventListener('message',event=>{if(event.source!==standalone||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-ready'){clearTimeout(timer);resolve(event.data.deskId);}if(event.data?.type==='worker-smoke-fail'){clearTimeout(timer);reject(Error('Standalone Desk failed: '+event.data.kind));}});});
         standalone.location.href='${deskOrigin}/pde/overview?worker-smoke=standalone#office='+offices[0].id;
         const standaloneDeskId=await standaloneReady;if(standaloneDeskId!==deskIds[0])throw Error('Standalone Desk reached a different SharedWorker installation');
+        const overviewStatePromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Overview presentation probe timed out')),7000);
+          const listener=event=>{if(event.source!==standalone||event.origin!=='${deskOrigin}'||event.data?.type!=='worker-smoke-overview-state')return;
+            clearTimeout(timer);window.removeEventListener('message',listener);resolve(event.data);};window.addEventListener('message',listener);});
+        standalone.postMessage({type:'worker-smoke-overview-probe'},'${deskOrigin}');
+        const overviewState=await overviewStatePromise;
+        if(!/Desk-wide context with details for Office/u.test(overviewState.status??'')||overviewState.office!==offices[0].id||overviewState.optionCount<2)
+          throw Error('Overview did not project the attached Office and its shared selector from the active Runtime Owner: '+JSON.stringify(overviewState));
         const caseStatePromise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Echo Resource state was not rendered')),5000);window.addEventListener('message',event=>{if(event.source!==resourceFrame.contentWindow||event.origin!=='${deskOrigin}')return;if(event.data?.type==='worker-smoke-case-state'){clearTimeout(timer);resolve(event.data);}});});
         resourceFrame.contentWindow.postMessage({type:'worker-smoke-read-case'},'${deskOrigin}');
         const initial=await caseStatePromise;if(initial.value!=='upper'||initial.selected!=='upper')throw Error('Existing Echo upper setting did not survive Runtime startup: '+JSON.stringify(initial));

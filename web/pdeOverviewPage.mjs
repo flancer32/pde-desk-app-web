@@ -17,9 +17,8 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
             const state=await capabilities.readLocalInstallation();
             if(generation!==refreshGeneration)return;
             if(state?.status!=='available'){
-                if(state?.scope==='office'){
-                    status.textContent='The selected Office is unknown or unavailable. Use the shared Office selector to choose a saved Office or return to the Desk-wide view.';
-                }else if(state?.failure==='local-data-projection')status.textContent='The Desk Runtime Owner data could not be projected for this Overview. Refresh the page to retry.';
+                if(state?.failure==='local-data-projection')status.textContent='The Desk Runtime Owner data could not be projected for this Overview. Refresh the page to retry.';
+                else if(state?.scope==='office')status.textContent='The selected Office is unknown or unavailable. Use the shared Office selector to choose a saved Office or return to the Desk-wide view.';
                 else if(state?.status==='initializing')status.textContent='The local Desk state is still loading.';
                 else status.textContent='Local Desk state is unavailable. No attachment, Policy or Resource state can be confirmed here.';
                 return;
@@ -44,6 +43,19 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
             }else{
                 facts.append(pageNode(document,'p','Local Consumer Policy state is unavailable.'));
             }
+            const consumers=state.deskConsumers??state.consumers??[];
+            const consumerSection=pageNode(document,'section',undefined,{class:'desk-card pde-overview-consumers'});
+            consumerSection.append(pageNode(document,'h3','Known Consumer relationships'));
+            if(consumers.length){
+                const list=pageNode(document,'ul');
+                for(const consumer of consumers){
+                    const index=officeOptions.findIndex((/** @type {any} */ item)=>item.office===consumer.office);
+                    const officeName=index>=0?(officeOptions[index].officeDisplayName||officeNames[index]):'Office name unavailable';
+                    list.append(pageNode(document,'li',`${consumer.name||'Consumer name unavailable'} · ${officeName}`));
+                }
+                consumerSection.append(list);
+            }else consumerSection.append(pageNode(document,'p','No active local Consumer relationships are known to this Desk.'));
+            facts.append(consumerSection);
             const offices=pageNode(document,'section',undefined,{class:'desk-card pde-overview-offices'});
             offices.append(pageNode(document,'h3','Saved Office relationships'));
             const officeNames=getOfficeDisplayNames(officeOptions);
@@ -65,6 +77,12 @@ export function mountPdeOverviewPage({document,section,capabilities,resource,off
                     :'No relationship details are available for this Office.'));
                 if(policies&&Number.isSafeInteger(policies.activeEntries))detail.append(pageNode(document,'p',
                     `${policies.activeEntries} active local Consumer ${policies.activeEntries===1?'Policy':'Policies'} are associated with this Office.`));
+                const officeConsumers=state.consumers??[];
+                if(officeConsumers.length){
+                    const list=pageNode(document,'ul');
+                    officeConsumers.forEach((/** @type {any} */ consumer)=>list.append(pageNode(document,'li',consumer.name||'Consumer name unavailable')));
+                    detail.append(pageNode(document,'h4','Known Consumers'));detail.append(list);
+                }
                 facts.append(detail);
             }
             const gates=state.trustedGates??[];

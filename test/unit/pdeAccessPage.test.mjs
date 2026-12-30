@@ -18,6 +18,8 @@ class Element {
     getAttribute(key){return this.attributes[key]??null;}
     /** @param {...any} children */
     append(...children){this.children.push(...children);}
+    /** @param {any} child @param {any} reference */
+    insertBefore(child,reference){const index=this.children.indexOf(reference);if(index<0)throw Error('Reference child missing');this.children.splice(index,0,child);}
     /** @param {...any} children */
     replaceChildren(...children){this.children=[...children];}
     /** @param {string} selector */
@@ -69,6 +71,36 @@ test('Access requires the shared Office context before mounting the shared edito
     offices[0].officeName='Renamed Office';
     await page.refresh();
     assert.equal(section.findAll('select').length,0,'Access uses the common selector mounted by the PDE shell');
+});
+
+test('Access mounts and runs the Resource catalogue refresh action',async()=>{
+    const section=new Element('section');let refreshes=0;
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),defaultView:null});
+    const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),resource:{refreshOperationCatalog:async()=>{refreshes++;return null;}},
+        capabilities:{readLocalInstallation:async()=>({status:'available',scope:'standalone',officeOptions:[],attachments:[]})}});
+    await page.refresh();
+    const button=section.findAll('button')[0];
+    assert.ok(button,'catalogue refresh control mounts even when no Office is selected');
+    await button.listeners.click();
+    assert.equal(refreshes,1);
+    assert.equal(button.disabled,false);
+    assert.match(section.findAll('p').map(item=>item.textContent).join(' '),/Operation catalogue refreshed/);
+});
+
+test('Access remounts the Policy editor when the shared Office selection changes',async()=>{
+    const offices=[{office:'office-1',officeName:'North Office'},{office:'office-2',officeName:'South Office'}];
+    const location={hash:'#office=office-1',pathname:'/pde/access',search:''};
+    const document=/** @type {any} */ ({createElement:(/** @type {string} */ tag)=>new Element(tag),defaultView:{location,addEventListener(){}}});
+    const section=new Element('section');/** @type {string[]} */ const mountedOffice=[];
+    const page=mountPdeAccessPage({document,section:/** @type {any} */ (section),resource:{},capabilities:{
+        readLocalInstallation:async()=>({status:'available',scope:'office',office:location.hash.slice('#office='.length),officeOptions:offices,
+            attachments:[offices.find(item=>item.office===location.hash.slice('#office='.length))]}),
+        mountPolicyEditor:()=>{mountedOffice.push(location.hash);return {refresh:async()=>{},prepareTargetChange:()=>true};},
+    }});
+    await page.refresh();
+    location.hash='#office=office-2';
+    await page.refresh();
+    assert.deepEqual(mountedOffice,['#office=office-1','#office=office-2']);
 });
 
 test('Access with no Office selection asks for the shared selector',async()=>{

@@ -29,6 +29,8 @@ test('overview shows scoped local state without exposing attachment identity or 
             officeOptions:[{office,officeDisplayName:'Work Office'},{office:'123e4567-e89b-42d3-a456-426614174002',officeDisplayName:'Home Office'}],
             attachments:[{office,desk:'echo',label:'Private desk label'}],deskAttachments:[{office,label:'Private desk label'},
                 {office:'123e4567-e89b-42d3-a456-426614174002',label:'Home'}],trustedGates:[{id:'gate-private-id',origin:'https://gate.example'}],
+            deskConsumers:[{office,name:'Mira',policyCount:2},{office:'123e4567-e89b-42d3-a456-426614174002',name:null,policyCount:1}],
+            consumers:[{office,name:'Mira',policyCount:2}],
             policies:{activeEntries:2,configuredOperationAssignments:5},observations:{invocations:'unavailable'}}),
     }});
     await page.refresh();
@@ -40,6 +42,8 @@ test('overview shows scoped local state without exposing attachment identity or 
     assert.match(visible,/2 active local Consumer Policies across known Offices with 5 configured Operation choices/);
     assert.match(visible,/2 active local Consumer Policies are associated with this Office/);
     assert.match(visible,/Saved Office relationships\s+Work Office\s+Home Office/);
+    assert.match(visible,/Known Consumer relationships\s+Mira · Work Office\s+Consumer name unavailable · Home Office/);
+    assert.match(visible,/Known Consumers\s+Mira/);
     assert.match(visible,/Locally trusted Gates\s+https:\/\/gate\.example/);
     assert.match(visible,/saved local relationships and trust records/);
     assert.match(visible,/Gate Permission, live Office connectivity and Resource readiness are separate/);

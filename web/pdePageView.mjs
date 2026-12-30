@@ -50,6 +50,9 @@ export function mountOfficeSelector({document,container,capabilities,officeConte
         select.value=known?selected:unresolved?'__unknown_office__':'';
         select.disabled=state?.status==='initializing';
         if(state?.status==='initializing')message.textContent='The local Desk Runtime is loading.';
+        else if(state?.failure==='local-data-projection')message.textContent=options.length
+            ?'Office choices are available from the saved local state, but other Desk data could not be projected. Refresh to retry the unavailable view.'
+            :'The local Desk view could not be projected and no Office choices are available.';
         else if(state?.status!=='available'&&state?.scope!=='office')message.textContent='Office choices are unavailable from the active Desk Runtime Owner.';
         else if(selection.invalid)message.textContent='The Office selection in this link is empty or malformed. Choose an available Office or return to the Desk-wide view.';
         else if(selected&&!known)message.textContent=options.length?'The Office in this link is unknown to this Desk. Choose an available Office or return to the Desk-wide view.':'The Office in this link is unknown, and this Desk has no available Office choices.';

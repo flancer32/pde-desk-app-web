@@ -52,24 +52,29 @@ test('Office options preserve exact metadata candidates and do not infer names f
 });
 
 test('real SharedWorker-normalized Operation catalogue does not make Overview unavailable',()=>{
-    const operation={code:'echo.read',description:'Read data',inputSchema:{type:'object'},outputSchema:null};
+    const operation={code:'echo.read',definition:{document:{title:'Read data',description:'Read data',inputSchema:{type:'object'},outputSchema:null}},
+        description:'Read data',inputSchema:{type:'object'},outputSchema:null};
     const snapshot=createDashboardReader({resolveOfficeContext,getLifecycle:()=>({status:'available'}),hash:()=>'',now:()=> 'now',
         getApplication:()=>({desk:{deskId:'desk',publicJwk:null,snapshot:()=>({attachments:[{office:officeA,desk:'echo',label:'Echo'}],
-            gates:[],gateOrigins:[],consumers:[{office:officeA,removed:false,policy:['echo.read']}]})}}),
+            gates:[],gateOrigins:[],consumers:[{office:officeA,removed:false,policy:['echo.read'],consumerMetadata:{name:'Mira',source:'office-channel',observedAt:7}}]})}}),
         getAdapters:()=>[{operations:[operation]}]})();
     assert.equal(snapshot.status,'available');
     assert.equal(snapshot.scope,'standalone');
     assert.equal(snapshot.deskAttachments.length,1);
     assert.equal(snapshot.deskPolicies.activeEntries,1);
-    assert.deepEqual(snapshot.operations,[operation]);
+    assert.deepEqual(snapshot.deskConsumers,[{office:officeA,name:'Mira',policyCount:1}]);
+    assert.deepEqual(snapshot.consumers,[{office:officeA,name:'Mira',policyCount:1}]);
+    assert.deepEqual(snapshot.operations,[{code:'echo.read',description:'Read data',inputSchema:{type:'object'},outputSchema:null}]);
 });
 
-test('unexpected projection failures remain explicitly unavailable instead of becoming empty state',()=>{
+test('projection failures preserve independently readable Office choices and never become empty state',()=>{
     const snapshot=createDashboardReader({resolveOfficeContext,getLifecycle:()=>({status:'available'}),hash:()=>'',now:()=> 'now',
-        getApplication:()=>({desk:{deskId:'desk',publicJwk:null,snapshot:()=>({attachments:[],gates:[],gateOrigins:[],consumers:[]})}}),
+        getApplication:()=>({desk:{deskId:'desk',publicJwk:null,snapshot:()=>({attachments:[{office:officeA,desk:'echo',label:'Echo'}],
+            gates:[],gateOrigins:[],consumers:[]})}}),
         getAdapters:()=>{throw Error('projection failure');}})();
     assert.equal(snapshot.status,'unavailable');
     assert.equal(snapshot.failure,'local-data-projection');
     assert.equal(snapshot.attachments,undefined);
+    assert.equal(snapshot.officeOptions[0].office,officeA);
 });
 

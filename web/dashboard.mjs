@@ -21,6 +21,8 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
         return value;
     };
     return () => {
+        /** @type {any[]} */ let officeOptions=[];
+        /** @type {string|undefined} */ let scope;
         const lifecycle = getLifecycle();
         if (lifecycle.status !== 'available')
             return Object.freeze({status:lifecycle.status, source:'browser-runtime', observedAt:now()});
@@ -32,7 +34,8 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
                 !Array.isArray(state.consumers))
                 throw Error('Invalid local snapshot');
             const officeContext=resolveOfficeContext({hash:hash(),attachments:state.attachments});
-            const officeOptions=state.attachments.map((/** @type {any} */ item)=>{
+            scope=officeContext.scope;
+            officeOptions=state.attachments.map((/** @type {any} */ item)=>{
                 const officeNames=(item.officeMetadata??[]).map((/** @type {any} */ metadata)=>({gate:metadata.gate,account:metadata.account,
                     officeName:metadata.officeCode,source:metadata.source,observedAt:metadata.observedAt}));
                 const distinctNames=[...new Set(officeNames.map((/** @type {any} */ metadata)=>metadata.officeName))];
@@ -48,6 +51,9 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
                 state.attachments.filter((/** @type {any} */ item)=>item.office===officeContext.office):state.attachments;
             const scopedConsumers=officeContext.scope==='office'?
                 state.consumers.filter((/** @type {any} */ item)=>item.office===officeContext.office):state.consumers;
+            const consumerView=(/** @type {any} */ item)=>({office:item.office,
+                name:typeof item.consumerMetadata?.name==='string'?item.consumerMetadata.name:null,
+                policyCount:Array.isArray(item.policy)?item.policy.length:null});
             const publicKey = /** @param {any} key */ key => key && key.kty === 'OKP' && key.crv === 'Ed25519' && typeof key.x === 'string'
                 ? Object.freeze({kty:key.kty, crv:key.crv, x:key.x}) : null;
             /** @type {any[]} */ const activePolicies = scopedConsumers.filter((/** @type {any} */ record) => record.removed === false);
@@ -72,6 +78,7 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
                 deskPolicies:{activeEntries:state.consumers.filter((/** @type {any} */ record)=>record.removed===false).length,
                     configuredOperationAssignments:state.consumers.filter((/** @type {any} */ record)=>record.removed===false)
                         .reduce((sum,record)=>sum+record.policy.length,0)},
+                deskConsumers:state.consumers.filter((/** @type {any} */ record)=>record.removed===false).map(consumerView),
                 installation:{id:application.desk.deskId, publicKey:publicKey(application.desk.publicJwk)},
                 attachments:attachments.map((/** @type {any} */ item) => ({
                     office:item.office, desk:item.desk, label:item.label, origin:item.origin ?? null,
@@ -87,6 +94,7 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
                     removedEntries:scopedConsumers.length - activePolicies.length,
                     configuredOperationAssignments:activePolicies.reduce((sum, record) => sum + record.policy.length, 0),
                 },
+                consumers:scopedConsumers.filter((/** @type {any} */ record)=>record.removed===false).map(consumerView),
                 operationCatalogSource:'application-adapters',
                 operations,
                 observations:{
@@ -94,7 +102,7 @@ export function createDashboardReader({resolveOfficeContext, getLifecycle, getAp
                 },
             });
         } catch {
-            return Object.freeze({status:'unavailable',failure:'local-data-projection',source:'browser-runtime',observedAt:now()});
+            return Object.freeze({status:'unavailable',failure:'local-data-projection',scope,officeOptions,source:'browser-runtime',observedAt:now()});
         }
     };
 }
