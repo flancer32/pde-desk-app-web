@@ -24,7 +24,7 @@ export function mountPdePages({document,container,capabilities,resource,template
     }
     /** @param {string} route */
     const view=route=>{const section=views.get(route);if(!section)throw Error(`Adapted common PDE template is missing ${route}`);return section;};
-    for(const link of document.querySelectorAll('[data-resource-entry]'))link.setAttribute('href',resource.entrypoint||'/');
+    applyResourceNavigation(document,resource);
     document.body?.setAttribute('data-desk-context','pde');container.replaceChildren(root);
 
     const overview=mountPdeOverviewPage({document,section:view(PDE_ADMIN_ROUTE.overview),capabilities,resource,officeContextSelectionChanged});
@@ -48,6 +48,13 @@ export function mountPdePages({document,container,capabilities,resource,template
     return Object.freeze({render,beforeNavigate,beforeOfficeContextChange:access.prepareTargetChange,
         ready:Promise.resolve(),refreshAccess:access.refresh,refreshConnections:connections.refresh,
         refreshActivity:activity.refresh,refreshInstallation:installation.refresh,refreshOverview:overview.refresh,refreshPolicies:access.refreshPolicies});
+}
+
+/** Preserve an application-provided Resource navigation fragment across PDE mounting. */
+/** @param {{querySelectorAll:(selector:string)=>Iterable<{setAttribute:(name:string,value:string)=>void}>}} root @param {{entrypoint?:string;navigationEntryPoint?:string}} resource */
+export function applyResourceNavigation(root,resource) {
+    const entrypoint=resource.navigationEntryPoint||resource.entrypoint||'/';
+    for(const link of root.querySelectorAll('[data-resource-entry]'))link.setAttribute('href',entrypoint);
 }
 
 export const __deps__=Object.freeze({mountPdePages:Object.freeze({})});

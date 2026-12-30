@@ -193,6 +193,7 @@ async function startDesk() {
         applicationPresentation = deskComponents.mountPdePages({document, container:mount, capabilities,
             resource:{name:resourceApplication.resourceName || 'Resource', version:resourceApplication.resourceVersion,
                 entrypoint:resourceApplication.resourceEntryPoint || '/', operations:adapters.flatMap((/** @type {any} */ adapter)=>adapter.operations),
+                navigationEntryPoint:resourceApplication.resourceNavigationEntryPoint || resourceApplication.resourceEntryPoint || '/',
                 refreshOperationCatalog:typeof resourceApplication.refreshOperationCatalog==='function' ? async()=>{
                     const next=await resourceApplication.refreshOperationCatalog();
                     const diagnostic=next[0]?.catalogueDiagnostics;

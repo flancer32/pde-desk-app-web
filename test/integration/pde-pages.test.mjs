@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {applyResourceNavigation} from '../../web/pdePages.mjs';
 
 const root=new URL('../../',import.meta.url);
 test('shared PDE administration is decomposed by owner responsibility',async()=>{
@@ -52,4 +53,12 @@ test('shared PDE administration is decomposed by owner responsibility',async()=>
     assert.doesNotMatch(developmentHost,/['"]\/pde\/(access|connections|activity|installation)/);
     assert.doesNotMatch(productionHost,/['"]\/pde\/(access|connections|activity|installation)/);
     assert.doesNotMatch(source,/\/own\//,'PDE administration does not load Resource assets');
+});
+
+test('PDE mounting preserves a Resource navigation fragment supplied by the application',()=>{
+    const hrefs=[];
+    const links=[{setAttribute:(name,value)=>hrefs.push([name,value])}];
+    const root={querySelectorAll:selector=>selector==='[data-resource-entry]'?links:[]};
+    applyResourceNavigation(root,{entrypoint:'/',navigationEntryPoint:'/#echo-preview'});
+    assert.deepEqual(hrefs,[['href','/#echo-preview']]);
 });
