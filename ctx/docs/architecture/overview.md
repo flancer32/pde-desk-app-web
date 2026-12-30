@@ -2,7 +2,7 @@
 
 - Path: `ctx/docs/architecture/overview.md`
 - Template Version: `20260702`
-- Changed: `20261209`
+- Changed: `20261230`
 
 Apply the canonical [owner-controlled threat governance](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/threat-governance.md).
 
@@ -24,7 +24,7 @@ Rendering an administration view is not initialization. Desk Web starts the inst
 
 ## Runtime owner and views
 
-The [canonical model](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/browser-desk.md#sharedworker-composition-and-capabilities) selects one SharedWorker Runtime per origin and effective storage partition. It holds the exclusive Web Lock before storage and Core initialization. PDE documents connect using bounded asynchronous capabilities; public and Resource documents outside `/pde/` do not start or connect to the PDE Runtime; no worker or lock means visible failure without a document Runtime fallback. Each Office binding is scoped to its validated document generation; one presentation or binding loss does not itself end another. Worker loss ends live channels, not persistent identity or relationships. Simultaneous Office routing requires separate implementation and qualification.
+The [canonical model](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/browser-desk.md#sharedworker-composition-and-capabilities) selects one SharedWorker Runtime per origin and effective storage partition. It holds the exclusive Web Lock before storage and Core initialization. PDE documents connect using bounded asynchronous capabilities; public and Resource documents outside `/pde/` do not start or connect to the PDE Runtime; no worker or lock means visible failure without a document Runtime fallback. Each Office binding is scoped to its validated document generation; one presentation or binding loss does not itself end another. Worker loss ends live channels, not persistent identity or relationships. Preserve the canonical [navigation and selection lifecycle](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/implementation/browser-desk.md#route-and-lifecycle-boundary) and [local Overview behavior](https://github.com/flancer32/pde-skill/blob/main/skills/pde-skill/references/experience/desk.md#standard-browser-routes) across simultaneous Office relationships; implementation remains subject to qualification.
 
 ## Standard browser Desk target
 
