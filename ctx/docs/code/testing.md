@@ -2,7 +2,7 @@
 
 - Path: `ctx/docs/code/testing.md`
 - Template Version: `20261104`
-- Changed: `20261230`
+- Changed: `20261231`
 
 Verify `connectOrigins` in both hosts: omitted or empty configuration adds no external HTTPS origins; configured exact HTTPS origins appear in the Resource `connect-src` without changing existing WebSocket rules. Invalid entries, including wildcards, non-HTTPS URLs, credentials, paths, queries, fragments and duplicates, fail visibly. Header tests do not establish provider CORS or live API access.
 
@@ -16,7 +16,7 @@ Focused attachment checks exercise fresh proofs, key pins, tuple and relationshi
 
 `test/integration/dashboard.test.mjs` verifies the bounded local read projection, its lifecycle availability states, omission of raw authorization/storage data, and unavailable live observations. `test/integration/capabilities.test.mjs` and `test/integration/storage.test.mjs` verify that a confirmed clean-install reset closes the owner, deletes only `pde-desk` and obsolete `pde-desk-v3`, and reloads; cancellation and embedded-owner refusal do not mutate storage. It does not qualify the Echo-owned rendering or a deployed Office interaction.
 
-`npm run typecheck` is available separately for manual investigation and is not an ordinary CI gate. Its current diagnostics include project code and source contracts from installed dependencies; resolve them at their owning package boundaries.
+`npm run typecheck` is available for scope-selected local verification. Its current diagnostics include project code and source contracts from installed dependencies; resolve them at their owning package boundaries.
 
 ## Diagnostic execution acceptance
 
